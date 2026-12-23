@@ -99,7 +99,7 @@ public sealed class TrackingSourceMigrationTests
                 OriginPortId = origin.Id, DestinationPortId = destination.Id,
                 ChangedByUserId = session.UserId, CreatedAtUtc = now, UpdatedAtUtc = now
             };
-            db.Ports.AddRange(origin, destination);
+            await HistoricalPorts.InsertAsync(db, origin, destination);
             db.Vessels.Add(vessel);
             db.Containers.Add(container);
             db.Voyages.Add(voyage);

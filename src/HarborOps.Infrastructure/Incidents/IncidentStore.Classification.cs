@@ -57,7 +57,9 @@ public sealed partial class IncidentStore
                 if(already.HasValue)
                     return new IncidentChangeResult(await Read(conn,tx,org,already.Value,false,token),true);
                 var old=await Read(conn,tx,org,id,true,token);
-                if(old.Version!=input.ExpectedVersion || old.State=="Closed" ||
+                // Severity decides whether closure needs a second responder, so it is fixed once an
+                // incident is resolved. Reopening is the audited way to reassess it.
+                if(old.Version!=input.ExpectedVersion || old.State is "Resolved" or "Closed" ||
                     old.Severity==input.Severity)throw Conflict();
                 await using(var evidence=Command(conn,tx,"""
                     SELECT EXISTS(SELECT 1 FROM it_incident_evidence

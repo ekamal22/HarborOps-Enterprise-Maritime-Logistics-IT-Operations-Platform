@@ -399,7 +399,7 @@ export default function IncidentWorkspace({
                 </form>}
               {!canRead&&<p className="mt-2 text-sm text-slate-400">{t("Technical details are restricted")}</p>}
               {technical&&selected&&<div className="mt-4 space-y-4">
-                {summary.state!=="Closed"&&<form onSubmit={e=>void updateSeverity(e)}>
+                {summary.state!=="Closed"&&summary.state!=="Resolved"&&<form onSubmit={e=>void updateSeverity(e)}>
                   <label className="block text-sm">{t("Reassess severity")}
                     <select className={inputClass} value={newSeverity}
                       onChange={e=>setNewSeverity(e.target.value as Severity)}>
@@ -419,10 +419,10 @@ export default function IncidentWorkspace({
                   {(summary.state==="Resolved"||summary.state==="Closed")&&
                     <button className={buttonClass} disabled={busy} data-testid="reopen"
                       onClick={reopen}>{t("Reopen incident")}</button>}
-                  <button className={buttonClass} disabled={busy}
+                  {(summary.serviceCode==="api"||summary.serviceCode==="database")&&<button className={buttonClass} disabled={busy}
                     onClick={()=>{const body={expectedVersion:currentVersion()};
                       void execute("m17-snapshot",body,key=>updateIncident(organizationId,summary.id,"m17-snapshot",body,key));}}
-                    >{t("Capture safe service status")}</button>
+                    >{t("Capture safe service status")}</button>}
                 </div>
                 <form onSubmit={e=>void assign(e)}>
                   <label className="text-sm">{t("Assign responder UUID")}
@@ -469,6 +469,10 @@ export default function IncidentWorkspace({
                     onClick={()=>{const body={expectedVersion:currentVersion(),action:a.id,version:a.version,to:"Verified"};
                       void execute("action-verify",body,key=>updateAction(organizationId,summary.id,a,
                         "Verified",currentVersion(),key));}}>{t("Verify action")}</button>}
+                  {(a.state==="Proposed"||a.state==="InProgress")&&<button className={buttonClass+" ml-2"} disabled={busy}
+                    onClick={()=>{const body={expectedVersion:currentVersion(),action:a.id,version:a.version,to:"Cancelled"};
+                      void execute("action-cancel",body,key=>updateAction(organizationId,summary.id,a,
+                        "Cancelled",currentVersion(),key));}}>{t("Cancel action")}</button>}
                 </div>)}
                 <h6 className="font-semibold">{t("Investigation notes")}</h6>
                 {selected.notes.map(n=><p key={n.id} className="whitespace-pre-wrap break-words rounded bg-slate-900 p-2 text-sm">

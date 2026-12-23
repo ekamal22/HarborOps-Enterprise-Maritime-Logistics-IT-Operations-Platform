@@ -58,10 +58,11 @@ public sealed partial class IncidentStore
                 if(role!=OrganizationRole.Auditor)
                 {
                 await using(var cmd=Command(conn,tx,"""
-                    SELECT id,body,actor_user_id,occurred_at_utc
-                    FROM it_incident_notes
-                    WHERE organization_id=@org AND incident_id=@id
-                    ORDER BY occurred_at_utc,id LIMIT 100
+                    SELECT id,body,actor_user_id,occurred_at_utc FROM (
+                        SELECT id,body,actor_user_id,occurred_at_utc FROM it_incident_notes
+                        WHERE organization_id=@org AND incident_id=@id
+                        ORDER BY occurred_at_utc DESC,id DESC LIMIT 100) newest
+                    ORDER BY occurred_at_utc,id
                     """,("org",org),("id",id)))
                 await using(var reader=await cmd.ExecuteReaderAsync(token))
                     while(await reader.ReadAsync(token))
@@ -70,9 +71,13 @@ public sealed partial class IncidentStore
                 }
                 var actions=new List<IncidentActionView>();
                 await using(var cmd=Command(conn,tx,"""
-                    SELECT id,title,state,owner_user_id,version FROM it_incident_actions
-                    WHERE organization_id=@org AND incident_id=@id
-                    ORDER BY created_at_utc,id LIMIT 100
+                    SELECT id,title,state,owner_user_id,version FROM (
+                        SELECT id,title,state,owner_user_id,version,created_at_utc
+                        FROM it_incident_actions
+                        WHERE organization_id=@org AND incident_id=@id
+                        ORDER BY (state IN('Verified','Cancelled')),created_at_utc DESC,id DESC
+                        LIMIT 100) shown
+                    ORDER BY created_at_utc,id
                     """,("org",org),("id",id)))
                 await using(var reader=await cmd.ExecuteReaderAsync(token))
                     while(await reader.ReadAsync(token))
@@ -81,9 +86,12 @@ public sealed partial class IncidentStore
                 var evidence=new List<IncidentEvidenceView>();
                 await using(var cmd=Command(conn,tx,"""
                     SELECT id,kind,observation_code,source_status,observed_at_utc,captured_at_utc,correlation_digest
-                    FROM it_incident_evidence
-                    WHERE organization_id=@org AND incident_id=@id
-                    ORDER BY captured_at_utc,id LIMIT 100
+                    FROM (
+                        SELECT id,kind,observation_code,source_status,observed_at_utc,captured_at_utc,correlation_digest
+                        FROM it_incident_evidence
+                        WHERE organization_id=@org AND incident_id=@id
+                        ORDER BY captured_at_utc DESC,id DESC LIMIT 100) newest
+                    ORDER BY captured_at_utc,id
                     """,("org",org),("id",id)))
                 await using(var reader=await cmd.ExecuteReaderAsync(token))
                     while(await reader.ReadAsync(token))

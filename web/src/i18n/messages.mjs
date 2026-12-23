@@ -651,6 +651,7 @@ export const TURKISH = Object.freeze({
   "Corrective actions": "Düzeltici işlemler",
   "Start action": "İşlemi başlat",
   "Verify action": "İşlemi doğrula",
+  "Cancel action": "İşlemi iptal et",
   "Investigation notes": "İnceleme notları",
   "Evidence": "Kanıt",
   "Incident history": "Olay geçmişi",

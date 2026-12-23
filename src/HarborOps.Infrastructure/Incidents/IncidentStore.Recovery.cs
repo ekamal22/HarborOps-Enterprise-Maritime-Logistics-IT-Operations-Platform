@@ -14,7 +14,7 @@ public sealed partial class IncidentStore
     {
         if(id==Guid.Empty||input.ExpectedVersion<1)throw Invalid();
         var cause=IncidentPolicy.Reason(input.RootCauseCode);
-        var hash=Digest($"{id:D}|{input.ExpectedVersion}|{cause}");
+        var hash=RecoveryDigest(id,input.ExpectedVersion,cause);
         return Scoped(actor,org,OrganizationPermission.ManageIncidentLifecycle,
             async(conn,tx,role,token)=>
             {
@@ -92,6 +92,28 @@ public sealed partial class IncidentStore
             },ct);
     }
 
+    private static string RecoveryDigest(Guid id,long expectedVersion,string cause) =>
+        Digest($"{id:D}|{expectedVersion}|{cause}");
+
+    // A retry of an already committed recovery command must replay even when the service has
+    // degraded again since. This never writes and returns null when nothing was committed.
+    public Task<IncidentView?> FindRecoveryReplayAsync(CurrentSession actor,Guid org,
+        Guid id,IncidentRecoveryInput input,Guid operationKey,CancellationToken ct)
+    {
+        var hash=RecoveryDigest(id,input.ExpectedVersion,IncidentPolicy.Reason(input.RootCauseCode));
+        return Scoped(actor,org,OrganizationPermission.ManageIncidentLifecycle,
+            async(conn,tx,role,token)=>
+            {
+                await using var command=Command(conn,tx,"""
+                    SELECT incident_id FROM it_incident_operation_ids
+                    WHERE organization_id=@org AND actor_user_id=@actor AND operation_key=@key
+                      AND operation_kind='Recovery' AND payload_digest=@hash
+                    """,("org",org),("actor",actor.UserId),("key",operationKey),("hash",hash));
+                return await command.ExecuteScalarAsync(token) is Guid existing
+                    ? await Read(conn,tx,org,existing,false,token) : null;
+            },ct);
+    }
+
     public Task<IncidentChangeResult> CaptureSafeSnapshotAsync(CurrentSession actor,Guid org,
         Guid id,IncidentSnapshotInput input,Guid operationKey,
         string trustedStatus,DateTimeOffset observed,CancellationToken ct)
@@ -99,7 +121,9 @@ public sealed partial class IncidentStore
         if(input.ExpectedVersion<1 || trustedStatus is not ("healthy" or "degraded" or "unknown") ||
             observed>DateTimeOffset.UtcNow.AddSeconds(30))
             throw Invalid();
-        var hash=Digest($"{id:D}|{input.ExpectedVersion}|{trustedStatus}|{observed:O}");
+        // Only the caller's command identifies a retry. The observation is sampled by the server and
+        // may differ between the first attempt and a retry after a lost response.
+        var hash=Digest($"{id:D}|{input.ExpectedVersion}");
         return Scoped(actor,org,OrganizationPermission.AttachIncidentEvidence,
             async(conn,tx,role,token)=>
             {

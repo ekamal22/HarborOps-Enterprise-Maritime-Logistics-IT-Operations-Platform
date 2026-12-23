@@ -366,7 +366,12 @@ public static class IncidentEndpoints
                 var probe=await checks.CheckHealthAsync(
                     x=>x.Tags.Contains("ready"),ctx.RequestAborted);
                 if(probe.Status!=HealthStatus.Healthy)
-                    return Failure(ctx,409,"recovery_not_verified","Recovery is not verified");
+                {
+                    var committed=await store.FindRecoveryReplayAsync(Session(ctx),org,id,
+                        input,operation,ctx.RequestAborted);
+                    return committed is not null ? Results.Ok(committed)
+                        : Failure(ctx,409,"recovery_not_verified","Recovery is not verified");
+                }
                 return Results.Ok((await store.RecordRecoveryAsync(Session(ctx),org,id,
                     input,operation,ctx.RequestAborted)).Incident);
             }));

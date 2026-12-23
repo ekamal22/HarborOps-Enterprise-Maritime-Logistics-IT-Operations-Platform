@@ -20,6 +20,12 @@ public sealed class AuditHardeningTests
         "arrival_at_utc", "source_code", "revoked_at_utc"
     };
 
+    private static readonly string[] IncidentFields =
+    {
+        "state", "severity", "assigned_to", "impact_code", "root_cause_code", "recovery_verified",
+        "integrity_verified", "actions_dispositioned", "status", "expires_at_utc"
+    };
+
     [Fact]
     public async Task SourceBackedAuditNeverInheritsAStaleHumanOrCliContext()
     {
@@ -101,6 +107,8 @@ public sealed class AuditHardeningTests
             {
                 "shipment.export_prepared" => new[] { "rowCount", "byteCount", "filterDigest", "exportSchema" },
                 "notification.receipt_acknowledged" => new[] { "action" },
+                // M13 records the grant decision as one boolean under its own event type.
+                "analytics.grant_updated" => new[] { "enabled" },
                 _ => new[] { "changedFields", "operation" }
             };
             Assert.Contains(item.Key, allowed);
@@ -122,8 +130,18 @@ public sealed class AuditHardeningTests
                 item.EventType is "shipment.exception_acknowledged" or
                     "shipment.exception_resolved")
                 return;
+            // M18 names its own fixed set of changed columns, for incident events only.
+            if (item.EventType.StartsWith("incident.", StringComparison.Ordinal) &&
+                IncidentFields.Contains(item.Field))
+                return;
             Assert.Contains(item.Field, SafeFields);
         });
+
+        await using (var grant = new NpgsqlCommand("""
+            SELECT count(*) FROM audit_entries
+            WHERE event_type='analytics.grant_updated' AND jsonb_typeof(metadata->'enabled') <> 'boolean'
+            """, connection))
+            Assert.Equal(0L, (long)(await grant.ExecuteScalarAsync())!);
 
         // Values of sensitive columns must never be present anywhere in stored metadata.
         await using var leak = new NpgsqlCommand("""

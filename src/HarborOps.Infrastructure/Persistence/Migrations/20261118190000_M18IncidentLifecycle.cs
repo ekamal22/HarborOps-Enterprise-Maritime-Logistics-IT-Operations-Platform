@@ -216,6 +216,14 @@ public sealed class M18IncidentLifecycle : Migration
                     RAISE EXCEPTION 'Incident version must advance by exactly one'
                         USING ERRCODE = '23514';
                 END IF;
+                IF OLD.state IN ('Resolved','Closed')
+                   AND NEW.severity IS DISTINCT FROM OLD.severity THEN
+                    RAISE EXCEPTION 'Severity is fixed after resolution' USING ERRCODE = '23514';
+                END IF;
+                IF OLD.state IN ('Resolved','Closed') AND NEW.state IN ('Resolved','Closed')
+                   AND NEW.resolved_by IS DISTINCT FROM OLD.resolved_by THEN
+                    RAISE EXCEPTION 'The resolving responder is immutable' USING ERRCODE = '23514';
+                END IF;
                 IF NEW.state IS DISTINCT FROM OLD.state AND NOT (
                     (OLD.state = 'New' AND NEW.state = 'Triage') OR
                     (OLD.state = 'Triage' AND NEW.state = 'Investigating') OR

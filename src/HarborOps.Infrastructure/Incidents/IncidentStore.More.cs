@@ -268,7 +268,7 @@ public sealed partial class IncidentStore
                         granted_by=excluded.granted_by,version=it_incident_read_grants.version+1,
                         revoked_at_utc=NULL
                     RETURNING status,expires_at_utc,version
-                    """,("org",org),("recipient",recipient),("actor",actor.UserId),("expiry",expiresAt));
+                    """,("org",org),("recipient",recipient),("actor",actor.UserId),("expiry",expiresAt.ToUniversalTime()));
                 await using var reader=await insert.ExecuteReaderAsync(token);
                 if(!await reader.ReadAsync(token))throw Conflict();
                 return new IncidentReadGrantView(recipient,reader.GetString(0),

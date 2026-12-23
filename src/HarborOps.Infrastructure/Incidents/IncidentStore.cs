@@ -261,7 +261,7 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                     VALUES(@id,@org,@title,@service,@severity,@impact,@detected,@actor)
                     """,("id",id),("org",org),("title",title),("service",service),
                     ("severity",input.Severity),("impact",impact),
-                    ("detected",input.DetectedAtUtc),("actor",actor.UserId)))
+                    ("detected",input.DetectedAtUtc.ToUniversalTime()),("actor",actor.UserId)))
                     if(await insert.ExecuteNonQueryAsync(token)!=1)throw Conflict();
                 await Event(conn,tx,org,id,actor.UserId,1,"Created",null,"New","created",token);
                 if (prefill is not null)

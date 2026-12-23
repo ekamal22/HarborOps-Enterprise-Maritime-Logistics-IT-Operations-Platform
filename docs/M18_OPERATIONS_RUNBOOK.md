@@ -87,13 +87,15 @@ Stop only processes and containers labeled for the owned attempt. Record their e
 
 A finished cleanup is not test success. A passing technical run is not acceptance. This runbook is not execution authority.
 
-## 8. As executed (2026-11-18)
+## 8. As executed (2026-12-24)
 
-The stage dispatcher is `scripts/run-g18-local.sh <attempt> <stage>` with `HARBOROPS_G18_ROOT` set to an E: directory; evidence is written to `evidence/<sha>/<attempt>`. Stages: preflight, source-checks, build, unit, contract, web, m18-integration, regress-a, regress-b, regress-final, inventory-after, reconcile, manifest and cleanup. Server-backed stages are supervised separately because each owns long-lived processes:
+One frozen revision is verified from a clean checkout inside a disposable runner container built from `scripts/g18-runner.Dockerfile` (.NET 10 SDK, Node, Docker CLI, Python). The runner uses host networking, the Docker socket, a named work volume, a private volume for disposable credentials and an E: backed evidence mount. `scripts/run-g18-local.sh <attempt> <stage>` needs `HARBOROPS_G18_ROOT` (evidence mount), `HARBOROPS_G18_PRIVATE` (private volume) and `HARBOROPS_G18_HOST_ROOT` (the same evidence directory as an E: path).
 
-- **Browser stage:** start an owned PostgreSQL container, seed the two-organization, five-role fixture with the `M18BrowserSeedTests` seeder (it writes a private fixture outside the repository), build the web bundle with `VITE_M18_ENABLED=true`, run the API from the built output with `M18__EnableIncidents=true`, serve the bundle with a same-origin `/api` proxy and run `tests/browser/playwright.g18.config.mjs` once per engine. The login limiter is in memory, so the API is restarted between engines.
-- **Fault journey:** a fresh database and fixture, then `scripts/g18-fault-journey.mjs` pointed at the API port (readiness is not proxied by the web server).
-- **Controlled faults:** `scripts/run-g18-mutations.mjs --sha <frozen sha> --out <E: directory>` applies each patch to a detached worktree, builds it and runs the designated tests on its own database.
-- **Heavy load classes** run alone on a disk-backed volume; a memory-backed data directory fills up.
-- **Retained resources:** `scripts/g18-retained-inventory.mjs` is run before and after; matching digests show nothing retained changed.
+Stages in order: preflight, source-checks, build, unit, contract, web, m18-integration, regress-a, audit-order, regress-b, crash-probe, m12-plan, m15-fanout, m15-scale, regression-accounting, browsers, journey, mutations, inventory-after, q3, reconcile, manifest, cleanup.
+
+- **Regression:** `regress-a` runs every integration class except the three heavy M13 load classes on one database; `audit-order` then reruns the audit allowlist test on the same, now populated, database. The load, crash and plan harnesses each get their own disk backed PostgreSQL 16.15. `regression-accounting` requires every test to have passed somewhere or to be a crash phase that was killed and verified.
+- **Browser stage:** fresh database and seeded fixture, web bundle built with `VITE_M18_ENABLED=true`, API from the built output with `M18__EnableIncidents=true`, a preview server with a same origin `/api` proxy, Playwright 1.64.1 in its official container. The login limiter is in memory, so the API is restarted for each engine. The disposable API raises `M18__RequestsPerMinute` to 600; the default limit of 30 is asserted by the integration tests.
+- **Fault journey:** fresh database and fixture, `scripts/g18-fault-journey.mjs` pointed at the API port (readiness is not proxied by the web server).
+- **Controlled faults:** `scripts/run-g18-mutations.mjs` applies each patch to a detached worktree of the frozen revision.
+- **Retained resources:** `scripts/g18-retained-inventory.mjs` before and after; matching digests show nothing retained changed. Disposable resources of concurrent workstreams are excluded by name prefix.
 - **Ledger:** `scripts/reconcile-g18-assertions.mjs` maps raw evidence to the 75 assertions through `tests/g18/assertion-map.json`.

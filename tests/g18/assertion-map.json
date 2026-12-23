@@ -91,7 +91,8 @@
     },
     "G18-S05-A01": {
       "witnesses": [
-        "test:M18ContractTests.CreatePersistsANewUtcIncidentWithTheRequestedServiceAndSeverityForEverySeverityAndService"
+        "test:M18ContractTests.CreatePersistsANewUtcIncidentWithTheRequestedServiceAndSeverityForEverySeverityAndService",
+        "test:M18ReviewTests.CallerTimeOffsetsAreStoredAsTheSameUtcInstant"
       ]
     },
     "G18-S05-A02": {
@@ -177,7 +178,9 @@
     "G18-S09-A03": {
       "witnesses": [
         "test:M18ResilienceTests.AmbiguousCommitIsResolvedByTheDurableOperationKeyNotByGuessing",
-        "test:M18ResilienceTests.ReplayDoesNotSurviveRoleRevocationOrSessionRevocationAndRebindsToTheNewSession"
+        "test:M18ResilienceTests.ReplayDoesNotSurviveRoleRevocationOrSessionRevocationAndRebindsToTheNewSession",
+        "test:M18ReviewTests.SnapshotRetryReplaysAfterTheServerSampleHasChanged",
+        "test:M18ReviewTests.CommittedRecoveryReplaysWhileTheServiceIsDegradedAndNewClaimsAreStillRefused"
       ]
     },
     "G18-S10-A01": {
@@ -258,7 +261,8 @@
     },
     "G18-S14-A01": {
       "witnesses": [
-        "test:M18WorkflowTests.NotesKeepAuthorshipAndOrderAndAreInvisibleToManagersAnalystsAndOtherTenants"
+        "test:M18WorkflowTests.NotesKeepAuthorshipAndOrderAndAreInvisibleToManagersAnalystsAndOtherTenants",
+        "test:M18ReviewTests.BoundedHistoryShowsTheNewestNotesAndEveryPendingAction"
       ]
     },
     "G18-S14-A02": {
@@ -322,7 +326,10 @@
       "witnesses": [
         "test:M18LifecycleTests.HighSeverityClosureRequiresADifferentActiveResponder",
         "browser:Support and a second responder complete",
-        "mutation:skip-independent-closure"
+        "mutation:skip-independent-closure",
+        "test:M18ReviewTests.SeverityIsFixedAfterResolutionSoTheResolverCannotRemoveTheSecondConfirmer",
+        "mutation:allow-severity-change-after-resolution",
+        "mutation:drop-database-severity-freeze"
       ]
     },
     "G18-S17-A03": {
@@ -464,7 +471,17 @@
       "witnesses": [
         "stage:regress-neighbours",
         "stage:unit-tests",
-        "stage:contract-tests"
+        "stage:contract-tests",
+        "stage:web-tests",
+        "stage:m18-integration",
+        "stage:regress-a",
+        "stage:audit-order",
+        "stage:regress-b",
+        "stage:crash-probe",
+        "stage:m12-plan",
+        "stage:m15-fanout",
+        "stage:m15-scale",
+        "stage:regression-accounting"
       ]
     },
     "G18-S25-A01": {

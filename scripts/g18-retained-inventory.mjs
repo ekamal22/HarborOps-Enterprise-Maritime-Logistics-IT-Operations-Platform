@@ -11,7 +11,10 @@ const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", max
 const lines = text => text.split("\n").map(s => s.trim()).filter(Boolean);
 
 const volumes = lines(docker("volume", "ls", "--format", "{{.Name}}"));
-const named = volumes.filter(v => !/^[0-9a-f]{64}$/.test(v));
+// Disposable resources of this gate and of the other concurrent workstreams carry these prefixes. They are
+// not retained resources and may appear or disappear while the campaign runs.
+const disposable = /^\/?(ho-m(14|18|19|20)([-_]|$)|ho-verify-g18)/;
+const named = volumes.filter(v => !/^[0-9a-f]{64}$/.test(v) && !disposable.test(v));
 const candidates = named.filter(v => /harborops|ho-g1|ho-verify|oldcopy|snapshot|backup|s1scratch/i.test(v));
 const inspected = candidates.map(name => {
   const info = JSON.parse(docker("volume", "inspect", name))[0];
@@ -24,10 +27,14 @@ const containers = lines(docker("ps", "-a", "--format", "{{.ID}}")).map(id => {
     project: c.Config.Labels?.["com.docker.compose.project"] ?? null,
     volumes: c.Mounts.filter(m => m.Type === "volume").map(m => ({ name: m.Name, mode: m.RW ? "rw" : "ro" }))
   };
-}).filter(c => !c.name.includes("ho-verify-g18") && !c.name.includes("ho-verify-mut")).sort((a, b) => a.name.localeCompare(b.name));
+}).filter(c => !disposable.test(c.name) && !disposable.test(c.project ?? "")).sort((a, b) => a.name.localeCompare(b.name));
 const usedBy = Object.fromEntries(candidates.map(v => [v, containers.filter(c => c.volumes.some(m => m.name === v)).map(c => `${c.name}:${c.state}`)]));
-const archives = existsSync("E:/HarborOps-Verification/archives") ? readdirSync("E:/HarborOps-Verification/archives").sort() : [];
-const dumps = existsSync("E:/HarborOps-Verification/dumps") ? readdirSync("E:/HarborOps-Verification/dumps").sort() : [];
+const verification = process.env.HARBOROPS_VERIFICATION_ROOT ?? "E:/HarborOps-Verification";
+// An unreadable location must not look like an empty one.
+for (const dir of ["archives", "dumps"])
+  if (!existsSync(verification + "/" + dir)) throw new Error("verification directory not readable: " + dir);
+const archives = readdirSync(verification + "/archives").sort();
+const dumps = readdirSync(verification + "/dumps").sort();
 const body = { volumes: inspected, usedBy, containers, evidenceArchives: archives, dumps };
 const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex");
 writeFileSync(out, JSON.stringify({ generated_at_utc: new Date().toISOString(), digest, ...body }, null, 2));

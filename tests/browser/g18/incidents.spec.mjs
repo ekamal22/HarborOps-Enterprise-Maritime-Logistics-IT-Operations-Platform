@@ -100,6 +100,13 @@ for (const [locale, label] of LOCALES) {
       await detail.getByLabel(t("Corrective action")).fill("Replace the connection pool");
       await act(page, locale, () => detail.getByRole("button", { name: t("Record action"), exact: true }).click());
       await expect(detail.getByText("Replace the connection pool")).toBeVisible();
+      // an action recorded by mistake can be cancelled instead of being falsely verified
+      await detail.getByLabel(t("Corrective action")).fill("Unneeded follow-up");
+      await act(page, locale, () => detail.getByRole("button", { name: t("Record action"), exact: true }).click());
+      const unneeded = detail.locator("div.bg-slate-900", { hasText: "Unneeded follow-up" });
+      await act(page, locale, () => unneeded.getByRole("button", { name: t("Cancel action"), exact: true }).click());
+      await expect(unneeded).toContainText(t("Cancelled"));
+      await expect(unneeded.getByRole("button")).toHaveCount(0);
       await move(page, locale, "Mitigated");
       await act(page, locale, () => detail.getByRole("button", { name: t("Record observation"), exact: true }).click());
       await expect(detail.getByText(t("ManualObservation"), { exact: false }).first()).toBeVisible();
@@ -110,6 +117,8 @@ for (const [locale, label] of LOCALES) {
       await act(page, locale, () => page.getByTestId("verify-recovery").click());
       await expect(detail.getByText(t("RecoveryProbe"), { exact: false }).first()).toBeVisible();
       await move(page, locale, "Resolved");
+      // severity decides who may close, so it is no longer editable here
+      await expect(detail.getByLabel(t("Reassess severity"))).toHaveCount(0);
 
       // the same responder may not close a SEV-2: the server refuses and the page says so
       await page.getByTestId("move-Closed").click();

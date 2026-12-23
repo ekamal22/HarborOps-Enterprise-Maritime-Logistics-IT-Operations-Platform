@@ -22,7 +22,9 @@ public sealed class M18BrowserSeedTests
     public async Task WriteDisposableBrowserFixture()
     {
         var path = Environment.GetEnvironmentVariable("HARBOROPS_G18_BROWSER_FIXTURE")!;
-        Assert.StartsWith("E:", path, StringComparison.OrdinalIgnoreCase);
+        // The runner container sees the verification drive at /g18-private.
+        Assert.True(path.StartsWith("E:", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/g18-private/", StringComparison.Ordinal), "fixture path must be on the verification drive");
         Assert.False(File.Exists(path), "Never overwrite an existing fixture");
         using var world = await M18World.CreateAsync();
         var fixture = new

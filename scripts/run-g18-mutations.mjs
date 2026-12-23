@@ -12,7 +12,10 @@ const sha = arg("--sha");
 const out = arg("--out");
 const only = arg("--only")?.split(",");
 const port = arg("--port", "55430");
-if (!/^[0-9a-f]{40}$/.test(sha ?? "") || !/^[Ee]:[\\/]/.test(out ?? "")) throw new Error("--sha (40 hex) and an E: --out directory are required");
+const image = process.env.G18_PG_IMAGE ?? "ho-m18-postgres:16.15-rootless";
+if (!/^[0-9a-f]{40}$/.test(sha ?? "") || !/^([Ee]:[\\/]|\/evidence\/)/.test(out ?? "")) throw new Error("--sha (40 hex) and an E: backed --out directory are required");
+// Mutant worktrees are disposable; the runner keeps them off the slower evidence mount.
+const scratch = arg("--worktrees", out);
 const repo = resolve(import.meta.dirname, "..");
 mkdirSync(out, { recursive: true });
 const resultsFile = join(out, "mutation-results.jsonl");
@@ -73,6 +76,12 @@ const mutants = [
   { id: "skip-recovery-proof", expected: "killed",
     patches: [[STORE, "if(Convert.ToInt64(await fresh.ExecuteScalarAsync(token))!=2)throw Conflict();", "await fresh.ExecuteScalarAsync(token);"]],
     filter: EVIDENCE },
+  { id: "allow-severity-change-after-resolution", expected: "killed",
+    patches: [["src/HarborOps.Infrastructure/Incidents/IncidentStore.Classification.cs",
+      'old.State is "Resolved" or "Closed" ||', 'old.State=="Closed" ||']], filter: "FullyQualifiedName~M18ReviewTests" },
+  { id: "drop-database-severity-freeze", expected: "killed",
+    patches: [[MIGRATION, "AND NEW.severity IS DISTINCT FROM OLD.severity THEN", "AND false THEN"]],
+    filter: "FullyQualifiedName~M18ReviewTests" },
   { id: "skip-independent-closure", expected: "killed",
     patches: [[STORE, "independentlyConfirmed= !IncidentPolicy.IndependentClosureRequired(severity) ||\n                        (resolvedBy.HasValue && resolvedBy.Value!=actor.UserId);", "independentlyConfirmed= true;"]],
     filter: LIFECYCLE },
@@ -84,7 +93,7 @@ function pg(action, name) {
     const r = run("docker", ["run", "-d", "--name", name, "--label", "harborops.g18=disposable", "--label", "harborops.g18.attempt=mutation",
       "--ulimit", "core=0", "--tmpfs", "/var/lib/postgresql/data:uid=70,gid=70,mode=0700", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
       "-p", `127.0.0.1:${port}:5432`, "-e", "POSTGRES_DB=harborops_integration", "-e", "POSTGRES_USER=harborops", "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
-      "harborops-g13g15-postgres:16.15-rootless", "-c", "fsync=off", "-c", "max_connections=300"]);
+      image, "-c", "fsync=off", "-c", "max_connections=300"]);
     if (r.status !== 0) throw new Error("database start failed: " + r.stderr);
     for (let i = 0; i < 60; i++) {
       if (run("docker", ["exec", name, "pg_isready", "-U", "harborops", "-d", "harborops_integration"]).status === 0) return;
@@ -101,7 +110,7 @@ const baselineBuild = { done: false };
 for (const mutant of mutants) {
   if (only && !only.includes(mutant.id)) continue;
   const started = Date.now();
-  const worktree = join(out, "wt-" + mutant.id);
+  const worktree = join(scratch, "wt-" + mutant.id);
   const record = { id: mutant.id, expected: mutant.expected, note: mutant.note ?? "", source_sha: sha, filter: mutant.filter };
   try {
     if (!existsSync(worktree)) execFileSync("git", ["worktree", "add", "--detach", worktree, sha], { cwd: repo, stdio: "pipe" });

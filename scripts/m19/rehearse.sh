@@ -25,6 +25,7 @@ TARGETS=(ho-m19-r1 ho-m19-bulk ho-m19-neg ho-m19-unowned)
 SEEDS="$M19_DIR/seed"
 FAILURES=0 WRITER=""
 secret() { openssl rand -hex 18; }
+key_hex() { printf '%s' "$1" | base64 -d | od -An -tx1 | tr -d ' \n'; }
 export RESTORE_DB_PASSWORD="$(secret)"
 export HARBOROPS_API_DB_PASSWORD="$(secret)" HARBOROPS_WORKER_DB_PASSWORD="$(secret)"
 export HARBOROPS_PROJECTOR_DB_PASSWORD="$(secret)"
@@ -333,8 +334,13 @@ check X02 "runtime roles and privilege boundaries verified on the restored targe
 verifier_keys() {
   [[ "$(t 'SELECT count(*) FROM m10_correction_proof_keys')" == 1 ]]
   [[ "$(t 'SELECT count(*) FROM m12_export_proof_keys')" == 1 ]]
-  diff <(printf '%s' "$HARBOROPS_M10_CORRECTION_PROOF_KEY" | openssl base64 -d | od -An -tx1 | tr -d ' \n') \
-       <(t "SELECT encode(secret,'hex') FROM m10_correction_proof_keys" | tr -d '\n')
+  local table expected
+  for table in m10_correction_proof_keys m12_export_proof_keys; do
+    expected="$(key_hex "$HARBOROPS_M10_CORRECTION_PROOF_KEY")"
+    [[ "$table" == m10_* ]] || expected="$(key_hex "$HARBOROPS_M12_EXPORT_PROOF_KEY")"
+    [[ ${#expected} == 64 ]]
+    [[ "$(t "SELECT encode(secret,'hex') FROM $table")" == "$expected" ]]
+  done
 }
 check X03 "verifier keys are re-provisioned from configuration, not from the backup" verifier_keys
 immutability() {
@@ -383,11 +389,11 @@ api_smoke() {
       -e ConnectionStrings__HarborOps -e M10CorrectionProof__Key -e Identity__KeyRingPath=/tmp/keys \
       -e Identity__AllowInsecureLoopbackHttp=true "$API_IMAGE"
   for i in $(seq 1 60); do
-    docker exec ho-m19-r1 wget -qO- http://ho-m19-api-smoke:8080/health/ready && break; sleep 1
+    docker exec ho-m19-r1 wget --header "Host: localhost" -qO- http://ho-m19-api-smoke:8080/health/ready && break; sleep 1
   done
   echo
-  docker exec ho-m19-r1 wget -qO- http://ho-m19-api-smoke:8080/health/ready | grep -q .
-  docker exec ho-m19-r1 wget -qO- http://ho-m19-api-smoke:8080/api/v1/system/baseline | grep m0-synthetic-v1
+  docker exec ho-m19-r1 wget --header "Host: localhost" -qO- http://ho-m19-api-smoke:8080/health/ready | grep -q .
+  docker exec ho-m19-r1 wget --header "Host: localhost" -qO- http://ho-m19-api-smoke:8080/api/v1/system/baseline | grep m0-synthetic-v1
   docker rm -f ho-m19-api-smoke
 }
 check X07 "API starts on the restored database with the restricted role and serves a fresh key ring" api_smoke
@@ -397,8 +403,9 @@ no_secrets() {
   text="$(docker exec -i "$SRC" pg_restore -f - < "$BACKUP/database.dump"; cat "$BACKUP/roles.sql" "$BACKUP/manifest.txt")"
   for value in "$RESTORE_DB_PASSWORD" "$HARBOROPS_API_DB_PASSWORD" "$HARBOROPS_WORKER_DB_PASSWORD" \
     "$HARBOROPS_PROJECTOR_DB_PASSWORD" "$HARBOROPS_M10_CORRECTION_PROOF_KEY" "$HARBOROPS_M12_EXPORT_PROOF_KEY" \
-    "$(printf '%s' "$HARBOROPS_M10_CORRECTION_PROOF_KEY" | openssl base64 -d | od -An -tx1 | tr -d ' \n')" \
-    "$(printf '%s' "$HARBOROPS_M12_EXPORT_PROOF_KEY" | openssl base64 -d | od -An -tx1 | tr -d ' \n')" 'SCRAM-SHA-256'; do
+    "$(key_hex "$HARBOROPS_M10_CORRECTION_PROOF_KEY")" "$(key_hex "$HARBOROPS_M12_EXPORT_PROOF_KEY")" \
+    'SCRAM-SHA-256'; do
+    [[ ${#value} -ge 13 ]] || { echo "empty search value"; return 1; }
     ! grep -qF -- "$value" <<<"$text" || { echo "a secret value is present in the backup"; return 1; }
     ! grep -rqF -- "$value" "$RUN/logs" "$RUN/results.tsv" || { echo "a secret value is present in the logs"; return 1; }
   done
@@ -439,7 +446,8 @@ resealed() {
 missing_role() {
   local c; c="$(damaged missing-role)"
   psql_in "$SRC" harborops harborops < "$M19_DIR/sql/roles.sql" |
-    awk '/^DO /{skip = /harborops_worker/} /^ALTER ROLE harborops_worker /{next} !skip' > "$c/roles.sql"
+    awk '{block = block $0 "\n"} /^ALTER ROLE /{if (block !~ /harborops_worker/) printf "%s", block; block = ""}' > "$c/roles.sql"
+  grep -q harborops_api "$c/roles.sql"
   if grep -q harborops_worker "$c/roles.sql"; then return 1; fi
   reseal "$c"
   expect_fail 'role "harborops_worker" does not exist' restore "$c" ho-m19-neg --create --image "$PG_IMAGE"

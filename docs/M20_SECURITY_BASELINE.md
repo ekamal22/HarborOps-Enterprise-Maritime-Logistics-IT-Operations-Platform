@@ -125,4 +125,4 @@ The Compose, browser and proxy suites have not been rerun against these versions
 
 ## Evidence
 
-Raw reports, logs and a SHA-256 manifest are kept in the configured E-backed verification root under `g20/run01`.
+Raw reports, logs and a SHA-256 manifest are kept in the configured E-backed verification root under `g20/run01`. The manifest lists 43 files. Archive `g20/g20-run01.tar.gz` has SHA-256 `ef3ffe65f3b803b9fa521f171d00636495563edc300b8874d2c40c8782add89a`. Scanner databases and package caches are not archived.

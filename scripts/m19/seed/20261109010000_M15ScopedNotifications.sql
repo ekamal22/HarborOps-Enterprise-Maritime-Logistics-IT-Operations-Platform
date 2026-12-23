@@ -1,0 +1,7 @@
+INSERT INTO shipment_exception_history (id,organization_id,exception_id,action,old_state,new_state,actor_kind,source_fingerprint)
+VALUES ('00000000-0000-4000-8000-0000000000f1','00000000-0000-4000-8000-000000000041','00000000-0000-4000-8000-0000000000e1','Resolved','Open','Resolved','System',repeat('d',64));
+UPDATE shipment_exceptions SET lifecycle_state='Resolved',condition_state='Inactive',resolved_at_utc=clock_timestamp(),version=2 WHERE id='00000000-0000-4000-8000-0000000000e1';
+INSERT INTO m15_user_notifications (id,source_history_id,organization_id,recipient_user_id,membership_id,membership_version,shipment_id,exception_id,event_type,rule_code,created_at_utc)
+VALUES ('00000000-0000-4000-8000-0000000000f2','00000000-0000-4000-8000-0000000000f1','00000000-0000-4000-8000-000000000041','00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000043',1,'00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-0000000000e1','ExceptionResolved','EquipmentConflict','2026-11-09T00:00:00Z');
+INSERT INTO m15_notification_replays (organization_id,recipient_user_id,idempotency_key,notification_id,actor_session_id,operation,expected_version,result_version,result_read_at_utc)
+VALUES ('00000000-0000-4000-8000-000000000041','00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-0000000000f3','00000000-0000-4000-8000-0000000000f2','00000000-0000-4000-8000-000000000021','MarkRead',1,2,'2026-11-09T01:00:00Z');

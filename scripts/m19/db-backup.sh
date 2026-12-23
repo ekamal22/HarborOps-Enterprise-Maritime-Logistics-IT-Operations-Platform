@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Logical backup of one HarborOps database from a running PostgreSQL container.
-# Read-only against the source. The dump, the row hashes and the schema fingerprint
+# Does not modify the source database. The dump, the row hashes and the schema fingerprint
 # are all taken from one exported snapshot, so they agree even under live writes.
 #
 #   db-backup.sh --container NAME --out STORE_DIR [--database harborops] [--user harborops]

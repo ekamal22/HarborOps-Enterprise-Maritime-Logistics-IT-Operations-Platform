@@ -65,7 +65,13 @@ check() { # id description function [args]
   ((rc == 0)) || tail -n 15 "$RUN/logs/$id.log" | cut -c1-300
   return $rc
 }
-require() { check "$@" || { echo "required stage failed: $1" >&2; finish; exit 1; }; }
+# check must never run on the left of || or inside an if condition: bash would
+# then ignore errexit inside the checked function and hide mid-function failures.
+require() {
+  check "$@"
+  local rc=$?
+  if ((rc != 0)); then echo "required stage failed: $1" >&2; finish; exit 1; fi
+}
 expect_fail() { # expected-text command...
   local needle="$1" out; shift
   if out="$("$@" 2>&1)"; then echo "command unexpectedly succeeded: $out"; return 1; fi
@@ -132,6 +138,9 @@ start_source() {
     -e POSTGRES_USER=harborops -e POSTGRES_DB=harborops -v "$SRC-data:/var/lib/postgresql/data" "$PG_IMAGE"
   wait_ready "$SRC" harborops harborops
 }
+canary() { false; true; }
+( set -e; canary )
+(($? != 0)) || die "harness cannot detect a failing step"
 require B01 "build database, API/migrator and stepper from the source revision" build_artifacts
 require B02 "start disposable source database" start_source
 mapfile -t IDS < "$RUN/migrations.txt"
@@ -403,7 +412,10 @@ damaged() { # name -> writable copy of the small backup
   echo "$copy"
 }
 reseal() { (cd "$1" && sha256sum database.dump roles.sql data.tsv schema.txt migrations.txt manifest.txt > SHA256SUMS); }
-no_target() { ! docker container inspect ho-m19-neg >/dev/null 2>&1; ! docker volume inspect ho-m19-neg-data >/dev/null 2>&1; }
+no_target() {
+  if docker container inspect ho-m19-neg >/dev/null 2>&1; then return 1; fi
+  if docker volume inspect ho-m19-neg-data >/dev/null 2>&1; then return 1; fi
+}
 drop_neg() { docker rm -f ho-m19-neg >/dev/null; docker volume rm ho-m19-neg-data >/dev/null; }
 corrupt() {
   local c; c="$(damaged corrupt)"
@@ -428,7 +440,8 @@ missing_role() {
   local c; c="$(damaged missing-role)"
   psql_in "$SRC" harborops harborops < "$M19_DIR/sql/roles.sql" |
     awk '/^DO /{skip = /harborops_worker/} /^ALTER ROLE harborops_worker /{next} !skip' > "$c/roles.sql"
-  ! grep -q harborops_worker "$c/roles.sql"; reseal "$c"
+  if grep -q harborops_worker "$c/roles.sql"; then return 1; fi
+  reseal "$c"
   expect_fail 'role "harborops_worker" does not exist' restore "$c" ho-m19-neg --create --image "$PG_IMAGE"
   [[ "$(psql_in ho-m19-neg harborops harborops < "$M19_DIR/sql/empty-check.sql")" == 0 ]]
   drop_neg
@@ -492,7 +505,7 @@ check N10 "missing runtime role is detected" role_gone
 
 # ---------------------------------------------------------------- volume, interrupted restore, timing
 bulk_backup() {
-  q harborops "INSERT INTO audit_entries SELECT (jsonb_populate_record(a, jsonb_build_object('id',gen_random_uuid(),'correlation_id','m19-bulk-'||g,'event_type','m19.bulk'))).* FROM (SELECT * FROM audit_entries WHERE event_type<>'shipment.export_prepared' LIMIT 1) a, generate_series(1,$BULK_ROWS) g"
+  q harborops "INSERT INTO audit_entries SELECT r.* FROM (SELECT * FROM audit_entries WHERE event_type<>'shipment.export_prepared' LIMIT 1) a CROSS JOIN generate_series(1,$BULK_ROWS) g CROSS JOIN LATERAL jsonb_populate_record(NULL::audit_entries, to_jsonb(a) || jsonb_build_object('id',gen_random_uuid(),'correlation_id','m19-bulk-'||g,'event_type','m19.bulk')) r"
   local began; began=$(date +%s)
   bash "$M19_DIR/db-backup.sh" --container "$SRC" --out "$RUN/backups/bulk" | tail -n 1 > "$RUN/backup-bulk.path"
   echo "bulk_backup_seconds=$(($(date +%s) - began)) rows_added=$BULK_ROWS"

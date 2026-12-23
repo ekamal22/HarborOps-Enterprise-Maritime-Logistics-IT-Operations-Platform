@@ -238,7 +238,7 @@
     },
     "G18-S12-A03": {
       "witnesses": [
-        "stage:regress-neighbours",
+        "stage:regress-a", "stage:regression-accounting",
         "check:historical-evidence-and-other-accepted-records-not-rewritten"
       ]
     },
@@ -389,7 +389,7 @@
     },
     "G18-S20-A03": {
       "witnesses": [
-        "stage:regress-neighbours",
+        "stage:regress-a", "stage:regression-accounting",
         "check:hosted-workflows-and-compose-defaults-unchanged",
         "check:incident-feature-is-default-off-in-api-and-web",
         "test:M18ResilienceTests.FeatureIsOffByDefaultAndExposesNoRoutes"

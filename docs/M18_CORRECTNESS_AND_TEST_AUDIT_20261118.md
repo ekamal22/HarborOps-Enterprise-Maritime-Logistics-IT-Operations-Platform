@@ -29,6 +29,21 @@ The candidate was read in full (domain policy, store, endpoints, migration, role
 | F-M18-15 | Low | Eleven accepted migration tests hardcoded the head migration count (19). | Adding a migration changes the count. | Updated to 20 (and the pending-migration count 6 to 7). No assertion was weakened. | neighbour regression, shard A |
 | F-M18-16 | Low | `MigrationSnapshotTests.Migrations_AreDiscoveredInOrder` lists every migration by name and did not include the M18 migration. Found only by the full neighbour regression, not by the M18 suites. | Same coupling as F-M18-15, missed by the count fix. | Appended the M18 migration to the expected list. | neighbour regression, shard A |
 
+### Second review, 2026-12-24
+
+A further focused review of the M18 code found the following. F-M18-21 was reproduced by a failing test before the fix (HTTP 400 for a create with a +03:00 detection time). The others were found by reading the code, and their witnesses were written with the fix, so they were not observed failing first.
+
+| ID | Severity | Finding | Correction | Witness |
+| --- | --- | --- | --- | --- |
+| F-M18-17 | High | The resolver of a SEV-1 or SEV-2 incident could lower the severity while it was Resolved and then close it alone, bypassing the independent closure rule (P16). The resolver column could also be rewritten by a direct statement. | Severity is fixed in Resolved and Closed, in the application and in the database guard; the resolver is immutable while Resolved or Closed; the form is hidden. | `M18ReviewTests.SeverityIsFixed...`, mutations `allow-severity-change-after-resolution` and `drop-database-severity-freeze` |
+| F-M18-18 | Medium | Retrying a committed recovery or snapshot command could return a conflict instead of replaying it: the snapshot digest included the server sampled status and time, and the recovery route refused before looking for the committed key when the service had degraded again. | The snapshot digest covers only the caller input; an unhealthy probe returns the committed replay when one exists and still refuses new claims. | `M18ReviewTests.SnapshotRetry...`, `CommittedRecovery...` |
+| F-M18-19 | Medium | History returned the oldest 100 notes, evidence rows and actions, so newer records and pending actions disappeared past the limit. | The newest records are returned in chronological order; pending actions are listed first. | `M18ReviewTests.BoundedHistory...` |
+| F-M18-20 | Low | The API allowed cancelling a corrective action but the workspace offered no control, so an action recorded by mistake blocked closure from the UI. The snapshot button was also offered for services that cannot produce one. | Added a localized Cancel action control; the snapshot button shows only for `api` and `database`. | browser journey |
+| F-M18-21 | Medium | A detection time or Auditor grant expiry with a non UTC offset was rejected. | Both are normalized to UTC before storage. | `M18ReviewTests.CallerTimeOffsets...` |
+| F-M18-22 | Low (test) | `AuditHardeningTests` failed or passed depending on test order: the M13 event `analytics.grant_updated` (key `enabled`) and the M18 changed field names were not in its allowlist. | Added event specific allowlists, including a boolean check for `enabled`; no key became globally allowed. | `audit-order` stage, which runs the test after M13 and M18 events exist and asserts that they exist |
+
+Left unchanged on purpose, for the reviewer: notes, actions, assignment and evidence remain possible on a Closed incident (the security contract and API examples contemplate follow up work), and severity can still be lowered before resolution as an audited reclassification.
+
 No defect was found in: seven-state transition enforcement, five-role permission matrix, tenant isolation (list, detail, child objects, cursors), signed-scope row-level security, composite tenant foreign keys, append-only history, optimistic concurrency, idempotent replay including ambiguous commits, audit atomicity and the revocation race at commit time. Those were verified, not assumed.
 
 ## 3. Test audit
@@ -47,7 +62,7 @@ Test and harness defects found and fixed during the work (all logs retained): lo
 
 ## 4. Observations outside M18
 
-- At 375 px width the account page above the incident workspace overflows by three pixels in WebKit with or without M18. The incident workspace itself does not overflow. Left unchanged.
+- At 375 px width the account page above the incident workspace overflowed by three pixels in WebKit with or without M18. See the current verification record for the disposition.
 - `scripts/check-planning-docs.mjs` passes on this source.
 
 ## 5. Open policy question (not decided here)

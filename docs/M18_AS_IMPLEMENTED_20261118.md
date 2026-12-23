@@ -38,7 +38,9 @@ The operation key is unique per organization, actor and key, carries a kind and 
 - Recovery is recorded only from `Monitoring`, only for `api` and `database`, and only after the server executes the existing readiness check, verifies the incident event chain and action histories are gap free, and records service-specific probe rows. Evidence must be younger than five minutes (configurable between 1 and 900 seconds) when the incident is resolved. A caller cannot supply any outcome field.
 - `notifications` and `tracking_held` have no verifiable probe. Recovery for them returns the explicit code `recovery_unsupported` and those incidents cannot reach Resolved. This is the open policy question recorded in the [correctness audit](M18_CORRECTNESS_AND_TEST_AUDIT_20261118.md).
 - Gates look only at records written since the incident entered the current state. `Mitigated` to `Investigating` is available for a failed mitigation and needs a new note or observation. The self-loop in the policy table is not implemented, because notes and actions already record new investigation without version churn.
-- SEV-1 and SEV-2 closure needs a different active responder than the one who resolved. There is no exception path. SEV-3 and SEV-4 may be closed by the resolving actor.
+- SEV-1 and SEV-2 closure needs a different active responder than the one who resolved. There is no exception path. SEV-3 and SEV-4 may be closed by the resolving actor. Severity is fixed once the incident is Resolved or Closed (reopening makes it editable again), and the resolver cannot be rewritten in those states.
+- A retry of a committed recovery or snapshot command replays it even if the service signal has since changed; an unhealthy signal still refuses a new recovery claim.
+- History returns the newest 100 notes and evidence rows in chronological order, and at most 100 actions with pending actions first.
 
 ## 5. M17 evidence
 

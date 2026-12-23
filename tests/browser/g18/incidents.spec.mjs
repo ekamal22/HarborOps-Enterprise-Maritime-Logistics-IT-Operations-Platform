@@ -299,22 +299,20 @@ for (const [locale, label] of LOCALES) {
       // narrow viewport: the workspace never forces horizontal page scrolling
       await page.setViewportSize({ width: 375, height: 812 });
       await expect(page.getByTestId("incident-workspace")).toBeVisible();
-      // The surrounding account page already overflows by a few pixels in WebKit at this width
-      // (outside M18, recorded in the verification notes). The incident workspace itself must stay
-      // inside the viewport and must not add any overflow of its own.
+      // neither the workspace nor the account page around it may scroll horizontally
       const measure = await page.evaluate(() => {
         const box = document.querySelector('[data-testid="incident-workspace"]');
-        const rect = box.getBoundingClientRect();
-        const withWorkspace = document.documentElement.scrollWidth - window.innerWidth;
-        box.style.display = "none";
-        const baseline = document.documentElement.scrollWidth - window.innerWidth;
-        box.style.display = "";
-        return { withWorkspace, baseline, right: rect.right, inner: window.innerWidth,
-          own: box.scrollWidth - box.clientWidth };
+        const offenders = [...document.querySelectorAll("body *")]
+          .filter(e => e.getBoundingClientRect().right > window.innerWidth + 0.5)
+          .slice(0, 12)
+          .map(e => `${e.tagName.toLowerCase()} ${Math.round(e.getBoundingClientRect().right)} [${e.getAttribute("class") ?? ""}] ${(e.textContent ?? "").slice(0, 40)}`);
+        return { page: document.documentElement.scrollWidth - window.innerWidth,
+          right: box.getBoundingClientRect().right, inner: window.innerWidth,
+          own: box.scrollWidth - box.clientWidth, offenders };
       });
       expect(measure.right).toBeLessThanOrEqual(measure.inner);
       expect(measure.own).toBeLessThanOrEqual(1);
-      expect(measure.withWorkspace).toBeLessThanOrEqual(Math.max(measure.baseline, 0));
+      expect(measure.page, JSON.stringify(measure.offenders, null, 1)).toBeLessThanOrEqual(0);
       await supportCtx.close();
       await ctx.close();
     });

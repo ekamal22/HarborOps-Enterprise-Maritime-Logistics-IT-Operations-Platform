@@ -74,10 +74,10 @@ load() { # stage port filter trx env-assignment...
 api_start() { # port fixture log
   local port="$1" fixture="$2"
   field() { node -e 'const f=JSON.parse(require("fs").readFileSync(process.argv[1]));process.stdout.write(f[process.argv[2]])' "$fixture" "$1"; }
-  ( cd "$api_dll_dir" && env ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="http://127.0.0.1:$port" \
+  ( cd "$api_dll_dir" && exec env ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="http://127.0.0.1:$port" \
       ConnectionStrings__HarborOps="$(field apiConnection)" Identity__AllowInsecureLoopbackHttp=true \
       Identity__KeyRingPath="$priv/keys" M10CorrectionProof__Key="$(field correctionKey)" \
-      M12ExportProof__Key="$(field exportKey)" M18__EnableIncidents=true exec dotnet HarborOps.Api.dll >> "$3" 2>&1 ) &
+      M12ExportProof__Key="$(field exportKey)" M18__EnableIncidents=true dotnet HarborOps.Api.dll >> "$3" 2>&1 ) &
   api_pid=$!
   local i; for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/health/ready" >/dev/null 2>&1 && return 0; kill -0 "$api_pid" 2>/dev/null || return 1; sleep 1; done
   return 1

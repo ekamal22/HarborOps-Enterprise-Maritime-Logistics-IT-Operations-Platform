@@ -1,5 +1,6 @@
 using HarborOps.Infrastructure.Audit;
 using System.Text.Json;
+using HarborOps.Domain.Maps;
 using HarborOps.Domain.Organizations;
 using HarborOps.Domain.References;
 using HarborOps.Infrastructure.Identity;
@@ -27,7 +28,7 @@ public sealed class ReferenceInput
             throw new ArgumentException("Invalid request body");
         var allow = action == "delete" ? new HashSet<string>(StringComparer.Ordinal) { "expectedVersion" }
             : port
-                ? new HashSet<string>(StringComparer.Ordinal) { "referenceCode", "name", "countryCode", "unLocode", "status", "expectedVersion" }
+                ? new HashSet<string>(StringComparer.Ordinal) { "referenceCode", "name", "countryCode", "unLocode", "latitude", "longitude", "status", "expectedVersion" }
                 : new HashSet<string>(StringComparer.Ordinal) { "referenceCode", "name", "imoNumber", "mmsi", "flagCountryCode", "status", "expectedVersion" };
         var result = new ReferenceInput();
         foreach (var property in json.EnumerateObject())
@@ -45,6 +46,14 @@ public sealed class ReferenceInput
                     throw new ArgumentException("Invalid version");
                 result.ExpectedVersion = version;
             }
+            else if (property.Name is "latitude" or "longitude")
+            {
+                if (property.Value.ValueKind is not (JsonValueKind.Number or JsonValueKind.Null))
+                    throw new ArgumentException("Invalid field");
+                var number = property.Value.ValueKind == JsonValueKind.Null ? null : property.Value.GetRawText();
+                if (number is { Length: > 40 }) throw new ArgumentException("Invalid field length");
+                result.strings.Add(property.Name, number);
+            }
             else
             {
                 if (property.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
@@ -59,6 +68,8 @@ public sealed class ReferenceInput
             (!result.Has("referenceCode") || !result.Has("name") ||
              (port && !result.Has("countryCode"))))
             throw new ArgumentException("Required fields missing");
+        if (result.Has("latitude") != result.Has("longitude"))
+            throw new ArgumentException("Latitude and longitude must be supplied together");
         if ((action is "update" or "delete") && !result.ExpectedVersion.HasValue)
             throw new ArgumentException("Expected version required");
         if (action == "update" && !result.strings.Keys.Any())
@@ -278,6 +289,8 @@ public sealed class ReferenceStore(HarborOpsDbContext db, OrganizationStore orga
                     CreatedAtUtc = clock.GetUtcNow(), UpdatedAtUtc = clock.GetUtcNow()
                 };
                 item.UnLocode = ReferencePolicy.UnLocode(input.Get("unLocode"), item.CountryCode);
+                (item.Latitude, item.Longitude) =
+                    GeoPolicy.Coordinates(input.Get("latitude"), input.Get("longitude"));
                 db.Ports.Add(item);
             }
             else
@@ -294,6 +307,9 @@ public sealed class ReferenceStore(HarborOpsDbContext db, OrganizationStore orga
                     if (input.Has("unLocode") || input.Has("countryCode"))
                         item.UnLocode = ReferencePolicy.UnLocode(
                             input.Has("unLocode") ? input.Get("unLocode") : item.UnLocode, item.CountryCode);
+                    if (input.Has("latitude"))
+                        (item.Latitude, item.Longitude) =
+                            GeoPolicy.Coordinates(input.Get("latitude"), input.Get("longitude"));
                     if (input.Has("status")) item.Status = ReferencePolicy.Status(input.Get("status"));
                 }
                 item.Version++;

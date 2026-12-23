@@ -449,6 +449,8 @@ public sealed class HarborOpsDbContextModelSnapshot : ModelSnapshot
             ConfigureReference(entity, "ports");
             entity.Property(x => x.CountryCode).HasColumnName("country_code").HasMaxLength(2).IsRequired();
             entity.Property(x => x.UnLocode).HasColumnName("un_locode").HasMaxLength(5);
+            entity.Property(x => x.Latitude).HasColumnName("latitude").HasPrecision(8, 6);
+            entity.Property(x => x.Longitude).HasColumnName("longitude").HasPrecision(9, 6);
             entity.HasIndex(x => new { x.OrganizationId, x.UnLocode })
                 .IsUnique().HasFilter("un_locode IS NOT NULL");
             entity.ToTable(t =>
@@ -456,6 +458,10 @@ public sealed class HarborOpsDbContextModelSnapshot : ModelSnapshot
                 t.HasCheckConstraint("CK_ports_country", "country_code ~ '^[A-Z]{2}$'");
                 t.HasCheckConstraint("CK_ports_locode",
                     "un_locode IS NULL OR (un_locode ~ '^[A-Z]{2}[A-Z2-9]{3}$' AND substring(un_locode,1,2) = country_code)");
+                t.HasCheckConstraint("CK_ports_coordinates",
+                    "(latitude IS NULL AND longitude IS NULL) OR " +
+                    "(latitude IS NOT NULL AND longitude IS NOT NULL " +
+                    "AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)");
             });
         });
         modelBuilder.Entity<VesselReference>(entity =>

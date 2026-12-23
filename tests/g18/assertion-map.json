@@ -469,7 +469,6 @@
     },
     "G18-S24-A03": {
       "witnesses": [
-        "stage:regress-neighbours",
         "stage:unit-tests",
         "stage:contract-tests",
         "stage:web-tests",

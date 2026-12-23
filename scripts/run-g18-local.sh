@@ -77,7 +77,7 @@ api_start() { # port fixture log
   ( cd "$api_dll_dir" && exec env ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="http://127.0.0.1:$port" \
       ConnectionStrings__HarborOps="$(field apiConnection)" Identity__AllowInsecureLoopbackHttp=true \
       Identity__KeyRingPath="$priv/keys" M10CorrectionProof__Key="$(field correctionKey)" \
-      M12ExportProof__Key="$(field exportKey)" M18__EnableIncidents=true dotnet HarborOps.Api.dll >> "$3" 2>&1 ) &
+      M12ExportProof__Key="$(field exportKey)" M18__EnableIncidents=true M18__RequestsPerMinute=600 dotnet HarborOps.Api.dll >> "$3" 2>&1 ) &
   api_pid=$!
   local i; for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$port/health/ready" >/dev/null 2>&1 && return 0; kill -0 "$api_pid" 2>/dev/null || return 1; sleep 1; done
   return 1

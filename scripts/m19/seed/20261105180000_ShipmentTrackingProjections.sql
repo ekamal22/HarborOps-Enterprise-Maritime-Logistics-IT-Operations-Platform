@@ -1,3 +1,4 @@
+BEGIN;
 UPDATE tracking_inbox_work_items SET state='Leased',attempt_count=1,lease_epoch=1,lease_token=gen_random_uuid(),
        lease_expires_at_utc=clock_timestamp()+interval '5 minutes',updated_at_utc=clock_timestamp() WHERE receipt_id='00000000-0000-4000-8000-0000000000a4';
 INSERT INTO tracking_processing_effects (receipt_id,organization_id,source_id,resolution_kind,resolution_policy,container_id,shipment_id)
@@ -13,3 +14,4 @@ INSERT INTO shipment_projection_applications (receipt_id,organization_id,shipmen
 SELECT receipt_id,organization_id,shipment_id,'m10-projection-v1' FROM tracking_processing_effects;
 INSERT INTO shipment_tracking_operation_replays (organization_id,shipment_id,actor_user_id,idempotency_key,operation_kind,request_digest,response_revision,response_generation)
 VALUES ('00000000-0000-4000-8000-000000000041','00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-0000000000d2','Correction',repeat('c',64),5,1);
+COMMIT;

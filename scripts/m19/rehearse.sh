@@ -82,7 +82,7 @@ finish() {
   date -u +%Y-%m-%dT%H:%M:%SZ > "$RUN/finished-utc.txt"
   printf 'checks=%s\nfailed=%s\n' "$(($(wc -l < "$RUN/results.tsv") - 1))" "$FAILURES" > "$RUN/summary.txt"
   cat "$RUN/summary.txt"
-  echo "evidence: $RUN"
+  echo "evidence: $(cygpath -m "$RUN")"
 }
 
 q() { psql_in "$SRC" harborops "$1" -c "$2"; }                     # database sql

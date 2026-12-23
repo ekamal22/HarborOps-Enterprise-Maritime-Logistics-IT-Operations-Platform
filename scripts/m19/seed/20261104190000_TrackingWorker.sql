@@ -1,3 +1,4 @@
+BEGIN;
 CREATE FUNCTION pg_temp.lease(n int, ttl interval) RETURNS void LANGUAGE sql AS $f$
   UPDATE tracking_inbox_work_items SET state='Leased',attempt_count=attempt_count+1,lease_epoch=lease_epoch+1,
          lease_token=gen_random_uuid(),lease_expires_at_utc=clock_timestamp()+ttl,updated_at_utc=clock_timestamp()
@@ -22,3 +23,4 @@ VALUES ('00000000-0000-4000-8000-0000000000c2','00000000-0000-4000-8000-00000000
 UPDATE tracking_inbox_work_items SET state='Pending',redrive_generation=1,attempt_count=0,lease_epoch=2,last_error_code=NULL,updated_at_utc=clock_timestamp()
  WHERE receipt_id='00000000-0000-4000-8000-0000000000a6';
 SELECT pg_temp.lease(7,interval '1 second');
+COMMIT;

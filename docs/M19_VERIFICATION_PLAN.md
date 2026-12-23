@@ -1,0 +1,52 @@
+# M19 recovery and migration rehearsal: plan and assertion inventory
+
+Gate G19, work packages M19-01 to M19-04, requirements NFR-011, NFR-012, NFR-008, NFR-003 and NFR-004. Objectives come from [D-008](DECISIONS.md#d-008-backup-retention-and-recovery-objectives). This plan does not accept the gate; results are in the [executed record](M19_EXECUTED_VERIFICATION.md).
+
+## Scope and isolation
+
+- One command, `scripts/m19/rehearse.sh`, on a clean checkout. It builds the PostgreSQL image, the API/migrator image and a rehearsal-only migration stepper from that revision.
+- Only disposable `ho-m19-*` containers, volumes and network are created and removed by exact name. It refuses to start if any already exists. No retained `harborops*` resource is read or touched, and no port is published (NFR-012).
+- Data is synthetic. Passwords and proof keys are random per run and passed through environment variables.
+- Source for restore tests: a database built migration by migration with data added at each point, upgraded by the product migrator, with the M10 projector role provisioned as documented.
+
+## Deliverables
+
+| Item | Path |
+| --- | --- |
+| Backup, restore, verify, role check, retention | `scripts/m19/db-*.sh`, `scripts/m19/sql/` |
+| Rehearsal and per-migration data seeds | `scripts/m19/rehearse.sh`, `scripts/m19/seed/`, `scripts/m19/MigrationStepper/` |
+| Runbook | [Operations](OPERATIONS.md#database-backup-and-isolated-restore-runbook-m19) |
+
+## Assertion inventory
+
+| ID | Assertion | Work package | Requirement |
+| --- | --- | --- | --- |
+| B01, B02 | Images and stepper build from the source revision; disposable database starts | M19-01 | NFR-008 |
+| F01 | Fresh database reaches head through `--migrate`; history equals the compiled list; no pending model changes; integrity holds | M19-02 | NFR-008 |
+| F02 | Running the migrator twice more changes no schema, grant or row | M19-02 | NFR-008 |
+| U01, U02 | Stepping through every migration with data succeeds; every application table is populated at head | M19-02 | NFR-008, NFR-011 |
+| U03 onward (one per migration) | From each historical point: the product migrator reaches head; earlier history, row counts and content hashes of pre-existing columns are unchanged; schema and grants equal a fresh install; integrity holds | M19-02, M19-04 | NFR-011 |
+| D01 | Down-migration behaviour recorded per migration on populated copies (survey, not a recovery claim) | M19-02 | NFR-011 |
+| I01 | Migrator killed while blocked mid-upgrade: history is a consistent prefix, partial schema equals that point, data preserved, rerun completes | M19-02 | NFR-004, NFR-011 |
+| I02 | Database killed mid-upgrade: same after crash recovery | M19-02 | NFR-004, NFR-011 |
+| R01 | Populated source passes integrity and runtime role checks | M19-03 | NFR-003 |
+| K01 | Backup under concurrent writes succeeds with checksums and manifest | M19-03 | NFR-011 |
+| X01 | Restore into a new target matches migration history, row counts, content hashes, columns, constraints, indexes, triggers, functions, policies and grants; constraints revalidate | M19-03, M19-04 | NFR-011 |
+| X02 | Runtime role attributes, password login, allowed reads and denied operations (SQLSTATE 42501) on the restored target | M19-04 | NFR-003 |
+| X03 | Verifier keys come from configuration after restore | M19-04 | NFR-003 |
+| X04 | Event, history and audit tables still reject update and delete | M19-04 | NFR-004, NFR-011 |
+| X05 | Duplicate event and effect rejected, processed work terminal, expired lease reclaimable | M19-04 | NFR-004 |
+| X06 | Representative projection, inbox, history and audit queries return seeded facts | M19-04 | NFR-011 |
+| X07 | API starts on the restored database with the restricted role and a fresh key ring | M19-04 | NFR-011 |
+| S01 | No database password or verifier key in backup content or logs | M19-03 | NFR-003 |
+| N01 to N04 | Corrupted dump, truncated dump, substituted backup and missing role are rejected; targets stay absent or empty | M19-03 | NFR-011, NFR-012 |
+| N05 | Non-empty, existing, unlabelled, reserved-name and unowned-volume targets are refused | M19-03 | NFR-012 |
+| N06 to N10 | Tampered row, orphan row, extra grant, disabled trigger and missing role are detected | M19-04 | NFR-003, NFR-011 |
+| K02 | Backup of the volume dataset, with sizes and duration | M19-03 | NFR-011 |
+| X08 | Restore killed mid-load leaves an empty target; retry succeeds | M19-03 | NFR-004, NFR-011 |
+| X09 | Clean restore of the volume dataset with role verification within 1800 seconds | M19-03, M19-04 | NFR-011 |
+| T01 | Retention keeps 7 daily and 4 weekly, is dry-run by default and ignores unrelated entries | M19-01 | NFR-011 |
+
+## Pass criteria and limits
+
+A run passes only when every check reports PASS. A skipped or unbuildable check is not a pass. Limits that stay even after a pass: the volume dataset is small compared with a production system and timing comes from one workstation; no off-host copy, encryption, scheduling or point-in-time recovery is exercised; comparison normalizes PostgreSQL cast and parenthesis deparsing differences in schema text. After any later migration or role change the rehearsal must be run again on the integrated source.

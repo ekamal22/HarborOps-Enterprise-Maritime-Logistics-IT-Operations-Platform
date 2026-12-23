@@ -139,6 +139,59 @@ Only run failure injections against isolated local or authorized demonstration i
 
 A backup is not considered viable until a clean restore test passes. Create a runbook before M19 and include a reproducible restore verification record in the acceptance evidence. Restarting PostgreSQL in M0 is not an isolated backup/restore demonstration.
 
+## Database backup and isolated restore runbook (M19)
+
+Objectives and boundaries are fixed by [D-008](DECISIONS.md#d-008-backup-retention-and-recovery-objectives): RPO 24 hours, RTO 30 minutes, 7 daily and 4 weekly backups, restore only into an isolated target. Run the scripts from Git Bash on a host with Docker; all paths stay on E:. Verification evidence is in the [M19 executed record](M19_EXECUTED_VERIFICATION.md).
+
+### Daily backup
+
+```bash
+bash scripts/m19/db-backup.sh --container <postgres-container> --out /e/<backup-store>
+sha256sum /e/<backup-store>/harborops-<UTC>/SHA256SUMS   # record this value somewhere else
+bash scripts/m19/db-retention.sh --store /e/<backup-store>          # shows the plan
+bash scripts/m19/db-retention.sh --store /e/<backup-store> --apply  # deletes expired backups
+```
+
+The backup only reads the source. It writes `database.dump`, `roles.sql`, `data.tsv` (row count and SHA-256 per table), `schema.txt`, `migrations.txt`, `manifest.txt` and `SHA256SUMS` from one database snapshot, then marks the directory read-only. A directory ending in `.partial` is a failed run and is not a backup.
+
+### Restore
+
+1. Stop the API and worker that use the lost or damaged database. Leave its volume untouched for investigation; nothing here deletes or overwrites it.
+2. Choose the newest backup and take the recorded `SHA256SUMS` hash.
+3. Build the PostgreSQL and API images from the revision in `manifest.txt` (or a later one). Create an isolated network.
+4. Export `RESTORE_DB_PASSWORD`, `HARBOROPS_API_DB_PASSWORD`, `HARBOROPS_WORKER_DB_PASSWORD`, `HARBOROPS_M10_CORRECTION_PROOF_KEY` and, when used, `HARBOROPS_M12_EXPORT_PROOF_KEY` and `HARBOROPS_PROJECTOR_DB_PASSWORD` from the secret store. Never pass them as arguments.
+5. Restore and verify:
+
+```bash
+bash scripts/m19/db-restore.sh --backup /e/<backup-store>/harborops-<UTC> \
+  --target <new-name> --create --image <postgres-image> --network <network> \
+  --expect-sums-sha256 <recorded-hash> --migrator-image <api-image>
+bash scripts/m19/db-verify-roles.sh --target <new-name>
+```
+
+6. The restored data is at the backup's migration head. If the application is newer, run its `--migrate` command once more against the target, after the verification above (comparison with the backup no longer applies afterwards).
+7. Before exposing the application: give the API a new, empty Data Protection key ring; re-apply credential revocations, account disablements, membership changes and password resets made after the backup; ask integration sources to resend events accepted after the backup. Then point the application at the new target.
+
+### When a restore fails
+
+- Checksum failure: nothing was created. Use another backup and keep the damaged one for investigation.
+- `pg_restore` failure or an interrupted restore: the load is one transaction, so the target stays empty. Fix the cause and run the same command without `--create`.
+- Failure after the load (provisioning or verification): the target is not empty and is not reused. Remove that new container and volume by name and restore again. Do not use a target that failed verification.
+
+The scripts refuse an existing container or volume name with `--create`, a container without the `ho.harborops.restore-target` label or with an unlabelled volume, a non-empty database and any name starting with `harborops`.
+
+### Upgrades and rollback
+
+Take and verify a backup before upgrading a retained database. The migration entry point applies pending migrations and re-provisions roles; running it again is safe, and an interrupted upgrade is finished by running it again. Rolling back means restoring the pre-upgrade backup into a new target with the previous application version. Down migrations are not the recovery path: several refuse to run once their tables hold history, and those that run discard data (the rehearsal records each case in `rollback-risk.tsv`).
+
+### Rehearsal
+
+```bash
+HARBOROPS_VERIFICATION_ROOT='E:\HarborOps-Verification\g19' bash scripts/m19/rehearse.sh
+```
+
+It creates only `ho-m19-*` resources and removes them on exit. A migration added later is picked up automatically; give it a data seed in `scripts/m19/seed/<migration-id>.sql` when it adds a table, otherwise the coverage check fails.
+
 ## Deployment guardrails
 
 - Separate configuration by environment and never commit secrets.

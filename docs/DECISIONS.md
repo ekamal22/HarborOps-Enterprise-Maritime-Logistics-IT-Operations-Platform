@@ -115,6 +115,30 @@ D-003 approval and G4 acceptance were explicitly provided on 2026-11-01 followin
 
 See the accepted [M5 local contract decision](M5_LOCAL_CONTRACT_DECISION.md) for the shipment lifecycle/permissions contract approved alongside G5 on 2026-11-02. This M5-local decision is not an additional global D-number and does not change the execution graph.
 
+## D-008: Backup retention and recovery objectives
+
+**Status:** Accepted 2026-12-24 under delegated program authorization, for the demonstration environment only.
+**Applies to:** M19-01 to M19-04.
+
+| Objective | Value |
+| --- | --- |
+| Recovery point objective (RPO) | 24 hours, met by one logical backup per day |
+| Recovery time objective (RTO) | 30 minutes, from decision to restore until the restored database passes verification |
+| Retention | Newest backup of each of the 7 most recent days, plus newest of each of the 4 most recent ISO weeks |
+| Restore target | Only a newly created isolated target (or an empty, labelled restore target left by a failed attempt); never over an existing database |
+
+**Rationale.** The environment holds synthetic demonstration data, has one PostgreSQL 16 instance and no replica, and carries no hosting budget (D-007 is open). A daily `pg_dump` custom-format backup is portable, can be verified table by table and needs no WAL archive or extra service. Losing up to one day of synthetic activity is acceptable; 30 minutes leaves room for an operator to notice, choose a backup, restore and verify. Point-in-time recovery, streaming replicas and managed backup services would add operating cost without a demonstration need.
+
+**Boundaries.**
+
+- **Roles and globals.** A database dump does not contain cluster roles. Each backup stores DDL for the `harborops_*` runtime roles without passwords. Passwords and grants are re-established by the migration entry point from the configuration secrets; the `harborops_projector` password, where that role exists, is set separately. Tablespaces, server configuration, `pg_hba.conf` and database-level settings are not captured.
+- **Verifier keys.** Rows of the `*_proof_keys` tables are excluded from dumps. The M10 and M12 proof keys are kept with the deployment secrets and re-provisioned after restore; without them the dependent features fail closed.
+- **Data Protection key ring.** Not part of the database backup. Recovery starts with a new key ring, so every browser session cookie issued before the recovery is rejected and users sign in again. This also neutralizes sessions that were revoked after the backup was taken. Reusing an old ring requires revoking all `auth_sessions` rows first.
+- **Other secrets and artifacts.** `.env` values, TLS material, container images and source are not covered; images are rebuilt from a recorded source revision.
+- **State that moves backwards.** Anything revoked, disabled or changed after the backup (integration credentials, account status, memberships, password resets) returns to its earlier state and must be re-applied from the operator's records before the restored system is exposed. Events acknowledged after the backup are lost unless the source sends them again.
+- **Confidentiality.** Backups contain password hashes, session and credential digests and tenant data. They are not encrypted by the scripts and must stay on access-restricted E-drive or equivalent storage.
+- **Not covered.** Host or disk loss (no off-host copy is made), monitoring data (Prometheus, Tempo, Grafana), production deployment, high availability and point-in-time recovery. No scheduler is installed; meeting the RPO requires the daily backup to be scheduled by whoever operates the stack.
+
 ## Milestone decisions (accepted and open)
 
 | ID | Decision required | Default hypothesis | Required before |
@@ -124,7 +148,7 @@ See the accepted [M5 local contract decision](M5_LOCAL_CONTRACT_DECISION.md) for
 | D-005 | Exact operational KPI tolerances | Versioned business rules and deterministic fixtures | M13 |
 | D-006 | Transactional inbox, source-key replay, collision, pending cap, retention and future worker/dead-letter durability | **Accepted 2026-11-04, Option A.** PostgreSQL transactional receipt/event/Pending work with permanent source event identity and a 10,000 Pending cap, followed by M9 worker/retry/dead-letter transitions. See [D-006 decision](M8_D006_DURABILITY_PROPOSAL.md), [independent evidence](M8_G8_INDEPENDENT_EVIDENCE_REVIEW.md) and [gate closure](M8_G8_GATE_CLOSURE.md). | M8-01 and M9 |
 | D-007 | Hosting account and budget ceiling | Local only until credit and spending restrictions checked | M22 |
-| D-008 | Backup retention and recovery objectives | Define measurable targets based on demo environment | M19 |
+| D-008 | Backup retention and recovery objectives | **Accepted 2026-12-24** for the demonstration environment: RPO 24 hours, RTO 30 minutes, 7 daily and 4 weekly backups, isolated-target restore only. See [D-008](#d-008-backup-retention-and-recovery-objectives). | M19 |
 
 ## D-006: Durable inbox and future worker handoff
 

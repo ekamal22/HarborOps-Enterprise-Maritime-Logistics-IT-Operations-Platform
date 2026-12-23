@@ -14,6 +14,8 @@ export type ReferenceRow = {
   updatedAtUtc: string;
   countryCode?: string;
   unLocode?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   imoNumber?: string | null;
   mmsi?: string | null;
   flagCountryCode?: string | null;

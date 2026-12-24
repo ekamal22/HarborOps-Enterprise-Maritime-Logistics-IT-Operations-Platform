@@ -2,7 +2,7 @@
 
 **Recorded:** 2026-11-18  
 **Scope:** M18 IT incident lifecycle and remediation, gate G18.  
-**Status:** P01-P20 delegated decision 2026-12-24; the M18 implementation was audited, corrected and verified locally with a technical pass and disclosed exceptions (see the [verification record](M18_G18_LOCAL_VERIFICATION_20261118.md)). G18 NOT ACCEPTED; independent review, merge and release not performed.  
+**Status:** P01-P20 delegated decision 2026-12-24; the M18 implementation was audited, corrected and verified locally with a technical pass and disclosed exceptions (see the [verification record](M18_G18_LOCAL_VERIFICATION_20261118.md)). G18 Accepted on 2026-12-24 with disclosed deviations ([gate closure](M18_G18_GATE_CLOSURE_20261224.md)); not yet Integrated; no release.  
 **Base source:** protected `main` at `72251f5310f24fb98322b7eb403a5e9e66e040ef` (recheck immediately before work).  
 **Planning branch:** `plan/m18-incident-lifecycle-20261118`.
 
@@ -16,11 +16,11 @@ M18 must produce a durable scoped ticket lifecycle, typed actor/permission contr
 
 | Artifact | Content | Disposition |
 | --- | --- | --- |
-| [M18 local policy proposals](M18_POLICY_PROPOSAL_20261118.md) | P01-P20 decisions, roles, state/reopen/severity, privacy, audit, retention, limits, opt-in | Delegated decision 2026-12-24; technical gate remains open |
+| [M18 local policy proposals](M18_POLICY_PROPOSAL_20261118.md) | P01-P20 decisions, roles, state/reopen/severity, privacy, audit, retention, limits, opt-in | Delegated decision 2026-12-24 |
 | [M18 architecture](M18_ARCHITECTURE_DESIGN.md) | Domain/database/API/UI contract and trust boundaries | Proposed |
 | [M18 implementation plan](M18_IMPLEMENTATION_PLAN.md) | M18-01..04 ordered work, file ownership, guards, stop criteria and impact regressions | Planned |
-| [G18 verification plan](M18_VERIFICATION_PLAN.md) | 25-case, 75-assertion scope, source-locked staging and independent S25 | Planned, not executed |
-| [G18 assertion inventory](M18_G18_ASSERTION_INVENTORY_20261118.json) | Machine-readable 25 x 3 atomic IDs and planned witnesses | 0 implemented, 0 executed |
+| [G18 verification plan](M18_VERIFICATION_PLAN.md) | 25-case, 75-assertion scope, source-locked staging and independent S25 | Executed 2026-12-24; see the verification record |
+| [G18 assertion inventory](M18_G18_ASSERTION_INVENTORY_20261118.json) | Machine-readable 25 x 3 atomic IDs and planned witnesses | Planning snapshot; results are in the ledger |
 | [M18 disposable runbook](M18_OPERATIONS_RUNBOOK.md) | Owner-isolated E: setup, fault journey, Q3 compatibility, artifact and cleanup contract | Draft, not run |
 
 ## Refinement review, 2026-11-18
@@ -29,15 +29,15 @@ The proposed [transaction and security](M18_SECURITY_AND_TRANSACTION_CONTRACT.md
 
 ## Readiness ledger
 
-| Milestone step | State | Next release condition |
+| Milestone step | State | Basis or remaining condition |
 | --- | --- | --- |
-| M18-01: Define severity/state policy | DELEGATED 2026-12-24 | Domain source and role contracts remain subject to technical checks |
-| M18-02: Implement incident CRUD/state | CANDIDATE, UNVERIFIED | Compile, fresh/upgrade migration, authorization, audit and concurrency evidence |
-| M18-03: Investigation and remediation | CANDIDATE, UNVERIFIED | Local source-locked functional, privacy and browser verification |
-| M18-04: Alert-to-incident evidence journey | NOT VERIFIED | Real fault-to-human-confirmed incident journey and restoration evidence pending |
-| G18: Independent 25-case review | NOT EXECUTED | 72/72 technical witnesses, 3 separately reviewed S25 assertions, explicit gate decision |
-| Q3 historical snapshot checkpoint | NOT EXECUTED | Safe copy or evidence-backed NOT_APPLICABLE for G18-S24-A01 |
-| G18 merge / production rollout | NOT AUTHORIZED | Separate acceptance/merge decisions; production remains blocked by future G24 |
+| M18-01: Define severity/state policy | Accepted | P01-P20 delegated decision 2026-12-24; G18-S01-A01 NOT MET |
+| M18-02: Implement incident CRUD/state | Accepted | Verified on the frozen revision; see the verification record |
+| M18-03: Investigation and remediation | Accepted | Verified on the frozen revision; low follow-up N6 open |
+| M18-04: Alert-to-incident evidence journey | Accepted | Controlled fault journey 9 of 9 steps |
+| G18: 25-case gate | Accepted with disclosed deviations | 70 PASS, 1 NOT_MET, 1 NOT_APPLICABLE; G18-S25 by unsigned review and waiver |
+| Q3 historical snapshot checkpoint | NOT_APPLICABLE | No volume or dump to copy; see the Q3 record |
+| G18 merge / production rollout | Not yet Integrated; rollout not authorized | Merge pending; production remains blocked by G24 |
 
 ## Unresolved decisions and risk register
 

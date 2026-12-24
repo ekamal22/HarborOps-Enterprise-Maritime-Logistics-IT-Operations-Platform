@@ -6,7 +6,7 @@
 
 ## Correction, 2026-12-24
 
-The candidates tabled below no longer exist. The first container engine check of the current verification program, at 2026-12-23T22:50:31Z and before any of its build or verification work, already listed no local volume, so `harborops_harborops-postgres`, `ho-verify-oldcopy` and the other listed volumes were gone before it began. The cause is unknown and they have not been recreated. The table is a record of the 2026-11-18 observation only.
+The candidates tabled below no longer exist. The first container engine check of the current verification program, at 2026-12-23T22:50:31Z and before any of its build or verification work, already listed no local volume, so `harborops_harborops-postgres`, `ho-verify-oldcopy` and the other listed volumes were gone before it began. The source of this observation is the program coordinator's session transcript; no command output was captured as evidence. The later campaign inventories independently show no retained volume. The cause is unknown and they have not been recreated. The table is a record of the 2026-11-18 observation only.
 
 The disposition stays NOT APPLICABLE for the present state: there is no named volume and no database dump to copy. The unchanged retained volume expected by G18-S24-A02 cannot be shown, because the inventory comparison now covers no database volume and holds only vacuously for it.
 

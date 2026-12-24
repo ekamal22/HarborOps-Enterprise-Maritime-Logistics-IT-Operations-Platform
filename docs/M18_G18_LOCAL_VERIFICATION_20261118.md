@@ -1,7 +1,7 @@
 # M18 / G18 Local Source-Locked Technical Verification
 
 **Date:** 2026-12-24
-**Disposition:** local technical PASS for 71 of the 72 technical assertions on the revision below, with the disclosures in section 6. **G18-S01-A01 is NOT MET** and **G18 is NOT ACCEPTED.** The three G18-S25 assertions are pending a separate reviewer, and formal acceptance, merge and deployment remain separate decisions that have not been made. The fixes made after the second review have not been re-reviewed.
+**Disposition:** local technical PASS for 71 of the 72 technical assertions on the revision below, with the disclosures in section 6. **G18-S01-A01 is NOT MET.** G18 was not accepted when this record was generated; it was accepted afterwards with that deviation ([gate closure](M18_G18_GATE_CLOSURE_20261224.md)), and it is not yet Integrated. The three G18-S25 assertions are pending a separate reviewer, and formal acceptance, merge and deployment remain separate decisions that have not been made. The fixes made after the second review have not been re-reviewed.
 **Method:** every stage ran locally against disposable resources on E:, from one clean checkout of one revision. No hosted workflow was dispatched, nothing was merged and no retained resource was modified.
 
 ## 1. Source identity
@@ -49,7 +49,7 @@ The new server witnesses were also run against the previously reviewed revision 
 | 2026-11-18, revisions `fb1b42e5` and `5cc3fa58` | **Cannot be authenticated.** The raw evidence under `E:\HarborOps-Verification\g18` was deleted by automatic temporary file cleanup; only empty directories remain. Its counts and hashes are withdrawn as evidence. |
 | 2026-12-24, `e50b71a401706594254c2b797763c8037eb8e4a5` (tree `b5dd3970d67d5579f3ff6eb8d4cf8a283a1c6007`) | Preserved. Stands for that revision only, which the later review found to require changes. All stages passed except the mutant expectation check: the equivalent mutant survived as intended but the runner compared it with the wrong expected value. Ledger 71 PASS, 1 NOT_APPLICABLE, 3 pending. Regression 1116 passed, 11 killed-and-verified crash phases, 0 failed, 0 never executed; M18 integration 78 of 78; browsers 24 of 24. |
 | 2026-12-24, `2b713193d03d842caa486a59589a70094e7e3b20` (tree `3c952996fcaa10b3ae21ac619a8c9bff4064abc8`) | Preserved. Stands for that revision only. All stages passed; its ledger showed G18-S01-A01 as PASS, which the second review rejected. Manifest `eef9da6364a27122022a8817c6c4df5e45f7b167cfd57fe54a91b6949f730d20`, archive `433a64555f512504e22e43ea45dc0ef565f2072d5c01190946e9968ac5878a28`. |
-| 2026-12-24, `0bd17b5fccc9a858a7a5549a002f156083d2f526`, attempt `final-03` | Failed and stopped, preserved. The neighbour regression database could not bind its published port, which lies in the host's ephemeral range, so `regress-a` and `audit-order` failed without running tests. The disposable database start now retries on that error only, which produced the frozen revision above. Nothing from this attempt is counted. |
+| 2026-12-24, `0bd17b5fccc9a858a7a5549a002f156083d2f526`, attempt `final-03` | Failed and stopped, preserved. The neighbour regression database could not bind its published port, which lies in the host's ephemeral range, so `regress-a` failed without running tests and `audit-order` ran and failed to connect. The disposable database start now retries on that error only, which produced the frozen revision above. Nothing from this attempt is counted. |
 
 Evidence of the `e50b71a4` campaign: `E:\HarborOps-Verification\g18-r2\evidence\e50b71a401706594254c2b797763c8037eb8e4a5\final-01`; archive `archives\g18-final-01-e50b71a4.tar.gz`, SHA-256 `e75fe49c889610ffe235f699ce36f47816ac19ba96ba363275431dc352be4bee`.
 
@@ -63,7 +63,7 @@ Evidence of the `e50b71a4` campaign: `E:\HarborOps-Verification\g18-r2\evidence\
 6. **Secret detection** in notes and titles is best effort.
 7. **Untranslated codes.** Service, impact, reason, observation and recorded prior or new values appear as stored codes in both languages.
 8. **Memory-backed databases** are used for the lighter stages; load, crash and plan harnesses use disk.
-9. **Q3 and retained volumes.** No historical volume or dump existed, so nothing proves migration of older data. Volumes recorded on 2026-11-18, including `harborops_harborops-postgres` and `ho-verify-oldcopy`, were already gone at the program's first engine check (2026-12-23T22:50:31Z); the cause is unknown. The unchanged-retained-volume part of G18-S24-A02 therefore holds only vacuously.
+9. **Q3 and retained volumes.** No historical volume or dump existed, so nothing proves migration of older data. Volumes recorded on 2026-11-18, including `harborops_harborops-postgres` and `ho-verify-oldcopy`, were reported already gone at the program's first engine check (2026-12-23T22:50:31Z). The source of that observation is the program coordinator's session transcript, not captured command output. The cause is unknown. The unchanged-retained-volume part of G18-S24-A02 therefore holds only vacuously.
 10. **Preserved obligations.** G17's separately signed S25-A03 and F06 instrument and its P09 qualified performance remain open. M9 transport hold, M15 delivery and M17 exporters are unchanged.
 
 ## 7. Evidence

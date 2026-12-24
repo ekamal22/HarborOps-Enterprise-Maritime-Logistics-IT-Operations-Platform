@@ -131,6 +131,10 @@ Incidents whose service is `notifications` or `tracking_held` have no verifiable
 
 FR-020 (root cause and remediation actions) is met for these services for tracking, not for verified resolution. A later demonstration that must close a tracking worker incident (D05) needs either a verifiable probe for that service or a new decision. There is no signed record of the delegation itself in this repository.
 
+## M18 / G18 acceptance, 2026-12-24
+
+The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-S01-A01 stays NOT MET as a disclosed deviation with P01-P20 approved under the delegated authority, an unsigned automated review stands in place of the signed independent review, and the release limitation above is accepted. Not yet Integrated; default off. See the [gate closure](M18_G18_GATE_CLOSURE_20261224.md).
+
 ## Milestone decisions (accepted and open)
 
 | ID | Decision required | Default hypothesis | Required before |

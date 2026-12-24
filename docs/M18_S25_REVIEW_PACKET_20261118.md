@@ -1,7 +1,7 @@
 # M18 / G18 Independent Review Packet (S25)
 
 **Prepared:** 2026-12-24
-**Status:** Prepared for a separate reviewer. G18-S25-A01, A02 and A03 are **pending**. Static reviews of `e50b71a4` and `2b713193` required changes; the second also gave an unsigned AI assessment against S25. Neither is a signed S25 instrument. This packet names no reviewer, contains no signature and records no acceptance.
+**Status:** Closed by the [gate closure](M18_G18_GATE_CLOSURE_20261224.md): G18 Accepted with disclosed deviations, not yet Integrated. The packet was prepared for a separate reviewer; no signed review was made. Static reviews of `e50b71a4` and `2b713193` required changes; the second also gave an unsigned AI assessment against S25. Neither is a signed S25 instrument. This packet names no reviewer, contains no signature and records no acceptance.
 
 ## 1. What the reviewer is asked to decide
 
@@ -49,17 +49,17 @@ Hashes to reproduce: manifest `792ebff072e32c89027be9a2d7d76040b8de2b4e39a5729c6
 | X8 | Notes and observations remain appendable on Closed incidents |
 | X9 | G17 signature and performance obligations remain open |
 | X11 | G18-S01-A01 is NOT_MET: the policy decision is unsigned and dated after the code; only the gate authority can waive it |
-| X12 | Retained volumes recorded on 2026-11-18 no longer exist, cause unknown, so the unchanged-volume part of G18-S24-A02 is vacuous |
+| X12 | Retained volumes recorded on 2026-11-18 no longer exist (timing from the program coordinator's session transcript, not captured output), cause unknown, so the unchanged-volume part of G18-S24-A02 is vacuous |
 | X10 | The 2026-11-18 campaigns cannot be authenticated because their raw evidence was deleted |
 
-## 5. Decision record (to be completed by the reviewer)
+## 5. Decision record
 
 | Field | Value |
 | --- | --- |
-| Reviewer identity and independence statement | not recorded |
-| Date | not recorded |
-| G18-S25-A01 | pending |
-| G18-S25-A02 | pending |
-| G18-S25-A03 | pending |
-| Recommendation (PASS or NOT PASS) with source and evidence hashes | not recorded |
-| Explicit G18 acceptance decision and authority | not recorded |
+| Reviewer identity and independence statement | Unsigned automated review, not external, started by the coordinator that directs the implementation |
+| Date | 2026-12-24 |
+| G18-S25-A01 | PASS in the unsigned review; accepted by the user in place of a signed one |
+| G18-S25-A02 | PASS in the unsigned review; accepted by the user in place of a signed one |
+| G18-S25-A03 | Not passed by any signature; satisfied only by the user's waiver |
+| Recommendation with source and evidence hashes | Unsigned: integrate yes; G18 not passed as the plan is written; bound to `5500a1dc` and the archive hash above |
+| Explicit G18 acceptance decision and authority | Accepted by the user in chat on 2026-12-24, as relayed by the program coordinator |

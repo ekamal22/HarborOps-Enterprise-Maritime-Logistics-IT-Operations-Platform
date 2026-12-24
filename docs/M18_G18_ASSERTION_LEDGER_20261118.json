@@ -32,7 +32,8 @@
           "status": "NOT_MET",
           "detail": "policy decisions are unsigned and dated after the affected code"
         }
-      ]
+      ],
+      "disposition": "NOT MET; accepted as a disclosed deviation"
     },
     {
       "id": "G18-S01-A02",
@@ -1586,7 +1587,8 @@
           "status": "PENDING_INDEPENDENT_REVIEW",
           "detail": "requires a genuinely separate reviewer"
         }
-      ]
+      ],
+      "disposition": "PASS in an unsigned automated review, accepted by the user in place of a signed one"
     },
     {
       "id": "G18-S25-A02",
@@ -1598,7 +1600,8 @@
           "status": "PENDING_INDEPENDENT_REVIEW",
           "detail": "requires a genuinely separate reviewer"
         }
-      ]
+      ],
+      "disposition": "PASS in an unsigned automated review, accepted by the user in place of a signed one"
     },
     {
       "id": "G18-S25-A03",
@@ -1610,7 +1613,16 @@
           "status": "PENDING_INDEPENDENT_REVIEW",
           "detail": "requires a genuinely separate reviewer"
         }
-      ]
+      ],
+      "disposition": "Satisfied only by the user's waiver, not by a signature"
     }
-  ]
+  ],
+  "gate_decision": {
+    "status": "Accepted",
+    "integrated": false,
+    "date": "2026-12-24",
+    "authority": "User acceptance in chat, as relayed by the program coordinator; no signed instrument",
+    "record": "docs/M18_G18_GATE_CLOSURE_20261224.md",
+    "note": "Added by hand after generation. Assertion statuses and the summary are as generated."
+  }
 }

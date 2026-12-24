@@ -66,7 +66,7 @@ A separate static review of `e50b71a4` returned "changes required". It read sour
 
 ### Fourth review, 2026-12-24
 
-A second static review of `2b713193` found the following. It was an AI review, ran no product code, and is not a signed instrument. It judged G18 acceptance not ready. The dispositions below were made by the implementer and have not been re-reviewed.
+A second static review of `2b713193` found the following. It was an automated review, ran no product code, and is not a signed instrument. It judged G18 acceptance not ready. The dispositions below were made by the implementer and have not been re-reviewed.
 
 | Id | Severity | Finding | Disposition | Witness |
 | --- | --- | --- | --- | --- |
@@ -75,6 +75,14 @@ A second static review of `2b713193` found the following. It was an AI review, r
 | N3 | Medium | The Q3 discovery record listed volumes that no longer exist. | Record corrected; cause unknown; nothing recreated. | [Q3 record](M18_Q3_SNAPSHOT_DISCOVERY_20261118.md) |
 | N4 | Medium | G18-S01-A01 was recorded PASS although the decision is unsigned and dated after the code. | Recorded NOT_MET by the ledger generator; the source check is renamed and no longer implies approval. | ledger |
 | N5 | Low | Only a degraded database snapshot could contradict a recovery; the refusal was generic; older history could merge out of order. | Responders can report `degraded` or `unavailable` on a manual observation; the refusal has its own code and text; merged history is ordered. | `...AResponderReportedProblemAfterRecoveryBlocksResolution`, `incidents.history.test.mjs`, one mutant |
+
+A third automated, unsigned review of `5500a1dc` found no blocking defect and three low items.
+
+| Id | Severity | Finding | Disposition |
+| --- | --- | --- | --- |
+| N6 | Low | The observed status selection stays set after an observation is recorded. | **Open follow-up.** It fails safe and the selection is visible. |
+| N7 | Low | Some status text was stale or inaccurate. | Corrected in the records. |
+| N8 | Low | The timing of the volume loss rests on an account, not on captured output. | The source is now cited as the program coordinator's session transcript. |
 
 ## 3. Test audit
 

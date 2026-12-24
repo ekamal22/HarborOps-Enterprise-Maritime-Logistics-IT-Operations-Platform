@@ -59,7 +59,7 @@ diskdb() { # disk backed official image database for load and crash work: name p
   sleep 3; ready "$1"
 }
 conn() { echo "Host=127.0.0.1;Port=$1;Database=harborops_integration;Username=harborops"; }
-drop() { docker logs "$1" > "$ev/$2-postgres.log" 2>&1; docker rm -f "$1" >/dev/null 2>&1; docker volume rm "$1-data" >/dev/null 2>&1; }
+drop() { docker logs "$1" > "$ev/$2-postgres.log" 2>&1; docker rm -f "$1" >/dev/null 2>&1; docker volume rm "$1-data" >/dev/null 2>&1 || true; }
 itest() { # stage filter trx
   run "$1" dotnet test "$it" -c Release --no-build --filter "$2" --logger "trx;LogFileName=$3.trx" \
     --logger "console;verbosity=normal" --results-directory "$ev/trx"

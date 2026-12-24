@@ -51,8 +51,8 @@ test("G6 Analyst attaches container and voyage and retains the shipment draft", 
   await s.getByRole("button", { name: "Create shipment" }).click();
   const code = "G6-" + randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase();
   await s.getByLabel("Shipment reference code").fill(code);
-  await s.getByLabel("Origin port").selectOption(voyage.originPortId);
-  await s.getByLabel("Destination port").selectOption(voyage.destinationPortId);
+  await s.getByLabel("Origin port", { exact: true }).selectOption(voyage.originPortId);
+  await s.getByLabel("Destination port", { exact: true }).selectOption(voyage.destinationPortId);
   await s.getByRole("button", { name: "Save new shipment" }).click();
   await expect(s.getByRole("button", { name: "Close detail" })).toHaveCount(0);
   await s.getByLabel("Search shipments").fill(code);
@@ -207,8 +207,8 @@ test("G6 conflicting container allocation shows an actionable error and preserve
   const code="G6-CONF-"+randomUUID().slice(0,8).toUpperCase();
   await s.getByRole("button",{name:"Create shipment"}).click();
   await s.getByLabel("Shipment reference code").fill(code);
-  await s.getByLabel("Origin port").selectOption({index:1});
-  await s.getByLabel("Destination port").selectOption({index:2});
+  await s.getByLabel("Origin port", { exact: true }).selectOption({index:1});
+  await s.getByLabel("Destination port", { exact: true }).selectOption({index:2});
   await s.getByRole("button",{name:"Save new shipment"}).click();
   await s.getByLabel("Search shipments").fill(code);
   await expect(s.getByText(code,{exact:true})).toBeVisible();
@@ -344,8 +344,8 @@ test("G6 shipment switch discards prior contextual links and late responses",
   async function createShipment(code) {
     await s.getByRole("button",{name:"Create shipment"}).click();
     await s.getByLabel("Shipment reference code").fill(code);
-    await s.getByLabel("Origin port").selectOption(voyage.originPortId);
-    await s.getByLabel("Destination port").selectOption(voyage.destinationPortId);
+    await s.getByLabel("Origin port", { exact: true }).selectOption(voyage.originPortId);
+    await s.getByLabel("Destination port", { exact: true }).selectOption(voyage.destinationPortId);
     await s.getByRole("button",{name:"Save new shipment"}).click();
     await s.getByLabel("Search shipments").fill(code);
     await expect(s.getByText(code,{exact:true})).toBeVisible();

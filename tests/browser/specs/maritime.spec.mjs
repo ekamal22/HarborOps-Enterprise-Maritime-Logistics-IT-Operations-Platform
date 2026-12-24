@@ -83,9 +83,9 @@ test("M4 Manager voyage progress and archive restoration", async ({ page }) => {
   await section.getByRole("button", { name: "Add voyage" }).click();
   const code = "M4V-" + Math.random().toString(36).slice(2, 10).toUpperCase();
   await section.getByLabel("Reference code").fill(code);
-  const vessel = section.getByLabel("vesselId");
-  const origin = section.getByLabel("originPortId");
-  const dest = section.getByLabel("destinationPortId");
+  const vessel = section.getByLabel("Vessel", { exact: true });
+  const origin = section.getByLabel("Origin port", { exact: true });
+  const dest = section.getByLabel("Destination port", { exact: true });
   await vessel.selectOption({ index: 1 });
   await origin.selectOption({ index: 1 });
   await dest.selectOption({ index: 2 });

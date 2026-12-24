@@ -136,6 +136,8 @@ stage_capacity() {
 stage_browsers() {
   take_lock browsers
   export HARBOROPS_SOURCE_SHA="$sha"
+  # The fixture scripts write their own witness files under the root they are given.
+  mkdir -p "$private/evidence"
   export HARBOROPS_DB_PASSWORD="disposable-base-owner" HARBOROPS_API_DB_PASSWORD="disposable-base-api"
   export HARBOROPS_WORKER_DB_PASSWORD="disposable-base-worker"
   export HARBOROPS_M10_CORRECTION_PROOF_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')"

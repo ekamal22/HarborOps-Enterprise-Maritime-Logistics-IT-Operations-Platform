@@ -149,9 +149,9 @@ public sealed class M18MigrationTests
         await using (var db = scratch.Context()) await db.Database.MigrateAsync();
         var objects = """
             SELECT (SELECT count(*) FROM pg_class WHERE relname LIKE 'it\_incident%' AND relkind='r')
-                 + (SELECT count(*) FROM pg_proc WHERE proname IN ('m18_scoped_session','m18_history_immutable','m18_audit_capture','m18_incident_guard'))
+                 + (SELECT count(*) FROM pg_proc WHERE proname IN ('m18_scoped_session','m18_history_immutable','m18_audit_capture','m18_incident_guard','m18_incident_insert_guard'))
             """;
-        Assert.Equal(8L + 4L, await scratch.Scalar<long>(objects));
+        Assert.Equal(8L + 5L, await scratch.Scalar<long>(objects));
 
         // retained evidence: the real Down script raises and its own transaction removes nothing
         var down = new M18IncidentLifecycle().DownOperations.OfType<SqlOperation>().Select(x => x.Sql).ToList();
@@ -194,7 +194,7 @@ public sealed class M18MigrationTests
         Assert.Equal(0L, await scratch.Scalar<long>(objects));
         Assert.Equal(1L, await scratch.Scalar<long>("SELECT count(*) FROM pg_proc WHERE proname='m16_audit_capture'"));
         await using (var db = scratch.Context()) await db.Database.MigrateAsync();
-        Assert.Equal(8L + 4L, await scratch.Scalar<long>(objects));
+        Assert.Equal(8L + 5L, await scratch.Scalar<long>(objects));
     }
 
     private static async Task<Guid> SeedIncident(Scratch scratch)

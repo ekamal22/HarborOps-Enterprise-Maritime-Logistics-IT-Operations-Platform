@@ -27,7 +27,7 @@ have_lock=0
 
 take_lock() {
   [[ "$have_lock" == 1 ]] && return 0
-  until mkdir "$lock" 2>/dev/null; do sleep 5; done
+  until mkdir "$lock" 2>/dev/null; do sleep 30; done
   have_lock=1
   echo "ho-m14 $(date -Iseconds) $1" > "$lock/holder"
 }
@@ -228,6 +228,8 @@ run_browsers() {
 
 stage_seal() {
   local archive="$root/archives"
+  # Stop containers first: the cleanup trap cannot write its log once the evidence is read-only.
+  remove_pg; remove_stack
   mkdir -p "$archive"
   (cd "$evidence" && find . -type f ! -name manifest.sha256 -print0 | sort -z | xargs -0 sha256sum > manifest.sha256)
   local name="m14-$sha-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"

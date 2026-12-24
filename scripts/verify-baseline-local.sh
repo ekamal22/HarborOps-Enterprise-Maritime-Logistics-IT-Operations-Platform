@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Disposable local full-regression verification. Usage:
 #   HARBOROPS_VERIFICATION_ROOT=E:/.../baseline-fix bash scripts/verify-baseline-local.sh [stage...]
-# Stages: build web tests capacity browsers seal. All run when none is named.
+# Stages: build web tests isolated browsers seal. All run when none is named.
 # HARBOROPS_BASE_REHEARSAL=1 permits a dirty checkout and the narrowing variables
 # HARBOROPS_BASE_FILTER, HARBOROPS_BASE_ENGINES, HARBOROPS_BASE_SPECS; such a run is never evidence.
 # G15 fanout/scale, plan probe, crash probe and the G13 realistic-volume budget
@@ -28,8 +28,12 @@ lock=/e/HarborOps-Verification/program/locks/heavy
 pg=ho-base-pg
 sdk_image=mcr.microsoft.com/dotnet/sdk:10.0
 browser_image=mcr.microsoft.com/playwright:v1.64.1-noble
-# Exact cases that need their own stage on a fresh database (see the verification record).
-capacity_case=M13ConcurrentAcceptanceTests.RealisticSkewed170kShipmentTenantIsRefusedAsOverCapacityWithoutTimeouts
+# Cases whose outcome depends on how much the shared database already holds. Each
+# runs on its own fresh database (see the verification record).
+isolated_cases=(
+  M13ConcurrentAcceptanceTests.RealisticSkewed170kShipmentTenantIsRefusedAsOverCapacityWithoutTimeouts
+  M11ResidualRuntimeTests.MissedCheckpointIsRecoveredAfterRestartAndDatabaseOutageWithoutDuplicates
+)
 have_lock=0
 
 take_lock() {
@@ -121,16 +125,20 @@ stage_tests() {
   fi
   step tests-Unit dotnet_test Unit base-Unit "" || failed=1
   step tests-Contract dotnet_test Contract base-Contract "" || failed=1
-  step tests-Integration dotnet_test Integration base-Integration \
-    "FullyQualifiedName!~M13ScaleLoadTests&FullyQualifiedName!~$capacity_case" || failed=1
+  local filter="FullyQualifiedName!~M13ScaleLoadTests" name
+  for name in "${isolated_cases[@]}"; do filter+="&FullyQualifiedName!~$name"; done
+  step tests-Integration dotnet_test Integration base-Integration "$filter" || failed=1
   return "$failed"
 }
-stage_capacity() {
-  take_lock capacity
-  # A fresh server: the case bounds four concurrent builders over 170,000 shipments
-  # by the report budget, so rows left by other cases must not share the database.
-  step capacity-database start_pg
-  step tests-capacity dotnet_test Integration base-capacity "FullyQualifiedName~$capacity_case"
+stage_isolated() {
+  take_lock isolated
+  local name label failed=0
+  for name in "${isolated_cases[@]}"; do
+    label="${name%%.*}"
+    step "isolated-database-$label" start_pg || return 1
+    step "tests-isolated-$label" dotnet_test Integration "base-isolated-$label" "FullyQualifiedName~$name" || failed=1
+  done
+  return "$failed"
 }
 
 stage_browsers() {
@@ -274,7 +282,7 @@ stage_seal() {
 }
 
 stages=("$@")
-[[ ${#stages[@]} -gt 0 ]] || stages=(build web tests capacity browsers seal)
+[[ ${#stages[@]} -gt 0 ]] || stages=(build web tests isolated browsers seal)
 overall=0
 for name in "${stages[@]}"; do
   before=$overall

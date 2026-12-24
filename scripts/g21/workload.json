@@ -1,0 +1,75 @@
+{
+  "version": "g21-ref-v1",
+  "seed": "g21-ref-v1",
+  "definedOn": "2026-12-25",
+  "note": "Fixed before any measurement. Changing any value below requires a new version string.",
+  "targets": {
+    "searchP95Ms": 500,
+    "exportMaxP95Ms": 5000,
+    "exportBudgetMs": 25000,
+    "eventServiceP95Ms": 1000,
+    "defaultDrainPerTenantPerSecond": 0.4,
+    "fastDrainPerSecond": 16,
+    "deepClaimIntervalP95Ms": 1000,
+    "intakeP95Ms": 1000,
+    "projectionsPerSecond": 2.5,
+    "peakMemoryMiB": { "api": 1024, "worker": 512, "postgres": 3072 }
+  },
+  "limits": {
+    "intakePerSourcePerMinute": 60,
+    "intakePerPeerPerMinute": 120,
+    "exportPerUserPerMinute": 10,
+    "exportConcurrentPerUser": 1,
+    "exportRows": 5000,
+    "loginsPerPeerPerFiveMinutes": 20,
+    "unresolvedPerTenant": 10000,
+    "workerBatch": 16,
+    "workerConcurrency": 4,
+    "workerPollDefaultMs": 2000,
+    "workerPollMinimumMs": 100
+  },
+  "profiles": {
+    "full": {
+      "kind": "MEASUREMENT",
+      "dataset": {
+        "tenants": { "T1": 120000, "T2": 40000, "T3": 10000 },
+        "ports": 40, "voyages": 150,
+        "historyEvents": 40000, "historyShipments": 4000,
+        "eventTenants": 16, "eventShipmentsPerTenant": 40, "unresolvedEvery": 20,
+        "trackedShipmentsT1": 200
+      },
+      "pendingLimit": 10000,
+      "search": { "concurrency": 8, "rounds": 5, "warmupPerClass": 20, "perClassPerRound": 200, "variantsPerClass": 20 },
+      "ladder": { "levels": [1, 8, 16, 32], "requestsPerLevel": 1400 },
+      "mixed": { "events": 600, "searchPerClass": 60 },
+      "export": { "users": 8, "ticks": 45, "tickMs": 6700, "pattern": ["max", "medium", "max", "over", "max"] },
+      "drainDefault": { "eventsPerTenant": 40 },
+      "drainFast": { "eventsPerTenant": 400 },
+      "deep": { "backlog": 9500, "process": 300 },
+      "crash": { "eventsPerTenant": 60, "killAfterFraction": 0.3 },
+      "intake": { "newEvents": 440, "replays": 110, "perMinute": 110 },
+      "projection": { "minimumShipments": 640 }
+    },
+    "rehearsal": {
+      "kind": "REHEARSAL_NOT_A_MEASUREMENT",
+      "dataset": {
+        "tenants": { "T1": 12000, "T2": 3000, "T3": 1000 },
+        "ports": 40, "voyages": 30,
+        "historyEvents": 1000, "historyShipments": 100,
+        "eventTenants": 4, "eventShipmentsPerTenant": 6, "unresolvedEvery": 10,
+        "trackedShipmentsT1": 10
+      },
+      "pendingLimit": 300,
+      "search": { "concurrency": 4, "rounds": 2, "warmupPerClass": 2, "perClassPerRound": 6, "variantsPerClass": 3 },
+      "ladder": { "levels": [1, 4], "requestsPerLevel": 56 },
+      "mixed": { "events": 20, "searchPerClass": 3 },
+      "export": { "users": 4, "ticks": 5, "tickMs": 6700, "pattern": ["max", "medium", "max", "over", "max"] },
+      "drainDefault": { "eventsPerTenant": 5 },
+      "drainFast": { "eventsPerTenant": 20 },
+      "deep": { "backlog": 280, "process": 20 },
+      "crash": { "eventsPerTenant": 12, "killAfterFraction": 0.3 },
+      "intake": { "newEvents": 16, "replays": 6, "perMinute": 110 },
+      "projection": { "minimumShipments": 20 }
+    }
+  }
+}

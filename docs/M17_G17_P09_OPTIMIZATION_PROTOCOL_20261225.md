@@ -60,3 +60,7 @@ This rule is stricter than the earlier reading, in which four of five runs passe
 The cardinality and memory stage keeps its own limit (at most 15 percent per pair). Its result is reported separately. A failure there is a G17 finding even when P09 passes.
 
 Characterization that is reported and is not a gate: per-pair increases, medians, the worst 100-sample window of each row, and the memory samples over time for each mode.
+
+## Amendments
+
+**Amendment 1, 2026-12-25, before any counted run and before any candidate was compared.** The first attribution run (base source only) showed that the in-process probe distorts what it measures: it allocates every second and shifts the garbage collector, and with it the telemetry-off process peaked higher than the telemetry-on process, the reverse of all five preserved P09 records. Section 2 item 2 therefore also allows rows without the probe, in which only the total memory of the container is read from outside after the same fixed request sequence. Still no latency is recorded, no limit is applied, and no such figure is quoted as a P09 result. Sections 1, 3, 4 and 5 are unchanged.

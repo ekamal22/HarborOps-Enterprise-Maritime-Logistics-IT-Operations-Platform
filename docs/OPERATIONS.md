@@ -156,7 +156,7 @@ bash scripts/m19/db-retention.sh --store /e/<backup-store>          # shows the 
 bash scripts/m19/db-retention.sh --store /e/<backup-store> --apply  # deletes expired backups
 ```
 
-The backup only reads the source. It writes `database.dump`, `roles.sql`, `data.tsv` (row count and SHA-256 per table), `schema.txt`, `migrations.txt`, `manifest.txt` and `SHA256SUMS` from one database snapshot, then marks the directory read-only. A directory ending in `.partial` is a failed run and is not a backup.
+The backup user must be a superuser or hold `BYPASSRLS`, because the incident tables force row level security. The backup only reads the source. It writes `database.dump`, `roles.sql`, `data.tsv` (row count and SHA-256 per table), `schema.txt`, `migrations.txt`, `manifest.txt` and `SHA256SUMS` from one database snapshot, then marks the directory read-only. A directory ending in `.partial` is a failed run and is not a backup.
 
 ### Restore
 
@@ -194,7 +194,7 @@ Take and verify a backup before upgrading a retained database. The migration ent
 HARBOROPS_VERIFICATION_ROOT='E:\HarborOps-Verification\g19' bash scripts/m19/rehearse.sh
 ```
 
-It creates only `ho-m19-*` resources and removes them on exit. A migration added later is picked up automatically; give it a data seed in `scripts/m19/seed/<migration-id>.sql` when it adds a table, otherwise the coverage check fails.
+It creates only `ho-m19-*` resources and removes them on exit. A migration added later is picked up automatically and fails the rehearsal until it has a data seed in `scripts/m19/seed/<migration-id>.sql` and every new table, function or grant is declared in `scripts/m19/role-matrix.tsv` (see [self-checking coverage](M19_VERIFICATION_PLAN.md#self-checking-coverage)). `db-verify-roles.sh` uses the same matrix, so run it with the matrix of the application version that provisioned the database.
 
 ## Deployment guardrails
 

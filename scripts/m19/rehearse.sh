@@ -120,7 +120,7 @@ schema_is_fresh() { diff "$RUN/schema-fresh.txt" <(schema_fp "$SRC" harborops "$
 build_artifacts() {
   docker build -f docker/postgres/Dockerfile --build-arg SOURCE_REVISION="$SHA" -t "$PG_IMAGE" .
   docker build -f src/HarborOps.Api/Dockerfile --build-arg SOURCE_REVISION="$SHA" -t "$API_IMAGE" .
-  docker run --rm --name ho-m19-build \
+  docker run --rm --name ho-m19-build --memory 4g \
     -v "$(cygpath -w "$REPO"):/repo:ro" -v "$(cygpath -w "$RUN/stepper"):/out" \
     -v "$(cygpath -w "$ROOT/cache/nuget"):/root/.nuget/packages" mcr.microsoft.com/dotnet/sdk:10.0 bash -ec '
       mkdir -p /tmp/b/scripts/m19 && cp /repo/Directory.Build.props /repo/global.json /tmp/b/

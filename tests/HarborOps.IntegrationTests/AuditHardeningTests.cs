@@ -23,7 +23,7 @@ public sealed class AuditHardeningTests
     private static readonly string[] IncidentFields =
     {
         "state", "severity", "assigned_to", "impact_code", "root_cause_code", "recovery_verified",
-        "integrity_verified", "actions_dispositioned", "status", "expires_at_utc"
+        "integrity_verified", "actions_dispositioned", "status", "expires_at_utc", "recovery_verified_at_utc"
     };
 
     [Fact]

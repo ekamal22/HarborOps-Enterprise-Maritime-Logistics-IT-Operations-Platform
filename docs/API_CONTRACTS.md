@@ -193,9 +193,11 @@ The following routes are part of the accepted M9 implementation merged through [
 
 | Method | Implemented route | Permission | Response |
 | --- | --- | --- | --- |
-| GET | `/api/v1/organizations/{organizationId}/tracking-work` | `TrackingWorkRead`: Manager, Analyst, Auditor | Scoped status metadata; optional UUID cursor `after`, `limit` 1 to 100; `items`, `nextAfter` |
+| GET | `/api/v1/organizations/{organizationId}/tracking-work` | `TrackingWorkRead`: Manager, Analyst, Auditor | Scoped status metadata; optional UUID cursor `after`, `limit` 1 to 100, exact `state` filter; `items`, `nextAfter` |
 | GET | `/api/v1/organizations/{organizationId}/tracking-work/{receiptId}` | `TrackingWorkRead` | One tenant-scoped work item or `404 resource_not_found` |
 | POST | `/api/v1/organizations/{organizationId}/tracking-work/{receiptId}/redrive` | `TrackingWorkRedrive`: Manager only | Sanitized `reason` (8 to 240 characters); `NeedsReconciliation` or `DeadLetter` only; at most three redrives |
+| GET | `/api/v1/organizations/{organizationId}/tracking-work/backlog` | `TrackingWorkRead` | `unresolved`, `needsReconciliation` and `limit` as admission counts them |
+| POST | `/api/v1/organizations/{organizationId}/tracking-work/reconciliation-closures` | `TrackingWorkRedrive`: Manager only | `items` (1 to 100 of `receiptId`, `redriveGeneration`) and `reason`; all or nothing; repeat-safe; [contract](M9_TRANSPORT_BACKLOG_RESOLUTION_20261225.md) |
 
 The routes enforce current session, selected active organization, live membership and CSRF/Origin checks where applicable. Operator responses do not expose bearer material, source secrets, raw payloads or digests, and use `Cache-Control: no-store`. The accepted M8 post-commit acknowledgment contract remains unchanged. G9 acceptance alone did not include M16; the later independently accepted G16 implementation adds the separate audit-read endpoints below.
 

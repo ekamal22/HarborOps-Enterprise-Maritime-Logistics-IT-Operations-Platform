@@ -162,6 +162,12 @@ PostgreSQL atomically persists one immutable receipt, accepted event and separat
 
 The earlier [proposal](M9_LOCAL_CONTRACT_PROPOSAL.md) and [G9 acceptance package](M9_G9_ACCEPTANCE_PACKAGE.md) preserve the pre-acceptance state as history. Independent G9-S25 review and explicit gate acceptance are complete; see [G9 closure](M9_G9_GATE_CLOSURE.md). M9 merged into `main` on 2026-11-05, but no production deployment is authorized.
 
+## M9 parked-work closure, delegated decision 2026-12-25
+
+**Status:** Selected 2026-12-25 under delegated program authorization. Not a gate acceptance and not an independent review.
+
+A Manager may explicitly close work parked in `NeedsReconciliation`. It moves to `DeadLetter` with the reserved code `reconciliation_closed` and one immutable attributed record. The 10,000 ceiling, admission rule, evidence and state list are unchanged, and nothing closes automatically. The hold on sustained transport processing stays in force. [Design and limits](M9_TRANSPORT_BACKLOG_RESOLUTION_20261225.md).
+
 ## M16 local audit policy and integration choices
 
 Five M16-local policy choices were approved on 2026-11-04: only a current selected-organization Auditor may read audit entries; retain entries online for 365 days before separately verified archival; fail closed with transactional audit persistence for sensitive successful mutations; separate least-privilege migration, API and worker PostgreSQL identities; and defer external cryptographic anchoring. The [M16 feature-branch policy](https://github.com/ekamal22/HarborOps-Enterprise-Maritime-Logistics-IT-Operations-Platform/blob/feat/m16-audit-access-hardening/docs/M16_POLICY_DECISIONS.md) records the approved contract. These decisions are separate from G16 acceptance.

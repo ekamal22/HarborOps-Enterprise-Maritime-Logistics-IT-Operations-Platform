@@ -135,6 +135,8 @@ Append-only `TrackingWorkAttemptEvent` records processing transitions with actor
 
 Migration `20261104190000_TrackingWorker` and the matching EF model are integrated into `main` after G9 acceptance on 2026-11-05. M9 does not implement shipment status, ETA, timeline or rebuildable projections, which belong to M10. See the [M9 contract](M9_LOCAL_CONTRACT_DECISION.md), [evidence](M9_EXECUTED_VERIFICATION.md) and [G9 closure](M9_G9_GATE_CLOSURE.md).
 
+A Manager may close parked work: `NeedsReconciliation` moves to `DeadLetter` with code `reconciliation_closed` and one attributed `ReconciliationClosed` event per generation; see [backlog resolution](M9_TRANSPORT_BACKLOG_RESOLUTION_20261225.md).
+
 **Operating condition:** M9 sustained transport-event processing remains disabled until M10 or a separately approved and verified mechanism handles the parked backlog under the 10,000 unresolved-work-item limit. M16 audit logging and access hardening was independently verified, accepted and merged on 2026-11-06; M9 attempt/effect history remains the worker audit of record. Shipment projection remains planned M10 work without accepted G10 evidence.
 
 ## M10 correction-security data model, 2026-11-07

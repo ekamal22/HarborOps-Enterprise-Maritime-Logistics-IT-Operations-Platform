@@ -17,7 +17,7 @@ public sealed class AuditHardeningTests
     private static readonly string[] SafeFields =
     {
         "status", "security_version", "display_name", "role", "name", "code", "departure_at_utc",
-        "arrival_at_utc", "source_code", "revoked_at_utc"
+        "arrival_at_utc", "source_code", "revoked_at_utc", "latitude", "longitude"
     };
 
     private static readonly string[] IncidentFields =

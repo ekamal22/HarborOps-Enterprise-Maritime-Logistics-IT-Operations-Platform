@@ -6,8 +6,9 @@ import { listNotifications, notificationCount, updateNotification,
 
 export type NotificationTarget = {
   shipmentId: string;
-  exceptionId: string;
+  exceptionId?: string;
   request: number;
+  focusDetail?: boolean;
 };
 
 function revoked(error: unknown): boolean {

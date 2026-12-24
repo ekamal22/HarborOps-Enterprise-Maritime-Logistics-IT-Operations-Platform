@@ -54,7 +54,8 @@ public sealed class MaritimeMigrationTests
                 Name = "Historical Vessel", SourceKind = "Synthetic",
                 CreatedAtUtc = now, UpdatedAtUtc = now
             };
-            db.Ports.Add(port); db.Vessels.Add(vessel);
+            await HistoricalPorts.InsertAsync(db, port);
+            db.Vessels.Add(vessel);
             await db.SaveChangesAsync();
             await db.Database.MigrateAsync("20261101010000_VoyageContainerReferences");
             Assert.Equal(5, (await db.Database.GetAppliedMigrationsAsync()).Count());
@@ -64,7 +65,7 @@ public sealed class MaritimeMigrationTests
             Assert.Equal(beforeSession.SelectedOrganizationId, upgradedSession.SelectedOrganizationId);
             Assert.Equal(beforeSession.SecurityVersion, upgradedSession.SecurityVersion);
             Assert.Null(upgradedSession.RevokedAtUtc);
-            Assert.Equal("HIST-PORT", (await db.Ports.AsNoTracking().SingleAsync()).ReferenceCode);
+            Assert.Equal("HIST-PORT", await db.Ports.Select(x => x.ReferenceCode).SingleAsync());
             Assert.Equal("HIST-VESSEL", (await db.Vessels.AsNoTracking().SingleAsync()).ReferenceCode);
             Assert.Empty(await db.Voyages.ToListAsync());
             Assert.Empty(await db.Containers.ToListAsync());
@@ -72,7 +73,7 @@ public sealed class MaritimeMigrationTests
             Assert.Equal(5, (await db.Database.GetAppliedMigrationsAsync()).Count());
             await db.Database.MigrateAsync("20261031110000_PortVesselReferences");
             Assert.Equal(4, (await db.Database.GetAppliedMigrationsAsync()).Count());
-            Assert.Equal(port.Id, (await db.Ports.SingleAsync()).Id);
+            Assert.Equal(port.Id, await db.Ports.Select(x => x.Id).SingleAsync());
             Assert.Equal(vessel.Id, (await db.Vessels.SingleAsync()).Id);
             Assert.Equal(org.Id, (await db.AuthSessions.AsNoTracking()
                 .SingleAsync(x => x.Id == session.SessionId)).SelectedOrganizationId);

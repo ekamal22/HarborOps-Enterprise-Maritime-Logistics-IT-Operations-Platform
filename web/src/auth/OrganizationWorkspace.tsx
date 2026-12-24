@@ -2,6 +2,7 @@ import { useI18n } from "../i18n/useI18n";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import ReferenceDataWorkspace from "../references/ReferenceDataWorkspace";
 import MaritimeWorkspace from "../maritime/MaritimeWorkspace";
+import RouteMapWorkspace from "../maps/RouteMapWorkspace";
 import ShipmentWorkspace from "../shipments/ShipmentWorkspace";
 import NotificationCenter, { type NotificationTarget } from "../notifications/NotificationCenter";
 import OperationalDashboard from "../analytics/OperationalDashboard";
@@ -70,6 +71,7 @@ export default function OrganizationWorkspace({ currentUserId }: { currentUserId
   const sequence = useRef(0);
   const reloads = useRef(0);
   const selectionRef = useRef<OrganizationItem | null>(null);
+  const mapOpens = useRef(0);
   const profileRef = useRef<OrganizationProfile | null>(null);
   const profileNameRef = useRef("");
   selectionRef.current = selection;
@@ -269,6 +271,12 @@ export default function OrganizationWorkspace({ currentUserId }: { currentUserId
           {(selection.role === "Analyst" || selection.role === "Manager") &&
             <MaritimeWorkspace key={"maritime:" + selection.id + ":" + selection.role}
               organizationId={selection.id} canManage={selection.role === "Manager"}
+              onAccessInvalidated={onReferenceAccessInvalidated} />}
+          {(selection.role === "Analyst" || selection.role === "Manager") &&
+            <RouteMapWorkspace key={"route-map:" + selection.id + ":" + selection.role}
+              organizationId={selection.id}
+              onOpenShipment={shipmentId => setNotificationTarget(
+                { shipmentId, request: --mapOpens.current, focusDetail: true })}
               onAccessInvalidated={onReferenceAccessInvalidated} />}
           {(selection.role === "Analyst" || selection.role === "Manager" || selection.role === "Auditor") &&
             <NotificationCenter key={"notifications:" + selection.id + ":" + selection.role}

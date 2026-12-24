@@ -103,7 +103,7 @@ public sealed class M10ProjectorScopeUpgradeTests
         {
             await using var db = Context(scoped);
             await db.Database.MigrateAsync();
-            Assert.Equal(20, (await db.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(21, (await db.Database.GetAppliedMigrationsAsync()).Count());
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             Assert.False(db.Database.HasPendingModelChanges());
 
@@ -163,8 +163,8 @@ public sealed class M10ProjectorScopeUpgradeTests
             using var a = fixture.Admin;
             using var m = fixture.Manager;
             using var n = fixture.Analyst;
-            var target = await G9Support.SeedResolvable(factory, fixture);
-            var archivedTarget = await G9Support.SeedResolvable(factory, fixture);
+            var target = await G9Support.SeedResolvable(factory, fixture, scoped);
+            var archivedTarget = await G9Support.SeedResolvable(factory, fixture, scoped);
             var source = await G9Support.NewSource(factory, fixture.A, "m10p12");
             var prefix = Guid.NewGuid().ToString("N")[..8];
             var receipts = new List<Guid>();
@@ -256,7 +256,7 @@ public sealed class M10ProjectorScopeUpgradeTests
 
             // Upgrade the genuinely historical database.
             await db.Database.MigrateAsync();
-            Assert.Equal(20, (await db.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(21, (await db.Database.GetAppliedMigrationsAsync()).Count());
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             Assert.Equal(historyBefore, await Scalar(scoped, HistoryRows));
             Assert.Equal(evidenceBefore, await M10UpgradeTests.Fingerprint(scoped));
@@ -292,7 +292,7 @@ public sealed class M10ProjectorScopeUpgradeTests
 
             // Idempotency: running the migrator again changes nothing.
             await db.Database.MigrateAsync();
-            Assert.Equal(20, (await db.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(21, (await db.Database.GetAppliedMigrationsAsync()).Count());
             Assert.Equal(upgraded, await Function(scoped, schema));
 
             // Reversible without retained authority evidence: the downgrade restores the exact

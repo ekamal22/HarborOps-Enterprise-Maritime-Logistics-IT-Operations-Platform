@@ -164,11 +164,30 @@ The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-
 | ID | Decision required | Default hypothesis | Required before |
 | --- | --- | --- | --- |
 | D-002 | DCSA reference release/subset | Accepted 2026-11-03, Option A: DCSA Track & Trace 2.2.0 as the reference baseline for the deliberately narrower, HarborOps-specific, non-conformant profile `tnt-2.2-harborops-v1`, pinned by SHA-256 as local snapshots (not official immutable releases); the supported subset is unchanged. See the [decision record](M7_D002_TRACKING_REFERENCE_PROPOSAL.md) and [reference snapshots](../third_party/dcsa-track-and-trace/README.md) | M7 |
-| D-004 | Map tile provider/license | Use compliant free source with local fallback | M14 |
+| D-004 | Map tile provider/license | Decided 2026-12-24 under delegated program authorization: no tile provider or paid service; bundled public-domain Natural Earth geography rendered locally. See [D-004](#d-004-route-map-geography-and-licence) | M14 |
 | D-005 | Exact operational KPI tolerances | Versioned business rules and deterministic fixtures | M13 |
 | D-006 | Transactional inbox, source-key replay, collision, pending cap, retention and future worker/dead-letter durability | **Accepted 2026-11-04, Option A.** PostgreSQL transactional receipt/event/Pending work with permanent source event identity and a 10,000 Pending cap, followed by M9 worker/retry/dead-letter transitions. See [D-006 decision](M8_D006_DURABILITY_PROPOSAL.md), [independent evidence](M8_G8_INDEPENDENT_EVIDENCE_REVIEW.md) and [gate closure](M8_G8_GATE_CLOSURE.md). | M8-01 and M9 |
 | D-007 | Hosting account and budget ceiling | Local only until credit and spending restrictions checked | M22 |
 | D-008 | Backup retention and recovery objectives | **Accepted 2026-12-24** for the demonstration environment: RPO 24 hours, RTO 30 minutes, 7 daily and 4 weekly backups, isolated-target restore only. See [D-008](#d-008-backup-retention-and-recovery-objectives). | M19 |
+
+## D-004: Route map geography and licence
+
+**Status:** Accepted 2026-12-24 under delegated program authorization. M14 implementation and G14 are not accepted by this record.
+
+The M14 route map uses no external tile provider, geocoder or paid service. Land outlines come from the public-domain Natural Earth data set, bundled with the application and rendered by the browser as SVG. The map therefore works without internet access and keeps the existing `default-src 'self'` content security policy. Every view carries visible geography attribution and a notice that routes are schematic and simulated.
+
+Licence review (performed 2026-12-24 against the published terms and the installed package files):
+
+| Component | Pinned version | Licence | Use |
+| --- | --- | --- | --- |
+| Natural Earth raster and vector data | 4.1.0, as packaged by world-atlas | Public domain; attribution not required. The publisher gives no accuracy warranty. See [terms of use](https://www.naturalearthdata.com/about/terms-of-use/) | Land outlines (`land-50m.json`) |
+| `world-atlas` | 2.0.2 | ISC, Copyright 2013-2019 Michael Bostock | TopoJSON packaging of the data |
+| `topojson-client` | 3.1.0 | ISC, Copyright 2012-2019 Michael Bostock | Converts TopoJSON to rings in the browser |
+| `commander` (dependency of `topojson-client`) | 2.20.3 | MIT | Command line tools only; not part of the browser bundle |
+
+The versions and integrity hashes are recorded in `web/package-lock.json`. Alternatives rejected: a hosted tile service (external request, terms and quota exposure, offline failure), a self-hosted tile server (additional service and storage for a schematic view), and hand-drawn geography (no provenance).
+
+Consequences: the map is not a navigational chart. Coastline detail is limited to the 1:50,000,000 generalization, no borders or place names are drawn, and lines between ports are straight segments in the projection rather than sea routes.
 
 ## D-006: Durable inbox and future worker handoff
 

@@ -17,6 +17,8 @@ public sealed class PortReference : ReferenceRecord
 {
     public string CountryCode { get; set; } = "";
     public string? UnLocode { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
 }
 
 public sealed class VesselReference : ReferenceRecord

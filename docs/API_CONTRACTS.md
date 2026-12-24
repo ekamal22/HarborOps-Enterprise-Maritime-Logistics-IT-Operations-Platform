@@ -230,3 +230,12 @@ The original G10 tests verified twelve-migration routes on `3e81b88`. Subsequent
 - Export and search return 403 (`organization_access_revoked` or `access_denied`) or 404 when access is revoked or the session organization changes while a request is in flight. Export retries up to three attempts internally on a serialization conflict and does not surface it as 503 unless the database remains unavailable.
 - Deadlines measured locally: 15 second statement timeout and 25 second internal budget both return 503 `dependency_unavailable` with no body of CSV bytes; the budget response names the request budget.
 - A worst-case 5,000-row export is about 4.9 MB, so the 10 MiB limit is enforced at the SQL function but not reachable over HTTP.
+
+## M14 route map (implemented; G14 not accepted)
+
+`GET /api/v1/organizations/{organizationId}/route-map` returns the planned geography of the selected organization. It requires reference, voyage and shipment view permission together (Manager and Analyst); Auditor, Administrator and Support receive 403 `access_denied`, a foreign or unknown organization receives 404, and a session without the organization selected receives 409 `organization_selection_required`. Query parameters are rejected with 400. The response is `Cache-Control: no-store`.
+
+The body holds `routeKind` (`PlannedSchematic`), `simulated` (always true), `ports` with `position` either `{latitude, longitude}` or null, `voyages` and `shipments` with planned times only, and `truncated` flags. Active records are returned, cancelled voyages and shipments are excluded, and at most 500 ports, 200 voyages and 200 shipments are listed, plus any further port that a listed route references. No vessel position, transport status or arrival estimate is part of the contract.
+
+Port `POST` and `PATCH` accept optional `latitude` and `longitude` as JSON numbers with at most six decimal places. Both must be supplied together; two nulls clear the position. See [M14 as implemented](M14_ARCHITECTURE_AS_IMPLEMENTED.md).
+

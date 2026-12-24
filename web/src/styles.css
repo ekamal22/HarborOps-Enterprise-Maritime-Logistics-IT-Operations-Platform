@@ -2,5 +2,20 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-synthesis: none; }
-body { margin: 0; }
+:root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-synthesis: none; color-scheme: dark; }
+body { margin: 0; background-color: theme("colors.slate.950"); }
+
+/* Section links must not end under the fixed header. */
+html { scroll-padding-top: 6rem; }
+
+/* Recorded codes and names can be long and unbroken. They wrap instead of widening the page. */
+main { overflow-wrap: anywhere; }
+main table { overflow-wrap: break-word; }
+main button, main th { overflow-wrap: break-word; }
+main input, main select, main textarea { max-width: 100%; }
+
+/* One focus indicator for every control, whichever component renders it. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid theme("colors.cyan.300");
+  outline-offset: 2px;
+}

@@ -1,5 +1,5 @@
 import { useI18n } from "../i18n/useI18n";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import ReferenceDataWorkspace from "../references/ReferenceDataWorkspace";
 import MaritimeWorkspace from "../maritime/MaritimeWorkspace";
 import RouteMapWorkspace from "../maps/RouteMapWorkspace";
@@ -8,8 +8,13 @@ import NotificationCenter, { type NotificationTarget } from "../notifications/No
 import OperationalDashboard from "../analytics/OperationalDashboard";
 import KpiGrantPanel from "../analytics/KpiGrantPanel";
 import IncidentWorkspace from "../incidents/IncidentWorkspace";
+import SectionNavigation from "../ui/SectionNavigation";
+import WorkspaceSection from "../ui/WorkspaceSection";
+import { ui } from "../ui/styles";
+import { connectionState, subscribeConnection } from "../lib/connection.mjs";
+import { SESSION_EXPIRED_TEXT } from "../lib/requestErrors.mjs";
 import {
-  getJson, mutate, organizationError, OrganizationRequestError,
+  accessLost, getJson, isTransient, mutate, organizationError,
   type Membership, type OrganizationItem, type OrganizationProfile
 } from "./organizationClient";
 
@@ -28,35 +33,39 @@ function MembershipRow({ member, currentUserId, locked, onUpdate, onRemove }: {
   useEffect(() => { setRole(member.role); setStatus(member.status); }, [member.role, member.status, member.version]);
   const own = member.userId === currentUserId;
   return (
-    <li className="rounded-lg border border-slate-700 p-3">
-      <div className="text-sm font-medium">{member.displayName} <span className="text-slate-400">{member.email}</span></div>
-      <p className="mt-1 break-all text-xs text-slate-500">{member.userId}</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+    <li className={ui.row}>
+      <div className="font-medium">{member.displayName} <span className="text-slate-400">{member.email}</span></div>
+      <p className="mt-1 break-all text-xs text-slate-400">{member.userId}</p>
+      <div className={ui.actions + " mt-3"}>
         <select aria-label={t("Role for ") + member.displayName} value={role} disabled={locked || own}
           onChange={event => setRole(event.target.value as OrganizationItem["role"])}
-          className="rounded bg-slate-950 p-2 text-sm">
+          className={ui.input + " sm:w-auto"}>
           {roles.map(option => <option key={option} value={option}>{t(option)}</option>)}
         </select>
         <select aria-label={t("Membership state for ") + member.displayName} value={status}
           disabled={locked || own} onChange={event => setStatus(event.target.value as Membership["status"])}
-          className="rounded bg-slate-950 p-2 text-sm">
+          className={ui.input + " sm:w-auto"}>
           {["Active", "Suspended", "Removed"].map(option =>
             <option key={option} value={option}>{t(option)}</option>)}
         </select>
-        <button disabled={locked || own || (role === member.role && status === member.status)}
+        <button type="button" disabled={locked || own || (role === member.role && status === member.status)}
           onClick={() => void onUpdate(member, role, status)}
-          className="rounded border border-cyan-500 px-3 py-2 text-xs disabled:opacity-50">{t("Save membership")}</button>
-        <button disabled={locked || own || member.status === "Removed"} onClick={() => void onRemove(member)}
-          className="rounded border border-rose-700 px-3 py-2 text-xs text-rose-200 disabled:opacity-50">{t("Remove")}</button>
+          className={ui.secondary}>{t("Save membership")}</button>
+        <button type="button" disabled={locked || own || member.status === "Removed"} onClick={() => void onRemove(member)}
+          className={ui.danger}>{t("Remove")}</button>
       </div>
       {own && <p className="mt-2 text-xs text-slate-400">{t("Your own membership cannot be edited here.")}</p>}
     </li>
   );
 }
 
-export default function OrganizationWorkspace({ currentUserId }: { currentUserId: string }) {
-  const { t, date, number } = useI18n();
+export default function OrganizationWorkspace({ currentUserId, onSessionEnded }: {
+  currentUserId: string; onSessionEnded: () => void;
+}) {
+  const { t } = useI18n();
   const [organizations, setOrganizations] = useState<OrganizationItem[]>([]);
+  // An empty list is only stated as a fact after the service has returned one.
+  const [listed, setListed] = useState(false);
   const [selection, setSelection] = useState<OrganizationItem | null>(null);
   const [notificationTarget, setNotificationTarget] = useState<NotificationTarget | null>(null);
   const [profile, setProfile] = useState<OrganizationProfile | null>(null);
@@ -66,6 +75,7 @@ export default function OrganizationWorkspace({ currentUserId }: { currentUserId
   const [newUserId, setNewUserId] = useState("");
   const [newRole, setNewRole] = useState<OrganizationItem["role"]>("Analyst");
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
@@ -81,18 +91,23 @@ export default function OrganizationWorkspace({ currentUserId }: { currentUserId
   const clearProtected = useCallback(() => {
     setProfile(null); setMembers([]); setNextAfter(null); setSelection(null);
     setNotificationTarget(null);
-    setProfileName("");
+    setProfileName(""); setSaved("");
   }, []);
+
+  const fail = useCallback((cause: unknown) => {
+    const message = organizationError(cause);
+    if (message === SESSION_EXPIRED_TEXT) onSessionEnded();
+    else setError(message);
+  }, [onSessionEnded]);
 
   // A quiet refresh (tab becomes visible again) revalidates access without unmounting the open
   // workspaces, so unsaved work survives. It still fails closed: if the selected organization or
   // role is gone or changed, or access is rejected, protected state is cleared exactly as before.
-  // Only a transient service outage leaves the current view in place.
+  // Only a service that cannot be reached or is temporarily unavailable leaves the view in place.
   const refresh = useCallback(async (notice = "", quiet = false) => {
     const serial = ++sequence.current;
     reloads.current += 1;
-    const transient = (cause: unknown) =>
-      quiet && cause instanceof OrganizationRequestError && cause.status === 503;
+    const transient = (cause: unknown) => quiet && isTransient(cause);
     if (!quiet) {
       setLoading(true);
       setError(notice);
@@ -102,13 +117,14 @@ export default function OrganizationWorkspace({ currentUserId }: { currentUserId
       const list = await getJson<{ organizations: OrganizationItem[] }>("/api/v1/me/organizations");
       if (serial !== sequence.current) return;
       setOrganizations(list.organizations);
+      setListed(true);
       let context: SessionSelection;
       try {
         context = await getJson<SessionSelection>("/api/v1/me/organization-context");
       } catch (cause) {
         if (serial === sequence.current) {
           if (quiet && !transient(cause)) clearProtected();
-          setError(organizationError(cause));
+          fail(cause);
         }
         return;
       }
@@ -130,19 +146,24 @@ export default function OrganizationWorkspace({ currentUserId }: { currentUserId
       if (!nameEdited) setProfileName(org.displayName);
       setMembers(roster?.memberships ?? []);
       setNextAfter(roster?.nextAfter ?? null);
-      if (quiet) setError("");
+      if (quiet) setError(notice);
     } catch (cause) {
       if (serial !== sequence.current) return;
       if (!transient(cause)) clearProtected();
-      setError(organizationError(cause));
+      fail(cause);
     } finally {
       reloads.current -= 1;
       if (serial === sequence.current) setLoading(false);
     }
-  }, [clearProtected]);
+  }, [clearProtected, fail]);
 
   const lastInvalidation = useRef(0);
   const onReferenceAccessInvalidated = useCallback((message: string) => {
+    if (message === SESSION_EXPIRED_TEXT) {
+      sequence.current += 1;
+      onSessionEnded();
+      return;
+    }
     const now = Date.now();
     const repeated = now - lastInvalidation.current < 10_000;
     lastInvalidation.current = now;
@@ -152,43 +173,69 @@ export default function OrganizationWorkspace({ currentUserId }: { currentUserId
     if (repeated && reloads.current > 0) return;
     sequence.current += 1;
     clearProtected();
-    setOrganizations([]);
+    setOrganizations([]); setListed(false);
     // Reload the authoritative list once. If access is rejected again after that reload has
     // finished, stop and leave the notice so a persistent denial cannot trigger a request loop.
     if (repeated) { setLoading(false); setError(message); return; }
     void refresh(message);
-  }, [clearProtected, refresh]);
+  }, [clearProtected, refresh, onSessionEnded]);
 
   useEffect(() => {
     void refresh();
     function onVisible() {
       if (document.visibilityState === "visible") void refresh("", true);
     }
+    // Access may have changed while the service could not be reached, so it is checked again on the
+    // first answer. The open view stays in place while that happens.
+    const reconnected = subscribeConnection(() => {
+      if (connectionState() === "online" && reloads.current === 0) void refresh("", true);
+    });
     document.addEventListener("visibilitychange", onVisible);
-    return () => { sequence.current += 1; document.removeEventListener("visibilitychange", onVisible); };
+    return () => {
+      sequence.current += 1;
+      reconnected();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [refresh]);
 
-  async function act(operation: () => Promise<unknown>) {
+  // Selecting an organization replaces the whole view. A rejected selection reloads the list, so
+  // the page shows the selection the server really holds together with the reason.
+  async function change(operation: () => Promise<unknown>) {
     setBusy(true); setError("");
     try {
       await operation();
       await refresh();
     } catch (cause) {
-      clearProtected();
-      setError(organizationError(cause));
+      if (isTransient(cause) || organizationError(cause) === SESSION_EXPIRED_TEXT) fail(cause);
+      else await refresh(organizationError(cause));
+    } finally { setBusy(false); }
+  }
+
+  // An administrator edit leaves the open modules mounted. Lost access still clears everything; a
+  // refused edit reloads the current values and keeps the reason on screen.
+  async function act(operation: () => Promise<unknown>) {
+    setBusy(true); setError(""); setSaved("");
+    try {
+      await operation();
+      await refresh("", true);
+      setSaved("Changes saved.");
+    } catch (cause) {
+      if (accessLost(cause)) { clearProtected(); fail(cause); }
+      else if (isTransient(cause)) fail(cause);
+      else await refresh(organizationError(cause), true);
     } finally { setBusy(false); }
   }
 
   async function choose(id: string) {
     sequence.current += 1;
     clearProtected();
-    await act(() => mutate("PUT", "/api/v1/auth/session/organization", { organizationId: id }));
+    await change(() => mutate("PUT", "/api/v1/auth/session/organization", { organizationId: id }));
   }
 
   async function clearSelection() {
     sequence.current += 1;
     clearProtected();
-    await act(() => mutate("DELETE", "/api/v1/auth/session/organization"));
+    await change(() => mutate("DELETE", "/api/v1/auth/session/organization"));
   }
 
   async function updateProfile(event: FormEvent) {
@@ -234,110 +281,128 @@ export default function OrganizationWorkspace({ currentUserId }: { currentUserId
       if (sequence.current !== atStart) return;
       setMembers(existing => [...existing, ...page.memberships]);
       setNextAfter(page.nextAfter);
-    } catch (cause) { clearProtected(); setError(organizationError(cause)); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      if (accessLost(cause)) clearProtected();
+      fail(cause);
+    } finally { setBusy(false); }
+  }
+
+  const role = selection?.role;
+  const operational = role === "Analyst" || role === "Manager";
+  const reader = operational || role === "Auditor";
+  const administrator = role === "Administrator";
+  const sections: { id: string; label: string; content: ReactNode }[] = [];
+  if (selection && profile) {
+    const scope = selection.id + ":" + selection.role;
+    if (operational) sections.push(
+      { id: "references", label: "Reference data", content:
+        <ReferenceDataWorkspace key={scope}
+          organizationId={selection.id} canManage={role === "Manager"}
+          onAccessInvalidated={onReferenceAccessInvalidated} /> },
+      { id: "maritime", label: "Voyages and containers", content:
+        <MaritimeWorkspace key={"maritime:" + scope}
+          organizationId={selection.id} canManage={role === "Manager"}
+          onAccessInvalidated={onReferenceAccessInvalidated} /> },
+      { id: "route-map", label: "Planned route map", content:
+        <RouteMapWorkspace key={"route-map:" + scope}
+          organizationId={selection.id}
+          onOpenShipment={shipmentId => setNotificationTarget(
+            { shipmentId, request: --mapOpens.current, focusDetail: true })}
+          onAccessInvalidated={onReferenceAccessInvalidated} /> });
+    if (reader) sections.push(
+      { id: "notifications", label: "Shipment notifications", content:
+        <NotificationCenter key={"notifications:" + scope}
+          organizationId={selection.id}
+          onOpen={target => setNotificationTarget({ ...target, focusDetail: true })}
+          onAccessInvalidated={onReferenceAccessInvalidated} /> },
+      { id: "shipments", label: "Shipments", content:
+        <ShipmentWorkspace key={"shipment:" + scope}
+          organizationId={selection.id} canManage={role !== "Auditor"}
+          canManageExceptions={role === "Manager"}
+          notificationTarget={notificationTarget}
+          onAccessInvalidated={onReferenceAccessInvalidated} /> },
+      { id: "kpis", label: "Operational KPIs", content:
+        <OperationalDashboard key={"analytics:" + scope}
+          organizationId={selection.id} isAuditor={role === "Auditor"}
+          onAccessInvalidated={onReferenceAccessInvalidated} /> });
+    if (import.meta.env.VITE_M18_ENABLED === "true" && role !== "Analyst") sections.push(
+      { id: "incidents", label: "IT incidents", content:
+        <IncidentWorkspace key={"incidents:" + scope}
+          organizationId={selection.id} role={selection.role}
+          currentUserId={currentUserId}
+          onAccessInvalidated={onReferenceAccessInvalidated} /> });
+    if (administrator) sections.push(
+      { id: "kpi-grants", label: "KPI read-only Auditor grants", content:
+        <KpiGrantPanel key={"kpi-grants:" + selection.id}
+          organizationId={selection.id} members={members}
+          onAccessInvalidated={onReferenceAccessInvalidated} /> },
+      { id: "organization", label: "Organization and memberships", content:
+        <section className={ui.module}>
+          <h4 className={ui.h4}>{t("Organization and memberships")}</h4>
+          <form onSubmit={e => void updateProfile(e)} className={ui.filters}>
+            <label className={ui.filter}>{t("Organization display name")}<input value={profileName} maxLength={160} required
+                onChange={e => setProfileName(e.target.value)} className={ui.input} />
+            </label>
+            <button disabled={busy || profileName.trim() === profile.displayName}
+              className={ui.primary}>{t("Update profile")}</button>
+          </form>
+          <h5 className={ui.h5 + " mt-6"}>{t("Memberships")}</h5>
+          <form onSubmit={e => void addMember(e)} className={ui.filters}>
+            <label className={ui.filter}>{t("Existing account ID")}<input required value={newUserId} onChange={e => setNewUserId(e.target.value)}
+                placeholder={t("Account UUID")} className={ui.input} />
+            </label>
+            <label className={ui.filter}>{t("Role")}<select value={newRole} onChange={e => setNewRole(e.target.value as OrganizationItem["role"])}
+                className={ui.input}>
+                {roles.map(role => <option key={role} value={role}>{t(role)}</option>)}
+              </select>
+            </label>
+            <button disabled={busy} className={ui.primary}>{t("Add member")}</button>
+          </form>
+          {saved && <p role="status" className={ui.success}>{t(saved)}</p>}
+          <ul className="mt-5 space-y-3">
+            {members.map(member => <MembershipRow key={member.userId} member={member}
+              currentUserId={currentUserId} locked={busy}
+              onUpdate={updateMember} onRemove={removeMember} />)}
+          </ul>
+          {nextAfter && <button type="button" disabled={busy} onClick={() => void loadMore()}
+            className={ui.secondary + " mt-3"}>{t("Load more members")}</button>}
+        </section> });
   }
 
   return (
-    <div className="mt-7 border-t border-slate-700 pt-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-lg font-semibold">{t("Organization workspace")}</h3>
-        <button onClick={() => void refresh()} disabled={busy || loading}
-          className="rounded border border-slate-600 px-3 py-2 text-sm disabled:opacity-50">{t("Refresh access")}</button>
+    <div className={ui.card + " mt-8"} data-testid="organization-workspace">
+      <div className={ui.bar}>
+        <h2 className={ui.h2}>{t("Organization workspace")}</h2>
+        <button type="button" onClick={() => void refresh()} disabled={busy || loading}
+          className={ui.secondary}>{t("Refresh access")}</button>
       </div>
-      {loading && <p className="mt-3 text-sm text-slate-400">{t("Loading organization access...")}</p>}
-      {!loading && organizations.length === 0 &&
-        <p className="mt-4 text-sm text-slate-400">{t("No active organization membership. An administrator must grant access before organization operations are available.")}</p>}
+      {error && <p role="alert" className={ui.error}>{t(error)}</p>}
+      {loading && <p className={ui.loading}>{t("Loading organization access...")}</p>}
+      {!loading && listed && organizations.length === 0 &&
+        <p className={ui.empty}>{t("No active organization membership. An administrator must grant access before organization operations are available.")}</p>}
       {!loading && organizations.length > 0 && (
         <div className="mt-4">
-          <label htmlFor="current-organization" className="block text-sm text-slate-300">{t("Active organization")}</label>
+          <label htmlFor="current-organization" className={ui.label}>{t("Active organization")}</label>
           <select id="current-organization" value={selection?.id ?? ""} disabled={busy}
             onChange={e => e.target.value ? void choose(e.target.value) : void clearSelection()}
-            className="mt-2 w-full max-w-md rounded-lg border border-slate-700 bg-slate-950 px-3 py-2">
+            className={ui.input + " max-w-md"}>
             <option value="">{t("Select an organization")}</option>
             {organizations.map(org =>
               <option key={org.id} value={org.id}>{org.displayName} ({t(org.role)})</option>)}
           </select>
+          {!selection && !error && !busy && <p className={ui.hint}>{t("Select an organization to open its workspaces.")}</p>}
         </div>
       )}
-      {selection && profile && !loading && (
-        <div className="mt-5 rounded-lg border border-slate-700 p-4">
-          <p className="font-semibold">{profile.displayName}</p>
-          <p className="mt-1 text-xs text-slate-400">{t("Slug:")} {profile.slug} | {t("Role:")} {t(selection.role)}</p>
-          {(selection.role === "Analyst" || selection.role === "Manager") &&
-            <ReferenceDataWorkspace key={selection.id + ":" + selection.role}
-              organizationId={selection.id} canManage={selection.role === "Manager"}
-              onAccessInvalidated={onReferenceAccessInvalidated} />}
-          {(selection.role === "Analyst" || selection.role === "Manager") &&
-            <MaritimeWorkspace key={"maritime:" + selection.id + ":" + selection.role}
-              organizationId={selection.id} canManage={selection.role === "Manager"}
-              onAccessInvalidated={onReferenceAccessInvalidated} />}
-          {(selection.role === "Analyst" || selection.role === "Manager") &&
-            <RouteMapWorkspace key={"route-map:" + selection.id + ":" + selection.role}
-              organizationId={selection.id}
-              onOpenShipment={shipmentId => setNotificationTarget(
-                { shipmentId, request: --mapOpens.current, focusDetail: true })}
-              onAccessInvalidated={onReferenceAccessInvalidated} />}
-          {(selection.role === "Analyst" || selection.role === "Manager" || selection.role === "Auditor") &&
-            <NotificationCenter key={"notifications:" + selection.id + ":" + selection.role}
-              organizationId={selection.id} onOpen={setNotificationTarget}
-              onAccessInvalidated={onReferenceAccessInvalidated} />}
-          {(selection.role === "Analyst" || selection.role === "Manager" || selection.role === "Auditor") &&
-            <ShipmentWorkspace key={"shipment:" + selection.id + ":" + selection.role}
-              organizationId={selection.id} canManage={selection.role !== "Auditor"}
-               canManageExceptions={selection.role === "Manager"}
-              notificationTarget={notificationTarget}
-              onAccessInvalidated={onReferenceAccessInvalidated} />}
-          {(selection.role === "Analyst" || selection.role === "Manager" || selection.role === "Auditor") &&
-            <OperationalDashboard key={"analytics:" + selection.id + ":" + selection.role}
-              organizationId={selection.id} isAuditor={selection.role === "Auditor"}
-              onAccessInvalidated={onReferenceAccessInvalidated} />}
-          {import.meta.env.VITE_M18_ENABLED === "true" &&
-            (selection.role === "Support" || selection.role === "Administrator" ||
-              selection.role === "Manager" || selection.role === "Auditor") &&
-            <IncidentWorkspace key={"incidents:" + selection.id + ":" + selection.role}
-              organizationId={selection.id} role={selection.role}
-              currentUserId={currentUserId}
-              onAccessInvalidated={onReferenceAccessInvalidated}/>}
-          {selection.role === "Administrator" && (
-            <KpiGrantPanel key={"kpi-grants:" + selection.id}
-              organizationId={selection.id} members={members}
-              onAccessInvalidated={onReferenceAccessInvalidated} />
-          )}
-          {selection.role === "Administrator" && (
-            <div className="mt-5 border-t border-slate-700 pt-5">
-              <form onSubmit={e => void updateProfile(e)} className="flex flex-wrap items-end gap-2">
-                <label className="text-sm">{t("Organization display name")}<input value={profileName} maxLength={160} required
-                    onChange={e => setProfileName(e.target.value)}
-                    className="mt-2 block rounded-lg bg-slate-950 px-3 py-2" />
-                </label>
-                <button disabled={busy || profileName.trim() === profile.displayName}
-                  className="rounded border border-cyan-600 px-3 py-2 text-sm disabled:opacity-50">{t("Update profile")}</button>
-              </form>
-              <h4 className="mt-6 font-semibold">{t("Memberships")}</h4>
-              <form onSubmit={e => void addMember(e)} className="mt-3 flex flex-wrap items-end gap-2">
-                <label className="text-sm">{t("Existing account ID")}<input required value={newUserId} onChange={e => setNewUserId(e.target.value)}
-                    placeholder={t("Account UUID")} className="mt-2 block rounded-lg bg-slate-950 px-3 py-2" />
-                </label>
-                <label className="text-sm">{t("Role")}<select value={newRole} onChange={e => setNewRole(e.target.value as OrganizationItem["role"])}
-                    className="mt-2 block rounded-lg bg-slate-950 px-3 py-2">
-                    {roles.map(role => <option key={role} value={role}>{t(role)}</option>)}
-                  </select>
-                </label>
-                <button disabled={busy} className="rounded bg-cyan-300 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">{t("Add member")}</button>
-              </form>
-              <ul className="mt-5 space-y-3">
-                {members.map(member => <MembershipRow key={member.userId} member={member}
-                  currentUserId={currentUserId} locked={busy}
-                  onUpdate={updateMember} onRemove={removeMember} />)}
-              </ul>
-              {nextAfter && <button disabled={busy} onClick={() => void loadMore()}
-                className="mt-3 rounded border border-slate-600 px-3 py-2 text-sm disabled:opacity-50">{t("Load more members")}</button>}
-            </div>
-          )}
+      {selection && profile && !loading && <>
+        <div className={ui.panel}>
+          <h3 className={ui.h3}>{profile.displayName}</h3>
+          <p className={ui.hint}>{t("Slug:")} {profile.slug} | {t("Role:")} {t(selection.role)}</p>
         </div>
-      )}
-      {error && <p role="alert" className="mt-4 text-sm text-rose-300">{t(error)}</p>}
+        {sections.length === 0
+          ? <p className={ui.notice} data-testid="no-workspace">{t("Your role has no workspace in this release. Your access itself is active.")}</p>
+          : <SectionNavigation items={sections} />}
+        {sections.map(section => <WorkspaceSection key={section.id} id={section.id}>{section.content}</WorkspaceSection>)}
+      </>}
     </div>
   );
 }

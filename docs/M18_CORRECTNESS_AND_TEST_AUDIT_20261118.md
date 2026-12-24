@@ -68,11 +68,11 @@ A separate static review of `e50b71a4` returned "changes required". It read sour
 
 | Observation | Action |
 | --- | --- |
-| The candidate had two unit-test files and no PostgreSQL, HTTP or browser test. | Added 73 PostgreSQL and HTTP integration tests (including parameterised cases), a browser campaign of 4 journeys in English and Turkish across 3 engines (24 runs), 4 web catalog and retry tests, a 9-step fault journey against a real API process, 15 controlled faults, and source and boundary checks. |
+| The candidate had two unit-test files and no PostgreSQL, HTTP or browser test. | Added PostgreSQL and HTTP integration tests (95 cases in the M18 stage, including parameterised ones), a browser campaign of 10 tests per engine in English and Turkish across 3 engines (30 runs), 4 web catalog and retry tests, a 9-step fault journey against a real API process, 25 controlled faults, and source and boundary checks. |
 | Status-code-only assertions are weak: a 403 could come from the wrong layer. | Matrix tests also assert unchanged version, event count and audit count, and compare foreign versus unknown bodies. |
 | Concurrency tests must really compete. | Parallel requests with one `expectedVersion`; the revocation race holds a real row lock and proves the write is waiting on it before commit. |
 | Ambiguous-commit claims need a real lost reply. | A TCP proxy cuts the connection after the server commit and before it. |
-| A green test may pass for the wrong reason. | Fifteen controlled faults were applied to a frozen worktree; results in the verification record. |
+| A green test may pass for the wrong reason. | Twenty-five controlled faults were applied to a frozen worktree; results in the verification record. |
 | Fixtures must not make negatives trivial. | Every negative is paired with a positive on the same path. |
 | Browser witnesses must inspect rendered state. | Specs assert visible text, absent data, request counts and layout, in both locales, in three engines. |
 

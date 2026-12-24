@@ -1,7 +1,7 @@
 {
   "gate": "G18",
-  "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
-  "generated_at_utc": "2026-11-19T01:52:12.882Z",
+  "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
+  "generated_at_utc": "2026-12-24T09:48:51.064Z",
   "summary": {
     "total": 75,
     "PASS": 71,
@@ -14,7 +14,7 @@
     {
       "id": "G18-S01-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "check:policy-register-p01-to-p20-approved",
@@ -31,7 +31,7 @@
     {
       "id": "G18-S01-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "check:incident-route-inventory-matches-the-contract",
@@ -63,7 +63,7 @@
     {
       "id": "G18-S01-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "check:accepted-migrations-unchanged-and-m18-is-the-only-new-migration",
@@ -90,12 +90,12 @@
     {
       "id": "G18-S02-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18SecurityTests.FiveRoleMatrixMatchesTheApprovedTypedPermissions",
           "status": "PASS",
-          "detail": "5 case(s)"
+          "detail": "10 case(s)"
         },
         {
           "witness": "test:M18AuthorizationAndTransitionTests",
@@ -112,49 +112,49 @@
     {
       "id": "G18-S02-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18SecurityTests.FiveRoleMatrixMatchesTheApprovedTypedPermissions",
           "status": "PASS",
-          "detail": "5 case(s)"
+          "detail": "10 case(s)"
         },
         {
           "witness": "test:M18SecurityTests.ManagerSeesSummariesWithoutAssigneeNotesOrTechnicalDetailAndCreateIsRedacted",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18SecurityTests.AuditorReadGrantIsSeparateExpiringRevocableAndReadOnly",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18ContractTests.AdministratorSeesAuditorGrantsAndNobodyElseCan",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.ReadGrantChangesAreAuditedAsGrantedAndRevoked",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S02-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18SecurityTests.FiveRoleMatrixMatchesTheApprovedTypedPermissions",
           "status": "PASS",
-          "detail": "5 case(s)"
+          "detail": "10 case(s)"
         },
         {
           "witness": "test:M18SecurityTests.AuditorReadGrantIsSeparateExpiringRevocableAndReadOnly",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:widen-role-grant",
@@ -171,17 +171,17 @@
     {
       "id": "G18-S03-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18SecurityTests.ForeignAndUnknownObjectsAreIndistinguishableAndNeverCrossTenants",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18ResilienceTests.OrganizationSwitchShowsOnlyTheSelectedTenantAndRejectsTheOther",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:remove-tenant-predicate",
@@ -193,73 +193,73 @@
     {
       "id": "G18-S03-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18SecurityTests.ForeignAndUnknownObjectsAreIndistinguishableAndNeverCrossTenants",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18SecurityTests.ProtectedCursorIsBoundToTheOrganizationUserAndSession",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S03-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18DatabaseTests.CompositeTenantKeysRejectCrossOrganizationChildrenForEveryTable",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.ValidSignedScopeIsTenantBoundAndCannotRewriteHistoryOrBypassTheTransitionGuard",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18WorkflowTests.AssignmentIsLimitedToActiveSameOrganizationTechnicalResponders",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S04-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.LogoutRevocationExpiryAndMembershipChangesStopAccessImmediately",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S04-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.LogoutRevocationExpiryAndMembershipChangesStopAccessImmediately",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18ResilienceTests.OrganizationSwitchShowsOnlyTheSelectedTenantAndRejectsTheOther",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18SecurityTests.ProtectedCursorIsBoundToTheOrganizationUserAndSession",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "browser:organization switching removes",
@@ -271,12 +271,12 @@
     {
       "id": "G18-S04-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.MembershipSuspensionCommittingWhileAWriteWaitsPreventsTheWrite",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:ignore-revocation-after-lock",
@@ -288,53 +288,58 @@
     {
       "id": "G18-S05-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ContractTests.CreatePersistsANewUtcIncidentWithTheRequestedServiceAndSeverityForEverySeverityAndService",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18ReviewTests.CallerTimeOffsetsAreStoredAsTheSameUtcInstant",
+          "status": "PASS",
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S05-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18SecurityTests.RequestSafetyRejectsMalformedForgedAndOversizedInputWithoutSideEffects",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18EvidenceTests.ServiceCategoriesAreExactlyTheFourApprovedCodes",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S05-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18SecurityTests.ManagerSeesSummariesWithoutAssigneeNotesOrTechnicalDetailAndCreateIsRedacted",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S06-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18LifecycleTests.SevenStateChainProducesOrderedImmutableHistoryAndMatchingProjection",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18IncidentPolicyTests",
@@ -351,80 +356,80 @@
     {
       "id": "G18-S06-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ContractTests.EveryTransitionEventRecordsExactStatesActorServerTimeAndIncrementedVersion",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S06-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18LifecycleTests.SevenStateChainProducesOrderedImmutableHistoryAndMatchingProjection",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18ContractTests.EveryTransitionEventRecordsExactStatesActorServerTimeAndIncrementedVersion",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S07-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18LifecycleTests.IllegalOrMalformedTransitionsFailWithoutAnySideEffect",
           "status": "PASS",
-          "detail": "11 case(s)"
+          "detail": "22 case(s)"
         },
         {
           "witness": "test:M18LifecycleTests.MissingReasonAndStaleVersionAreRejectedWithoutChange",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18LifecycleTests.ReopenFromResolvedAndClosedKeepsEarlierFactsAndRejectsReplayedVersion",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S07-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ContractTests.NoGenericWritePathExistsForStateActorVersionOrClosureFields",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.ValidSignedScopeIsTenantBoundAndCannotRewriteHistoryOrBypassTheTransitionGuard",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.RuntimeRoleHoldsOnlyAppendAndColumnLimitedUpdateRights",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S07-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "mutation:bypass-transition-guard",
@@ -441,12 +446,12 @@
     {
       "id": "G18-S08-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.CompetingWritersFromOneVersionCommitExactlyOneWithoutPhantomRecords",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:lose-version-compare",
@@ -458,12 +463,12 @@
     {
       "id": "G18-S08-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.CompetingWritersFromOneVersionCommitExactlyOneWithoutPhantomRecords",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "browser:a stale version shows a conflict",
@@ -475,34 +480,34 @@
     {
       "id": "G18-S08-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.MembershipSuspensionCommittingWhileAWriteWaitsPreventsTheWrite",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18WorkflowTests.AssignmentIsLimitedToActiveSameOrganizationTechnicalResponders",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S09-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.ConcurrentCreateRetriesWithOneKeyProduceOneIncidentEventAndAuditRecord",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18ResilienceTests.OperationKeysAreScopedByActorAndBoundToTheirKindAndCanonicalPayload",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "node:retries reuse an operation key",
@@ -519,73 +524,83 @@
     {
       "id": "G18-S09-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.OperationKeysAreScopedByActorAndBoundToTheirKindAndCanonicalPayload",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S09-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.AmbiguousCommitIsResolvedByTheDurableOperationKeyNotByGuessing",
           "status": "PASS",
-          "detail": "2 case(s)"
+          "detail": "4 case(s)"
         },
         {
           "witness": "test:M18ResilienceTests.ReplayDoesNotSurviveRoleRevocationOrSessionRevocationAndRebindsToTheNewSession",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18ReviewTests.SnapshotRetryReplaysAfterTheServerSampleHasChanged",
+          "status": "PASS",
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18ReviewTests.CommittedRecoveryReplaysWhileTheServiceIsDegradedAndNewClaimsAreStillRefused",
+          "status": "PASS",
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S10-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18DatabaseTests.DirectRuntimeSqlSeesAndWritesNothingWithoutAGenuineSignedScope",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18LifecycleTests.SevenStateChainProducesOrderedImmutableHistoryAndMatchingProjection",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18WorkflowTests.NotesKeepAuthorshipAndOrderAndAreInvisibleToManagersAnalystsAndOtherTenants",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S10-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18DatabaseTests.RuntimeRoleHoldsOnlyAppendAndColumnLimitedUpdateRights",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.ValidSignedScopeIsTenantBoundAndCannotRewriteHistoryOrBypassTheTransitionGuard",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.HistoryTablesRejectUpdateDeleteAndTruncateEvenForTheSchemaOwner",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:drop-immutable-history-guard",
@@ -597,73 +612,88 @@
     {
       "id": "G18-S10-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18WorkflowTests.TimelineIsIdenticalAfterRestartAndThroughArbitraryFurtherActivity",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18MigrationTests.UpgradeFromTheLastAcceptedSchemaKeepsEveryExistingRowAndAuditRecord",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18LifecycleTests.ReopenFromResolvedAndClosedKeepsEarlierFactsAndRejectsReplayedVersion",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S11-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18DatabaseTests.EachSensitiveMutationAppendsExactlyItsApprovedAuditEventsWithCorrelationAndNoContent",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.ReadGrantChangesAreAuditedAsGrantedAndRevoked",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:remove-required-audit",
           "status": "PASS",
           "detail": "mutant killed; failing tests: 1"
+        },
+        {
+          "witness": "test:M18RemediationTests.EverySuccessfulRecoveryRecordingWritesItsOwnAuditEntry",
+          "status": "PASS",
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "mutation:drop-recovery-audit",
+          "status": "PASS",
+          "detail": "mutant killed; failing tests: 1"
+        },
+        {
+          "witness": "test:M18RemediationTests.ClosedIncidentsTakeNoNewActionsOrAssignmentAndInsertsCannotCarryLifecycleFacts",
+          "status": "PASS",
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S11-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.RequiredAuditFailureRollsBackEveryIncidentWriteAndDeniedRequestsStayDenied",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S11-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18DatabaseTests.EachSensitiveMutationAppendsExactlyItsApprovedAuditEventsWithCorrelationAndNoContent",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18WorkflowTests.NotesKeepAuthorshipAndOrderAndAreInvisibleToManagersAnalystsAndOtherTenants",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:leak-note-into-audit",
@@ -675,29 +705,29 @@
     {
       "id": "G18-S12-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.RequiredAuditFailureRollsBackEveryIncidentWriteAndDeniedRequestsStayDenied",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18SecurityTests.FiveRoleMatrixMatchesTheApprovedTypedPermissions",
           "status": "PASS",
-          "detail": "5 case(s)"
+          "detail": "10 case(s)"
         }
       ]
     },
     {
       "id": "G18-S12-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18DatabaseTests.RuntimeRoleHoldsOnlyAppendAndColumnLimitedUpdateRights",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "check:runtime-grants-are-centralized-and-never-include-delete-truncate-or-history-update",
@@ -709,10 +739,15 @@
     {
       "id": "G18-S12-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
-          "witness": "stage:regress-neighbours",
+          "witness": "stage:regress-a",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:regression-accounting",
           "status": "PASS",
           "detail": ""
         },
@@ -726,75 +761,95 @@
     {
       "id": "G18-S13-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18WorkflowTests.AssignmentIsLimitedToActiveSameOrganizationTechnicalResponders",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S13-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18WorkflowTests.AssignmentIsLimitedToActiveSameOrganizationTechnicalResponders",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18WorkflowTests.SeverityReassessmentAndImpactReportsAreAuditedVersionedAndBounded",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18RemediationTests.AssignmentImpactAndSeverityChangesKeepPriorAndNewValuesAndRejectNoOps",
+          "status": "PASS",
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "mutation:drop-assignment-values",
+          "status": "PASS",
+          "detail": "mutant killed; failing tests: 1"
+        },
+        {
+          "witness": "mutation:accept-noop-assignment",
+          "status": "PASS",
+          "detail": "mutant killed; failing tests: 1"
         }
       ]
     },
     {
       "id": "G18-S13-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18WorkflowTests.AssignmentIsLimitedToActiveSameOrganizationTechnicalResponders",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18WorkflowTests.SeverityReassessmentAndImpactReportsAreAuditedVersionedAndBounded",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S14-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18WorkflowTests.NotesKeepAuthorshipAndOrderAndAreInvisibleToManagersAnalystsAndOtherTenants",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18ReviewTests.BoundedHistoryShowsTheNewestNotesAndEveryPendingAction",
+          "status": "PASS",
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S14-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18WorkflowTests.NotesKeepAuthorshipAndOrderAndAreInvisibleToManagersAnalystsAndOtherTenants",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18SecurityTests.ScriptTitlesAreStoredAsInertTextAndSecretLookingNotesAreRejected",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18IncidentPolicyTests",
@@ -811,12 +866,12 @@
     {
       "id": "G18-S14-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18WorkflowTests.NotesKeepAuthorshipAndOrderAndAreInvisibleToManagersAnalystsAndOtherTenants",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "browser:roles see only their approved",
@@ -828,29 +883,29 @@
     {
       "id": "G18-S15-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18EvidenceTests.PrefillNeverCreatesAnIncidentAndOnlyAHumanConfirmedServerTokenStoresEvidence",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.EachSensitiveMutationAppendsExactlyItsApprovedAuditEventsWithCorrelationAndNoContent",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S15-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ContractTests.EvidenceAcceptsOnlyBoundedCodesAndNeverRawTracesUrlsIdentifiersOrFreeText",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:accept-arbitrary-evidence-url",
@@ -862,12 +917,12 @@
     {
       "id": "G18-S15-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18EvidenceTests.MissingOrStaleTelemetryIsUnknownAndDegradedIsDegradedNeverHealthy",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:treat-missing-telemetry-as-healthy",
@@ -879,68 +934,88 @@
     {
       "id": "G18-S16-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18EvidenceTests.RecoveryIsAServerWitnessedServiceSpecificProbeAndNeverACallerClaim",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18WorkflowTests.CorrectiveActionsHaveVersionedImmutableHistoryAndRejectInvalidMoves",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18RemediationTests.RootCauseIsReadableAndItsHistorySurvivesReopening",
+          "status": "PASS",
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18RemediationTests.RootCauseIsTrackedForAServiceThatCannotVerifyRecovery",
+          "status": "PASS",
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "mutation:hide-root-cause",
+          "status": "PASS",
+          "detail": "mutant killed; failing tests: 2"
+        },
+        {
+          "witness": "browser:tracks a root cause and is not offered resolution",
+          "status": "PASS",
+          "detail": "chromium: 2 passed; firefox: 2 passed; webkit: 2 passed"
         }
       ]
     },
     {
       "id": "G18-S16-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18WorkflowTests.CorrectiveActionsHaveVersionedImmutableHistoryAndRejectInvalidMoves",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S16-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18WorkflowTests.CorrectiveActionsHaveVersionedImmutableHistoryAndRejectInvalidMoves",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.ValidSignedScopeIsTenantBoundAndCannotRewriteHistoryOrBypassTheTransitionGuard",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.CompositeTenantKeysRejectCrossOrganizationChildrenForEveryTable",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S17-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18LifecycleTests.GatesBlockMitigationWithoutRecordsAndResolutionWithoutRecoveryProof",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18EvidenceTests.RecoveryIsAServerWitnessedServiceSpecificProbeAndNeverACallerClaim",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "mutation:skip-recovery-proof",
@@ -952,12 +1027,12 @@
     {
       "id": "G18-S17-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18LifecycleTests.HighSeverityClosureRequiresADifferentActiveResponder",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "browser:Support and a second responder complete",
@@ -968,40 +1043,65 @@
           "witness": "mutation:skip-independent-closure",
           "status": "PASS",
           "detail": "mutant killed; failing tests: 1"
+        },
+        {
+          "witness": "test:M18ReviewTests.SeverityIsFixedAfterResolutionSoTheResolverCannotRemoveTheSecondConfirmer",
+          "status": "PASS",
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "mutation:allow-severity-change-after-resolution",
+          "status": "PASS",
+          "detail": "mutant killed; failing tests: 1"
+        },
+        {
+          "witness": "mutation:drop-database-severity-freeze",
+          "status": "PASS",
+          "detail": "mutant killed; failing tests: 1"
         }
       ]
     },
     {
       "id": "G18-S17-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18EvidenceTests.ForgedFlagsAndAnOldHealthySnapshotCannotResolveAnIncident",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18EvidenceTests.RecoveryEvidenceExpiresBeforeResolutionAndMustBeRecordedAgain",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18ContractTests.ClosureHasNoExceptionPathSoAnUnauthorizedExceptionChangesNothing",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18RemediationTests.ContradictoryEvidenceAfterRecoveryBlocksResolutionUntilVerifiedAgain",
+          "status": "PASS",
+          "detail": "4 case(s)"
+        },
+        {
+          "witness": "mutation:ignore-contradictory-evidence",
+          "status": "PASS",
+          "detail": "mutant killed; failing tests: 1"
         }
       ]
     },
     {
       "id": "G18-S18-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18LifecycleTests.ReopenFromResolvedAndClosedKeepsEarlierFactsAndRejectsReplayedVersion",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "browser:Support and a second responder complete",
@@ -1013,41 +1113,66 @@
     {
       "id": "G18-S18-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18LifecycleTests.ReopenFromResolvedAndClosedKeepsEarlierFactsAndRejectsReplayedVersion",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18RemediationTests.RootCauseIsReadableAndItsHistorySurvivesReopening",
+          "status": "PASS",
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "mutation:drop-root-cause-history",
+          "status": "PASS",
+          "detail": "mutant killed; failing tests: 1"
+        },
+        {
+          "witness": "test:M18RemediationTests.RegressionNeedsAnObservationMadeSinceMonitoringOrResolution",
+          "status": "PASS",
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "test:M18RemediationTests.LoweringSeverityDoesNotRemoveTheIndependentConfirmer",
+          "status": "PASS",
+          "detail": "2 case(s)"
+        },
+        {
+          "witness": "mutation:forget-peak-severity",
+          "status": "PASS",
+          "detail": "mutant killed; failing tests: 1"
         }
       ]
     },
     {
       "id": "G18-S18-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18LifecycleTests.ReopenFromResolvedAndClosedKeepsEarlierFactsAndRejectsReplayedVersion",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18EvidenceTests.RegressionAfterRecoveryClearsTheVerificationAndTheNextResolutionNeedsNewProof",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S19-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18EvidenceTests.PrefillNeverCreatesAnIncidentAndOnlyAHumanConfirmedServerTokenStoresEvidence",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "browser:organization switching removes",
@@ -1064,46 +1189,46 @@
     {
       "id": "G18-S19-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18EvidenceTests.PrefillNeverCreatesAnIncidentAndOnlyAHumanConfirmedServerTokenStoresEvidence",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18EvidenceTests.PrefillTokenIsShortLivedAndBoundToOrganizationUserAndSession",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S19-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18EvidenceTests.PrefillNeverCreatesAnIncidentAndOnlyAHumanConfirmedServerTokenStoresEvidence",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18EvidenceTests.PrefillTokenIsShortLivedAndBoundToOrganizationUserAndSession",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S20-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18EvidenceTests.MissingOrStaleTelemetryIsUnknownAndDegradedIsDegradedNeverHealthy",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "journey:telemetry-disabled-incident-crud",
@@ -1115,27 +1240,32 @@
     {
       "id": "G18-S20-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18EvidenceTests.MissingOrStaleTelemetryIsUnknownAndDegradedIsDegradedNeverHealthy",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18EvidenceTests.ForgedFlagsAndAnOldHealthySnapshotCannotResolveAnIncident",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S20-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
-          "witness": "stage:regress-neighbours",
+          "witness": "stage:regress-a",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:regression-accounting",
           "status": "PASS",
           "detail": ""
         },
@@ -1152,14 +1282,14 @@
         {
           "witness": "test:M18ResilienceTests.FeatureIsOffByDefaultAndExposesNoRoutes",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S21-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "journey:controlled-readiness-fault-detected",
@@ -1181,7 +1311,7 @@
     {
       "id": "G18-S21-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "journey:mitigation-restoration-and-integrity-proof",
@@ -1193,7 +1323,7 @@
     {
       "id": "G18-S21-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "journey:closed-and-reopened-evidence-share-digest",
@@ -1203,24 +1333,24 @@
         {
           "witness": "test:M18EvidenceTests.RecoveryIsAServerWitnessedServiceSpecificProbeAndNeverACallerClaim",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S22-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18SecurityTests.RequestSafetyRejectsMalformedForgedAndOversizedInputWithoutSideEffects",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18WorkflowTests.ListAndHistoryPaginationIsStableBoundedAndComplete",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "check:incident-route-inventory-matches-the-contract",
@@ -1232,44 +1362,44 @@
     {
       "id": "G18-S22-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18SecurityTests.RequestSafetyRejectsMalformedForgedAndOversizedInputWithoutSideEffects",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18WorkflowTests.ErrorEnvelopesAreConsistentSanitizedAndNeverCached",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18SecurityTests.ProtectedCursorIsBoundToTheOrganizationUserAndSession",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18ResilienceTests.DefaultRateLimitRejectsTheThirtyFirstRequestWithoutSideEffects",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         }
       ]
     },
     {
       "id": "G18-S22-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18ResilienceTests.RequiredAuditFailureRollsBackEveryIncidentWriteAndDeniedRequestsStayDenied",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18ResilienceTests.AmbiguousCommitIsResolvedByTheDurableOperationKeyNotByGuessing",
           "status": "PASS",
-          "detail": "2 case(s)"
+          "detail": "4 case(s)"
         },
         {
           "witness": "journey:database-outage-never-reports-success",
@@ -1281,7 +1411,7 @@
     {
       "id": "G18-S23-A01",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "browser:Support and a second responder complete",
@@ -1293,7 +1423,7 @@
     {
       "id": "G18-S23-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "browser:roles see only their approved",
@@ -1310,7 +1440,7 @@
     {
       "id": "G18-S23-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "browser:a stale version shows a conflict",
@@ -1342,47 +1472,42 @@
     {
       "id": "G18-S24-A01",
       "status": "NOT_APPLICABLE",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "q3:snapshot-discovery",
           "status": "NOT_APPLICABLE",
-          "detail": "No representative retained historical HarborOps snapshot can be safely cloned. The only retained HarborOps volume (harborops_harborops-postgres, created 2026-10-30) backs the compose project 'harborops', whose postgres, api and web containers are running and in use; cloning it consistently would require stopping it or opening client sessions against it, which this campaign must not do. G6 recorded that this volume holds only the M0 bootstrap record. Other volumes are disposable verification data (ho-g13g15-pg-dev-data, ho-g13g15-pg-dev2-data), an undocumented copy that G6 discovered and did not use (ho-verify-oldcopy), or unrelated projects. Evidence archives under E:/HarborOps-Verification/archives are test evidence, not database snapshots."
+          "detail": "No retained database volume exists on the container engine and the dumps directory is empty, so there is no representative historical snapshot to copy. This is not migration proof for older production data."
         }
       ]
     },
     {
       "id": "G18-S24-A02",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "test:M18MigrationTests.UpgradeFromTheLastAcceptedSchemaKeepsEveryExistingRowAndAuditRecord",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "test:M18DatabaseTests.RuntimeRoleHoldsOnlyAppendAndColumnLimitedUpdateRights",
           "status": "PASS",
-          "detail": "1 case(s)"
+          "detail": "2 case(s)"
         },
         {
           "witness": "q3:retained-resources-unchanged",
           "status": "PASS",
-          "detail": "d265a8a28f06 -> d265a8a28f06"
+          "detail": "87cc3c3df257 -> 87cc3c3df257"
         }
       ]
     },
     {
       "id": "G18-S24-A03",
       "status": "PASS",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
-        {
-          "witness": "stage:regress-neighbours",
-          "status": "PASS",
-          "detail": ""
-        },
         {
           "witness": "stage:unit-tests",
           "status": "PASS",
@@ -1392,13 +1517,63 @@
           "witness": "stage:contract-tests",
           "status": "PASS",
           "detail": ""
+        },
+        {
+          "witness": "stage:web-tests",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:m18-integration",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:regress-a",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:audit-order",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:regress-b",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:crash-probe",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:m12-plan",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:m15-fanout",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:m15-scale",
+          "status": "PASS",
+          "detail": ""
+        },
+        {
+          "witness": "stage:regression-accounting",
+          "status": "PASS",
+          "detail": ""
         }
       ]
     },
     {
       "id": "G18-S25-A01",
       "status": "PENDING_INDEPENDENT_REVIEW",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "independent:review",
@@ -1410,7 +1585,7 @@
     {
       "id": "G18-S25-A02",
       "status": "PENDING_INDEPENDENT_REVIEW",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "independent:review",
@@ -1422,7 +1597,7 @@
     {
       "id": "G18-S25-A03",
       "status": "PENDING_INDEPENDENT_REVIEW",
-      "source_sha": "5cc3fa583f638236d824a47c2c65e9615cf4ae3e",
+      "source_sha": "2b713193d03d842caa486a59589a70094e7e3b20",
       "witnesses": [
         {
           "witness": "independent:review",

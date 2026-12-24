@@ -1,97 +1,77 @@
 # M18 / G18 Local Source-Locked Technical Verification
 
-**Date:** 2026-11-18 (UTC)
-**Disposition:** **TECHNICAL PASS** for the 72 technical assertions, with the disclosures in section 7. **G18 is NOT ACCEPTED.** The three G18-S25 assertions are pending a genuinely separate reviewer, and formal acceptance, merge and deployment remain separate decisions that have not been made.
-**Method:** every stage ran locally against owned disposable resources on E:. No hosted workflow was dispatched or configured, nothing was merged, and no retained resource was touched.
+**Date:** 2026-12-24
+**Disposition:** local technical PASS for the 72 technical assertions on the revision below, with the disclosures in section 6. **G18 is NOT ACCEPTED.** The three G18-S25 assertions are pending a separate reviewer, and formal acceptance, merge and deployment remain separate decisions that have not been made. The fixes made after the changes-required review have not been re-reviewed.
+**Method:** every stage ran locally against disposable resources on E:, from one clean checkout of one revision. No hosted workflow was dispatched, nothing was merged and no retained resource was modified.
 
 ## 1. Source identity
 
 | Item | Value |
 | --- | --- |
-| Candidate audited | `6a03d492142eb159c0da9468667b067da6df3e6c`, tree `4d0fb65dd78234bcef213bec70040025fb818a3b` |
+| Frozen revision (all stages) | `2b713193d03d842caa486a59589a70094e7e3b20`, tree `3c952996fcaa10b3ae21ac619a8c9bff4064abc8` |
 | Protected baseline | `72251f5310f24fb98322b7eb403a5e9e66e040ef` |
-| Product freeze (unit, contract, web, M18 integration, browsers, journey) | `fb1b42e5918a0ab7767aefcaeb425b9bb26fe936`, tree `d0db084c284a3580334093afc708db98acc717f1` |
-| Final tooling head (heavy regression shard) | `5cc3fa583f638236d824a47c2c65e9615cf4ae3e` |
-| Product source across stage revisions | `src` and `web` are byte-identical from the product freeze to the final tooling head |
+| Later commits on the branch | documentation and the committed assertion ledger only |
 
-Revisions differ only in `scripts/run-g18-local.sh`, `scripts/run-g18-mutations.mjs` (tooling) and `tests/HarborOps.IntegrationTests/MigrationSnapshotTests.cs` (an accepted neighbouring test, see F-M18-16). Each stage's revision is in `provenance.json`. Earlier attempts that were superseded are retained unaltered: the first freeze `2471dd01` (source-check false positives), `eeee3abc` (a journey-script defect) and `b5c3821f` (stopped regression).
+## 2. Results
 
-## 2. Results by stage
-
-| Stage | Result | Revision |
-| --- | --- | --- |
-| Source, policy and boundary checks (15) | 15 of 15 PASS | `b5c3821f` |
-| .NET restore and build, warnings as errors | PASS | `fb1b42e5` |
-| Unit tests | 352 of 352 | `fb1b42e5` |
-| API contract tests | 60 of 60 | `fb1b42e5` |
-| Web typecheck, tests, production build | PASS, 45 of 45 | `fb1b42e5` |
-| M18 PostgreSQL and HTTP integration (real `harborops_api` role) | 73 of 73, 0 skipped | `fb1b42e5` |
-| Chromium, Firefox, WebKit, English and Turkish (4 journeys each) | 24 of 24 | `fb1b42e5` |
-| Integrated fault journey (real API process, real PostgreSQL) | 9 of 9 steps | `fb1b42e5` |
-| Controlled faults | 14 killed, 1 equivalent survivor | `b5c3821f` |
-| Neighbour regression shard A | 604 passed, 2 baseline-identical failures, 19 not executed | `bb8c80bc` |
-| Neighbour regression shard B (heavy M13 load, disk-backed) | 13 of 13 | `5cc3fa58` |
-| Retained-resource inventory, before and after | identical digest | whole campaign |
-
-## 3. Integrated fault journey
-
-A controlled database-readiness fault (baseline record removed while the database stayed writable) made the real readiness check return 503 and the server-side service status read `degraded`. Viewing that status created no incident. A human then created the incident from the server-issued preview, which stored one snapshot with a digest. A recovery attempt while the fault was still present was refused and wrote no probe row. After the real repair, recovery recorded service-specific probes, the incident was resolved, a second responder closed it, and it was reopened. Each stored evidence digest was recomputed independently from the stored row. Organization Beta could not read, guess or page into Alpha's incident. Revoking the responder's membership made both a replay of an earlier key and a new request fail. Pausing the database container produced no success, left no incident, and a retry with the same key converged to exactly one incident. The API ran with no exporter or collector configured.
-
-## 4. Controlled-fault campaign
-
-| Fault | Result |
+| Stage | Result |
 | --- | --- |
-| remove application tenant predicate only | survived, equivalent: forced row-level security still hides foreign rows |
-| remove tenant predicate and row-level policy | killed |
-| widen the role grant | killed |
-| ignore membership revocation after the lock | killed |
-| bypass the application transition guard | killed |
-| drop the database transition guard | killed |
-| lose the version comparison | killed |
-| duplicate the event on replay | killed (an earlier patch did not compile and was classified invalid, then repaired) |
-| drop the immutable-history guard | killed |
-| remove a required audit trigger | killed |
-| leak note content into audit | killed |
-| accept arbitrary evidence input | killed |
-| treat missing telemetry as healthy | killed |
-| skip the recovery proof | killed |
-| skip independent closure | killed |
+| Stages recorded | 32 of 32 PASS |
+| Source and boundary checks | PASS |
+| Build, warnings as errors | PASS |
+| Unit tests | 352 of 352, 0 skipped |
+| API contract tests | 60 of 60, 0 skipped |
+| Web typecheck, tests, production build | PASS, PASS, PASS |
+| M18 PostgreSQL and HTTP integration (restricted `harborops_api` role) | 95 of 95, 0 skipped |
+| Neighbour regression, all integration tests across stages | 1133 passed, 11 crash phases killed and verified, 0 failed, 0 never executed, of 1145 |
+| Browser chromium, English and Turkish | 10 passed, 0 failed, 0 flaky, 0 skipped |
+| Browser firefox, English and Turkish | 10 passed, 0 failed, 0 flaky, 0 skipped |
+| Browser webkit, English and Turkish | 10 passed, 0 failed, 0 flaky, 0 skipped |
+| Integrated fault journey | 9 of 9 steps |
+| Retained-resource inventory before and after | PASS |
 
-No mutant was inconclusive. A compile failure was never counted as a kill.
+## 3. Controlled faults
 
-## 5. Assertion ledger
+25 mutants: 24 killed, 1 survived (remove-app-tenant-predicate), 0 inconclusive, 0 invalid. Unexpected results: none.
 
-75 assertions: **71 PASS, 1 NOT_APPLICABLE, 3 PENDING_INDEPENDENT_REVIEW, 0 FAIL, 0 NOT_EXECUTED.** The per-assertion ledger with witnesses is [M18_G18_ASSERTION_LEDGER_20261118.json](M18_G18_ASSERTION_LEDGER_20261118.json), generated by `scripts/reconcile-g18-assertions.mjs` from the raw evidence and the [witness map](../tests/g18/assertion-map.json). The only NOT_APPLICABLE is G18-S24-A01, supported by the [Q3 discovery record](M18_Q3_SNAPSHOT_DISCOVERY_20261118.md) and pending the reviewer's concurrence. G18-S25-A01 to A03 are not claimed.
+A kill needs a failed test with assertion output. A compile failure is never counted as a kill. The equivalent mutant removes only the application tenant predicate; forced row-level security still hides foreign rows.
 
-## 6. Defects found
+The new witnesses were also run against the previously reviewed revision `e50b71a4`: 12 of 12 database-backed cases failed there and pass on the frozen revision.
 
-Sixteen defects in the candidate and its neighbours were found by execution and fixed, with root causes in the [correctness and test audit](M18_CORRECTNESS_AND_TEST_AUDIT_20261118.md). The largest were a candidate that did not compile, audit events with no taxonomy or field allowlist, runtime-role ability to rewrite incident state directly, a vacuous recovery probe, and paging that hid edited incidents. The accepted resolutions are in [M18 as implemented](M18_AS_IMPLEMENTED_20261118.md).
+## 4. Assertion ledger
 
-## 7. Disclosures for the reviewer
+75 assertions: **71 PASS, 1 NOT_APPLICABLE, 3 PENDING_INDEPENDENT_REVIEW, 0 FAIL, 0 NOT_EXECUTED.** The per-assertion ledger is [M18_G18_ASSERTION_LEDGER_20261118.json](M18_G18_ASSERTION_LEDGER_20261118.json), generated by `scripts/reconcile-g18-assertions.mjs` from the raw evidence and the [witness map](../tests/g18/assertion-map.json). G18-S24-A01 is NOT_APPLICABLE with the [Q3 discovery record](M18_Q3_SNAPSHOT_DISCOVERY_20261118.md) and needs the reviewer's concurrence. G18-S25-A01 to A03 are not claimed.
 
-1. **Neighbour regression exceptions.** Two failures in shard A are not caused by M18. `ShipmentInterruptionTests.KilledApplicationProcessMidTransitionCommitsNothing` fails identically on the protected baseline because the portable SDK folder has no `hostpolicy.dll` for the child process it spawns. `AuditHardeningTests.AuditMetadataKeysAndFieldNamesStayWithinTheFixedAllowlist` fails on the baseline too when run after the M13 tests, because an M13 audit event with key `enabled` is not in its allowlist; it passes alone on both. The aggregate regression stage is recorded as PASS on that classification, which is a judgement the reviewer should confirm.
-2. **Not executed.** 19 tests skip by design: 16 `G13G15CrashRecoveryTests` (a separate crash-probe harness), `M12QueryPlanEvidenceTests` (1), `M15FanoutLoadTests` (1) and `M15ScaleLoadTests` (1). They belong to other gates and depend on dedicated environments.
-3. **Invalid comparison discarded.** A broad baseline shard produced 132 unexplained failures and was not used for any classification. The log is retained.
-4. **Harness faults found and fixed, never hidden.** A memory-backed database filled up under the heavy M13 classes and produced false failures; those classes now use a disk-backed volume and pass. Superseded attempts and their logs are retained.
-5. **Stage revisions.** Stages were bound to the revisions in section 2; the product source is identical across them but the tooling and one neighbouring test differ. A single-revision rerun is possible on request.
-6. **Memory-backed databases** are used for every stage except the heavy load shard, which the local storage policy permits.
-7. **WebKit overflow.** The account page above the workspace overflows by three pixels at 375 px with or without M18. The incident workspace does not overflow. Left unchanged.
-8. **Open policy question.** Incidents for `notifications` and `tracking_held` cannot be resolved because no verifiable probe exists. This needs a decision under M18-P16 and P17.
-9. **Residual risk.** Free-text note secret detection is best effort, as P09 discloses.
-10. **Preserved obligations.** G17's separately signed S25-A03 and F06 instrument and its P09 qualified performance remain open. M9 transport hold, M15 delivery and M17 exporters are unchanged and default-off. No deployment, release or production activation is claimed.
+## 5. Earlier campaigns
 
-## 8. Evidence
+| Campaign | Standing |
+| --- | --- |
+| 2026-11-18, revisions `fb1b42e5` and `5cc3fa58` | **Cannot be authenticated.** The raw evidence under `E:\HarborOps-Verification\g18` was deleted by automatic temporary file cleanup; only empty directories remain. Its counts and hashes are withdrawn as evidence. |
+| 2026-12-24, `e50b71a401706594254c2b797763c8037eb8e4a5` (tree `b5dd3970d67d5579f3ff6eb8d4cf8a283a1c6007`) | Preserved. Stands for that revision only, which the later review found to require changes. All stages passed except the mutant expectation check: the equivalent mutant survived as intended but the runner compared it with the wrong expected value. Ledger 71 PASS, 1 NOT_APPLICABLE, 3 pending. Regression 1116 passed, 11 killed-and-verified crash phases, 0 failed, 0 never executed; M18 integration 78 of 78; browsers 24 of 24. |
 
-Location: `E:\HarborOps-Verification\g18\evidence\5cc3fa583f638236d824a47c2c65e9615cf4ae3e\final` (101 files).
+Evidence of the `e50b71a4` campaign: `E:\HarborOps-Verification\g18-r2\evidence\e50b71a401706594254c2b797763c8037eb8e4a5\final-01`; archive `archives\g18-final-01-e50b71a4.tar.gz`, SHA-256 `e75fe49c889610ffe235f699ce36f47816ac19ba96ba363275431dc352be4bee`.
+
+## 6. Disclosures
+
+1. **Release limitation.** Incidents for `notifications` and `tracking_held` cannot be resolved or closed; see [decisions](DECISIONS.md). Their root cause can be tracked.
+2. **Policy authority.** P01-P20 and the limitation rest on delegated program authorization dated 2026-12-24 as relayed by the program coordinator. No signed record exists, and the earlier statement of approval on 2026-11-18 is withdrawn.
+3. **Privileged writer.** A direct update by the migration role can still set verification flags and the resolver without evidence rows.
+4. **Downgrade guard** under a migrator that does not bypass row security is not exercised.
+5. **Rate limit.** Browser and fault journeys run at a raised Development limit. No browser journey runs at 30 requests per minute; each command uses about three requests.
+6. **Secret detection** in notes and titles is best effort.
+7. **Untranslated codes.** Service, impact, reason, observation and recorded prior or new values appear as stored codes in both languages.
+8. **Memory-backed databases** are used for the lighter stages; load, crash and plan harnesses use disk.
+9. **Q3.** No historical volume or dump existed, so nothing proves migration of older data.
+10. **Preserved obligations.** G17's separately signed S25-A03 and F06 instrument and its P09 qualified performance remain open. M9 transport hold, M15 delivery and M17 exporters are unchanged.
+
+## 7. Evidence
+
+`E:\HarborOps-Verification\g18-r2\evidence\2b713193d03d842caa486a59589a70094e7e3b20\final-02`, set read-only, with an archive beside it.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `sha256-manifest.txt` | `a8f0b0840abfa804de339a2a42d49a3f9fbadddf2d34aa85f4a2a28cf2f50d48` |
-| `g18-assertion-ledger.json` | `ef829201ea1115baf8e315acb53288eb1afeb548c504564697b357e5d874a674` |
-| `g18-final-evidence.tar.gz` | `20680ed8bcb741a9fb547dcbe3564db0ec886f9aa641397f648b657fe99631ea` |
+| `sha256-manifest.txt` | `eef9da6364a27122022a8817c6c4df5e45f7b167cfd57fe54a91b6949f730d20` |
+| `g18-assertion-ledger.json` | `0e0a867e7ff64db1236a9b0405cb8ac932a563a847094a1e3ba325245050d0e8` |
+| `archives\g18-final-02-2b713193.tar.gz` | `433a64555f512504e22e43ea45dc0ef565f2072d5c01190946e9968ac5878a28` |
 
-The folder holds the TRX files, Playwright reports, journey timeline, mutation results, source-check results, retained inventories before and after, the regression classification with the paired baseline runs, and every raw stage log including failed attempts. Disposable credentials used by the stage fixtures are kept outside this folder and outside the repository.
-
-## 9. Recommendation
-
-**TECHNICAL PASS**, subject to the disclosures above. Formal status: **G18 NOT ACCEPTED.** The [independent review packet](M18_S25_REVIEW_PACKET_20261118.md) lists what a separate reviewer needs to decide G18-S25-A01 to A03.
+The folder holds the TRX files, Playwright reports, journey timeline, mutation logs, source-check results, retained inventories before and after, and every stage log. Disposable credentials stay in a private volume outside it.

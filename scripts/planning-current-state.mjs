@@ -43,10 +43,11 @@ export const FORBIDDEN_ACCEPTANCE_CLAIMS = [
 ];
 
 // The accepted G18 state, with its deviation, must stay stated wherever the current state is summarised.
-const g18Accepted = /G18 accepted(?: on \d{4}-\d\d-\d\d)? with disclosed deviations[;,] not yet integrated/i;
+const g18Accepted = /G18 accepted(?: on \d{4}-\d\d-\d\d)? with disclosed deviations[;,] (?:and )?integrated/i;
+const g18Stale = /G18[^.\n]*not yet integrated/i;
 const g18Deviation = /G18-S01-A01 (?:stays |is )?NOT MET/i;
 export const G18_CURRENT_STATEMENTS = ["status", "roadmap", "readme", "acceptance"].flatMap(doc => [
-  {id: "g18-accepted-" + doc, doc, test: t => g18Accepted.test(t)},
+  {id: "g18-accepted-" + doc, doc, test: t => g18Accepted.test(t) && !g18Stale.test(t)},
   {id: "g18-deviation-" + doc, doc, test: t => g18Deviation.test(t)}
 ]);
 

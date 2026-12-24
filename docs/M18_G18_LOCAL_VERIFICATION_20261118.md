@@ -1,7 +1,7 @@
 # M18 / G18 Local Source-Locked Technical Verification
 
 **Date:** 2026-12-24
-**Disposition:** local technical PASS for 71 of the 72 technical assertions on the revision below, with the disclosures in section 6. **G18-S01-A01 is NOT MET.** G18 was not accepted when this record was generated; it was accepted afterwards with that deviation ([gate closure](M18_G18_GATE_CLOSURE_20261224.md)), and it is not yet Integrated. The three G18-S25 assertions are pending a separate reviewer, and formal acceptance, merge and deployment remain separate decisions that have not been made. The fixes made after the second review have not been re-reviewed.
+**Disposition:** local technical PASS for 71 of the 72 technical assertions on the revision below, with the disclosures in section 6. **G18-S01-A01 is NOT MET.** G18 was not accepted when this record was generated; it was accepted afterwards with that deviation ([gate closure](M18_G18_GATE_CLOSURE_20261224.md)), and it was later Integrated by PR #58, merge commit `8b344426`. The three G18-S25 assertions are pending a separate reviewer, and formal acceptance, merge and deployment remain separate decisions that have not been made. The fixes made after the second review have not been re-reviewed.
 **Method:** every stage ran locally against disposable resources on E:, from one clean checkout of one revision. No hosted workflow was dispatched, nothing was merged and no retained resource was modified.
 
 ## 1. Source identity

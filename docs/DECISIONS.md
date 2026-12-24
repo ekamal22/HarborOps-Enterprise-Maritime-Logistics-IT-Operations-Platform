@@ -133,7 +133,7 @@ FR-020 (root cause and remediation actions) is met for these services for tracki
 
 ## M18 / G18 acceptance, 2026-12-24
 
-The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-S01-A01 stays NOT MET as a disclosed deviation with P01-P20 approved under the delegated authority, an unsigned automated review stands in place of the signed independent review, and the release limitation above is accepted. Not yet Integrated; default off. See the [gate closure](M18_G18_GATE_CLOSURE_20261224.md).
+The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-S01-A01 stays NOT MET as a disclosed deviation with P01-P20 approved under the delegated authority, an unsigned automated review stands in place of the signed independent review, and the release limitation above is accepted. Integrated afterwards by PR #58, merge commit `8b344426`; default off. See the [gate closure](M18_G18_GATE_CLOSURE_20261224.md).
 
 ## Milestone decisions (accepted and open)
 

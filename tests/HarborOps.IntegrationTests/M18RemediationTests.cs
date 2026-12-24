@@ -76,7 +76,7 @@ public sealed class M18RemediationTests
 
         v = await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "undetermined" });
         Assert.Equal("pool_exhaustion", Text(await Get(w, support, "/" + id), "rootCauseCode"));
-        v = await w.Post(support, id, "/recovery", new { expectedVersion = v });
+        v = await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "undetermined" });
         var history = await History(w, support, id);
         Assert.Equal("pool_exhaustion", Text(history.GetProperty("incident"), "rootCauseCode"));
         Assert.All(Events(history, "RecoveryVerified"), e => Assert.Equal("pool_exhaustion", Text(e, "newValue")));
@@ -93,7 +93,7 @@ public sealed class M18RemediationTests
         using var support = await w.Client("support");
         var (id, v, action) = await ToMonitoring(w, support);
         v = await DispositionAction(w, support, id, v, action);
-        await w.Post(support, id, "/recovery", new { expectedVersion = v });
+        await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "undetermined" });
         Assert.Equal("undetermined", Text(await Get(w, support, "/" + id), "rootCauseCode"));
     }
 

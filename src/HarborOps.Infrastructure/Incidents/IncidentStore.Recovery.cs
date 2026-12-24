@@ -4,8 +4,7 @@ using HarborOps.Infrastructure.Identity;
 
 namespace HarborOps.Infrastructure.Incidents;
 
-// An omitted root cause means the responder supplied none.
-public sealed record IncidentRecoveryInput(long ExpectedVersion, string? RootCauseCode = null);
+public sealed record IncidentRecoveryInput(long ExpectedVersion, string RootCauseCode);
 public sealed record IncidentSnapshotInput(long ExpectedVersion);
 public sealed record IncidentRootCauseInput(long ExpectedVersion, string RootCauseCode);
 
@@ -19,7 +18,7 @@ public sealed partial class IncidentStore
         Guid id,IncidentRecoveryInput input,Guid operationKey,CancellationToken ct)
     {
         if(id==Guid.Empty||input.ExpectedVersion<1)throw Invalid();
-        var supplied=IncidentPolicy.Reason(input.RootCauseCode ?? UnknownRootCause);
+        var supplied=IncidentPolicy.Reason(input.RootCauseCode);
         var hash=RecoveryDigest(id,input.ExpectedVersion,supplied);
         return Scoped(actor,org,OrganizationPermission.ManageIncidentLifecycle,
             async(conn,tx,role,token)=>
@@ -143,8 +142,7 @@ public sealed partial class IncidentStore
     public Task<IncidentView?> FindRecoveryReplayAsync(CurrentSession actor,Guid org,
         Guid id,IncidentRecoveryInput input,Guid operationKey,CancellationToken ct)
     {
-        var hash=RecoveryDigest(id,input.ExpectedVersion,
-            IncidentPolicy.Reason(input.RootCauseCode ?? UnknownRootCause));
+        var hash=RecoveryDigest(id,input.ExpectedVersion,IncidentPolicy.Reason(input.RootCauseCode));
         return Scoped(actor,org,OrganizationPermission.ManageIncidentLifecycle,
             async(conn,tx,role,token)=>
             {

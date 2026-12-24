@@ -146,6 +146,18 @@ public static class AuthenticationSetup
                         QueueLimit = 0, AutoReplenishment = true
                     }));
         });
+        var incidentRequestsPerMinute = IncidentRequestsPerMinute(configuration);
+        services.AddRateLimiter(options => options.AddPolicy("m18-incidents", context =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                    ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    Window = TimeSpan.FromMinutes(1),
+                    PermitLimit = incidentRequestsPerMinute,
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                })));
         // Reporting builds are more expensive than read-only pagination.
         foreach (var (name, limit) in new[] {
             ("m13-report", 6), ("m13-read", 60), ("m13-grants", 10) })
@@ -166,6 +178,15 @@ public static class AuthenticationSetup
     private static bool LocalHost(HttpContext context) =>
         context.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
         context.Request.Host.Host == "127.0.0.1" || context.Request.Host.Host == "[::1]";
+
+    // The default of 30 requests per user per minute is the approved limit. Only a Development
+    // profile, such as disposable verification, may raise it.
+    public static int IncidentRequestsPerMinute(IConfiguration configuration)
+    {
+        var ceiling = string.Equals(configuration["environment"], "Development",
+            StringComparison.OrdinalIgnoreCase) ? 600 : 30;
+        return Math.Clamp(configuration.GetValue("M18:RequestsPerMinute", 30), 1, ceiling);
+    }
 
     public static bool IsLoopback(HttpContext context) =>
         context.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote);

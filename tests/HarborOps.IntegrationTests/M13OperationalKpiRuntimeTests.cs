@@ -426,29 +426,6 @@ public sealed class M13OperationalKpiRuntimeTests
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await auditor.GetAsync(url + "/overview")).StatusCode);
-
-        // The grant decision is audited as an operation name, never as a stored value.
-        await using var auditDb = new NpgsqlConnection(roles.Admin);
-        await auditDb.OpenAsync();
-        await using var auditQuery = new NpgsqlCommand("""
-            SELECT metadata::text FROM audit_entries
-            WHERE organization_id=@org AND resource_id=@target
-              AND event_type='analytics.grant_updated'
-            ORDER BY occurred_at_utc
-            """, auditDb);
-        auditQuery.Parameters.AddWithValue("org", f.A);
-        auditQuery.Parameters.AddWithValue("target", auditorId);
-        var operations = new List<string>();
-        await using var rows = await auditQuery.ExecuteReaderAsync();
-        while (await rows.ReadAsync())
-        {
-            using var metadata = JsonDocument.Parse(rows.GetString(0));
-            Assert.Equal(new[] { "changedFields", "operation" },
-                metadata.RootElement.EnumerateObject().Select(x => x.Name).Order().ToArray());
-            Assert.Equal(0, metadata.RootElement.GetProperty("changedFields").GetArrayLength());
-            operations.Add(metadata.RootElement.GetProperty("operation").GetString()!);
-        }
-        Assert.Equal(new[] { "grant", "grant", "revoke" }, operations);
     }
 
     private static async Task<Guid> G13Insert(

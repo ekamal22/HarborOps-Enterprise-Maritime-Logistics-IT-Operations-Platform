@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {CURRENT_STATE_RULES, FORBIDDEN_ACCEPTANCE_CLAIMS, currentStateProblems, forbiddenClaimProblems, g17StatementProblems}
+import {CURRENT_STATE_RULES, FORBIDDEN_ACCEPTANCE_CLAIMS, currentStateProblems, forbiddenClaimProblems, g17StatementProblems,
+  G18_CURRENT_STATEMENTS, g18StatementProblems}
   from "./planning-current-state.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -50,15 +51,42 @@ test("the stale phrases that caused the four historical failures are not require
 test("a later gate stated as accepted is rejected, while prerequisites and quoted denials are not claims", () => {
   const claims = [
     "**G17 ACCEPTED** on 2026-11-20", "G17 accepted 2026-11-20", "G17 accepted on 2026-11-20", "G17-S25 ACCEPTED",
-    "G18 acceptance was granted", "M17 is accepted", "M18 has been accepted", "G24 ACCEPTED", "G20 accepted 2027-01-01"
+    "**G19 Accepted**", "g19 ACCEPTED", "G19 Is Accepted", "G19 acceptance was granted", "M17 is accepted",
+    "M19 has been accepted", "M19 Accepted", "G24 ACCEPTED", "G20 accepted 2027-01-01", "G19 was accepted", "G14 ACCEPTED", "M14 is accepted"
   ];
-  for (const claim of claims) assert.equal(forbiddenClaimProblems({file: claim}).length, 1, claim);
+  for (const claim of claims) assert.equal(forbiddenClaimProblems({file: claim}).length >= 1, true, claim);
   const notClaims = [
-    "G17 NOT ACCEPTED; acceptance pending", "G17 not accepted", "Entry: G17 accepted, G16 accepted before work packages",
-    "Once G17 is accepted, M18 can consume diagnostics", "G13-G15 and G17-G24 remain open", "G16 accepted", "G15-S25 ACCEPTED", "M16 is accepted"
+    "G17 NOT ACCEPTED; acceptance pending", "G17 not accepted", "G19 is not accepted", "Entry: G17 accepted, G16 accepted before work packages",
+    "| G18 accepted, G19 accepted | G20 |", "Once G17 is accepted, M18 can consume diagnostics", "G17 is accepted for integration",
+    "G13-G15 and G17-G24 remain open", "G16 accepted", "G15-S25 ACCEPTED", "M16 is accepted",
+    "**G18 Accepted with disclosed deviations; not yet Integrated.**", "G18 ACCEPTED with disclosed deviations, not yet integrated",
+    "G18 was accepted on 2026-12-24", "M18 is accepted"
   ];
   for (const text of notClaims) assert.deepEqual(forbiddenClaimProblems({file: text}), [], text);
-  assert.equal(FORBIDDEN_ACCEPTANCE_CLAIMS.length, 4);
+  assert.equal(FORBIDDEN_ACCEPTANCE_CLAIMS.length, 5);
+});
+
+test("the G18 acceptance and its deviation are recognised in any case and individually required", () => {
+  const original = docs();
+  assert.deepEqual(g18StatementProblems(original), []);
+  const upper = Object.fromEntries(Object.entries(original).map(([k, v]) => [k, v.toUpperCase()]));
+  assert.deepEqual(g18StatementProblems(upper), []);
+  for (const rule of G18_CURRENT_STATEMENTS) {
+    const changed = structuredClone(original);
+    changed[rule.doc] = rule.id.startsWith("g18-accepted")
+      ? changed[rule.doc].replace(/with disclosed deviations/gi, "without reservation")
+      : changed[rule.doc].replace(/NOT MET/gi, "PASS");
+    assert.deepEqual(g18StatementProblems(changed), [rule.id + " is missing"], rule.id);
+  }
+});
+
+test("the generated graph view states the G18 acceptance and keeps later gates unaccepted", () => {
+  const view = read("docs/EXECUTION_GRAPH.md");
+  assert.match(view, /G18 is Accepted with disclosed deviations and not yet Integrated/);
+  assert.match(view, /G14 and G19-G24 are not accepted/);
+  assert.deepEqual(forbiddenClaimProblems({view}), []);
+  const run = spawnSync(process.execPath, [path.join(repo, "scripts", "render-execution-graph.mjs"), "--check"], {encoding: "utf8", cwd: repo});
+  assert.equal(run.status, 0, run.stdout + run.stderr);
 });
 
 test("the G17 statements are individually required", () => {

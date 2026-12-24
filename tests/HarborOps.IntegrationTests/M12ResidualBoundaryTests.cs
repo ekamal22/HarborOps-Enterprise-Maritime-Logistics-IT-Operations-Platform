@@ -840,11 +840,12 @@ public sealed class M12ResidualBoundaryTests(ITestOutputHelper output)
             await Exec(c.Admin, "DROP FUNCTION IF EXISTS public.m12_test_reject_audit()");
         }
 
-        // Downgrading across the follow-up M15 index migration, original M15,
-        // and M12 must stop at the first retained-evidence guard. The index
-        // guard runs first on a populated notification database, so this case
-        // records its own M11 occurrence (which captures a notification intent)
-        // instead of relying on rows left behind by other cases.
+        // Downgrading across M18, the follow-up M15 index migration, original M15,
+        // and M12 must stop at the first retained-evidence guard. M18 is newest,
+        // so its guard answers whenever incident evidence exists in the database.
+        // Otherwise the M15 index guard does: this case records its own M11
+        // occurrence (which captures a notification intent) instead of relying
+        // on rows left behind by other cases.
         // Downgrade refusal must preserve authority and committed evidence.
         await SeedNotificationIntent();
         async Task<(long Outbox, long Receipts, long Replays)> M15Rows() =>
@@ -853,7 +854,13 @@ public sealed class M12ResidualBoundaryTests(ITestOutputHelper output)
              await Scalar<long>(c.Admin, "SELECT count(*) FROM m15_notification_replays"));
         var retainedM15 = await M15Rows();
         Assert.True(retainedM15.Outbox > 0, "the case must hold its own notification intent");
-        const string expectedGuard = "M15 index downgrade would strand delivery evidence";
+        Task<long> IncidentRows() => Scalar<long>(c.Admin,
+            "SELECT (SELECT count(*) FROM it_incidents)+(SELECT count(*) FROM it_incident_read_grants)" +
+            "+(SELECT count(*) FROM it_incident_operation_ids)");
+        var incidents = await IncidentRows();
+        var expectedGuard = incidents > 0
+            ? "Retained M18 incident evidence prevents downgrade"
+            : "M15 index downgrade would strand delivery evidence";
         await using (var scope = seed.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<HarborOpsDbContext>();
@@ -863,6 +870,7 @@ public sealed class M12ResidualBoundaryTests(ITestOutputHelper output)
             Assert.Contains(expectedGuard, failure.ToString(), StringComparison.Ordinal);
         }
         Assert.Equal(retainedM15, await M15Rows());
+        if (incidents > 0) Assert.Equal(incidents, await IncidentRows());
         Assert.True(await Scalar<bool>(c.Admin,
             "SELECT to_regclass('public.ix_m15_membership_feed') IS NOT NULL"));
         Assert.True(await Scalar<bool>(c.Admin,

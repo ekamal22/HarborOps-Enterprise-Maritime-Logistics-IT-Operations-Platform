@@ -114,6 +114,8 @@ test("local session times are explicit and never silently use UTC", () => {
 test("distinct roles and acknowledgment states remain understandable", () => {
   assert.notEqual(translate("Manager", "tr-TR"), translate("Administrator", "tr-TR"));
   assert.notEqual(translate("Acknowledged", "tr-TR"), translate("Exception acknowledged", "tr-TR"));
+  // The context key only disambiguates Turkish; English shows the state name.
+  assert.equal(translate("Exception acknowledged", "en"), "Acknowledged");
   for (const role of ["Analyst", "Manager", "Support", "Administrator", "Auditor"]) {
     assert.ok(Object.hasOwn(TURKISH, role), "Missing role " + role);
     assert.notEqual(translate(role, "tr-TR"), role);

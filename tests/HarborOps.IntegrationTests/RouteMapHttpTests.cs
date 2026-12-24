@@ -376,6 +376,22 @@ public sealed class RouteMapHttpTests
         var events = await db.Database.SqlQuery<int>(
             $"SELECT count(*)::int AS \"Value\" FROM audit_entries WHERE resource_id = {id}").SingleAsync();
         Assert.Equal(4, events);
+        // Each update names exactly the columns that changed; coordinate values are never stored.
+        var metadata = await db.Database.SqlQuery<string>($"""
+            SELECT metadata::text AS "Value" FROM audit_entries
+            WHERE resource_id = {id} AND metadata->>'operation' = 'update' ORDER BY occurred_at_utc
+            """).ToListAsync();
+        Assert.Equal(new[] { "latitude,longitude", "name", "latitude,longitude" }, metadata.Select(text =>
+        {
+            using var document = JsonDocument.Parse(text);
+            return string.Join(",", document.RootElement.GetProperty("changedFields").EnumerateArray()
+                .Select(field => field.GetString()));
+        }));
+        Assert.All(metadata, text =>
+        {
+            Assert.DoesNotContain("33.5", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("151.25", text, StringComparison.Ordinal);
+        });
     }
 
     [Fact]
@@ -436,7 +452,7 @@ public sealed class RouteMapHttpTests
     [Fact]
     public async Task UpgradeAddsUnknownCoordinatesAndDowngradeNeverDiscardsRecordedOnes()
     {
-        const string before = "20261112090000_M15MembershipFeedIndexes";
+        const string before = "20261118190000_M18IncidentLifecycle";
         var schema = "m14_upgrade_" + Guid.NewGuid().ToString("N");
         var scoped = M10UpgradeTests.Scoped(schema);
         await using var admin = new NpgsqlConnection(TestDatabase.ConnectionString());
@@ -458,7 +474,12 @@ public sealed class RouteMapHttpTests
                     version, created_at_utc, updated_at_utc)
                 VALUES ({port}, {org}, 'OLD-PORT', 'Synthetic Old', 'US', 'Active', 'UserProvided', 7, now(), now())
                 """);
+            async Task<bool> CaptureNamesCoordinates() => await db.Database.SqlQueryRaw<bool>(
+                "SELECT strpos(pg_get_functiondef('m16_audit_capture()'::regprocedure), '''latitude''') > 0 AS \"Value\"")
+                .SingleAsync();
+            Assert.False(await CaptureNamesCoordinates());
             await db.Database.MigrateAsync();
+            Assert.True(await CaptureNamesCoordinates());
             var upgraded = await db.Ports.AsNoTracking().SingleAsync(x => x.Id == port);
             Assert.Null(upgraded.Latitude);
             Assert.Null(upgraded.Longitude);
@@ -472,6 +493,7 @@ public sealed class RouteMapHttpTests
                 $"UPDATE ports SET latitude = NULL, longitude = NULL WHERE id = {port}");
             await db.Database.MigrateAsync(before);
             Assert.DoesNotContain("20261224120000_M14PortCoordinates", await db.Database.GetAppliedMigrationsAsync());
+            Assert.False(await CaptureNamesCoordinates());
         }
         finally
         {

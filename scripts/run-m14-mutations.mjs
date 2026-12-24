@@ -9,6 +9,7 @@ const store = "src/HarborOps.Infrastructure/Maps/RouteMapStore.cs";
 const geo = "src/HarborOps.Domain/Maps/GeoPolicy.cs";
 const references = "src/HarborOps.Infrastructure/References/ReferenceStore.cs";
 const geometry = "web/src/maps/geometry.mjs";
+const migration = "src/HarborOps.Infrastructure/Persistence/Migrations/20261224120000_M14PortCoordinates.cs";
 const integration = "dotnet test tests/HarborOps.IntegrationTests/HarborOps.IntegrationTests.csproj -c Release --no-build --filter FullyQualifiedName~RouteMapHttpTests";
 const unit = "dotnet test tests/HarborOps.UnitTests/HarborOps.UnitTests.csproj -c Release --no-build --filter FullyQualifiedName~GeoPolicyTests";
 
@@ -23,6 +24,7 @@ const mutations = [
   ["coordinates-not-saved", references, "                    if (input.Has(\"latitude\"))\n", "                    if (input.Has(\"latitude\") && item.Version < 0)\n", integration],
   ["latitude-range-removed", geo, "value < -limit || value > limit ||", "value < -limit ||", unit],
   ["precision-check-removed", geo, " ||\n            decimal.Round(value, MaxDecimalPlaces) != value)", ")", unit],
+  ["audit-omits-coordinates", migration, "''status'',''latitude'',''longitude'']", "''status'']", integration],
   ["ui-unknown-placed", geometry, "  if (!validPosition(position)) return null;\n", "  if (!validPosition(position)) return { x: 180, y: 90 };\n", "web"],
   ["ui-antimeridian-ignored", geometry, "if (Math.abs(dx) <= WORLD_WIDTH / 2) return", "if (Math.abs(dx) <= WORLD_WIDTH * 2) return", "web"],
   ["ui-partial-route-drawn", geometry, "from && to ? routeSegments(from, to) : null", "from && to ? routeSegments(from, to) : routeSegments({ x: 0, y: 0 }, { x: 1, y: 1 })", "web"]

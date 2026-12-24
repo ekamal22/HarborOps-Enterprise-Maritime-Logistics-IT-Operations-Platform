@@ -1,5 +1,5 @@
-# Isolated M14 verification stack. The network is internal: no container can reach the internet,
-# so the browser journeys run fully offline. No port is published to the host.
+# Isolated M14 verification stack. Loopback ports only, disposable volumes.
+# Used by scripts/verify-m14-local.sh; every browser fixture family is enabled.
 name: ho-m14
 
 services:
@@ -18,7 +18,7 @@ services:
     environment:
       POSTGRES_DB: harborops
       POSTGRES_USER: harborops
-      POSTGRES_PASSWORD: ${HARBOROPS_DB_PASSWORD:?Set HARBOROPS_DB_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${HARBOROPS_DB_PASSWORD:?Set the disposable owner password}
     volumes:
       - harborops-postgres:/var/lib/postgresql/data
     healthcheck:
@@ -37,11 +37,11 @@ services:
     restart: "no"
     command: ["--migrate"]
     environment:
-      ConnectionStrings__HarborOps: "Host=postgres;Port=5432;Database=harborops;Username=harborops;Password=${HARBOROPS_DB_PASSWORD:?Set HARBOROPS_DB_PASSWORD in .env}"
-      AuditRoles__ApiPassword: "${HARBOROPS_API_DB_PASSWORD:?Set HARBOROPS_API_DB_PASSWORD in .env}"
-      AuditRoles__WorkerPassword: "${HARBOROPS_WORKER_DB_PASSWORD:?Set HARBOROPS_WORKER_DB_PASSWORD in .env}"
-      M10CorrectionProof__Key: "${HARBOROPS_M10_CORRECTION_PROOF_KEY:?Set HARBOROPS_M10_CORRECTION_PROOF_KEY in .env to a private base64 encoding of 32 random bytes}"
-      M12ExportProof__Key: "${HARBOROPS_M12_EXPORT_PROOF_KEY:-}"
+      ConnectionStrings__HarborOps: "Host=postgres;Port=5432;Database=harborops;Username=harborops;Password=${HARBOROPS_DB_PASSWORD:?Set the disposable owner password}"
+      AuditRoles__ApiPassword: "${HARBOROPS_API_DB_PASSWORD:?Set a distinct restricted API password}"
+      AuditRoles__WorkerPassword: "${HARBOROPS_WORKER_DB_PASSWORD:?Set a distinct restricted worker password}"
+      M10CorrectionProof__Key: "${HARBOROPS_M10_CORRECTION_PROOF_KEY:?Set a base64 32-byte correction signing key}"
+      M12ExportProof__Key: "${HARBOROPS_M12_EXPORT_PROOF_KEY:?Set a base64 32-byte export signing key}"
       Identity__AllowInsecureLoopbackHttp: "true"
       Identity__KeyRingPath: "/tmp/keys"
     read_only: true
@@ -70,19 +70,21 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    ports:
+      - "127.0.0.1:8194:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       Identity__AllowInsecureLoopbackHttp: "true"
       Identity__TrustedLocalHttpPeers: "172.30.214.1,172.30.214.10"
       ReverseProxy__KnownProxies__0: "172.30.214.10"
       Identity__KeyRingPath: "/keys"
-      ConnectionStrings__HarborOps: "Host=postgres;Port=5432;Database=harborops;Username=harborops_api;Password=${HARBOROPS_API_DB_PASSWORD:?Set HARBOROPS_API_DB_PASSWORD in .env}"
+      ConnectionStrings__HarborOps: "Host=postgres;Port=5432;Database=harborops;Username=harborops_api;Password=${HARBOROPS_API_DB_PASSWORD:?Set a distinct restricted API password}"
       Cors__AllowedOrigins__0: "http://localhost"
-      M10CorrectionProof__Key: "${HARBOROPS_M10_CORRECTION_PROOF_KEY:?Set HARBOROPS_M10_CORRECTION_PROOF_KEY in .env to a private base64 encoding of 32 random bytes}"
-      M11__EnableEvaluator: "${HARBOROPS_M11_ENABLE_EVALUATOR:-false}"
-      M15__EnableDelivery: "${HARBOROPS_M15_ENABLE_DELIVERY:-false}"
-      M13__EnableIdleCleanup: "${HARBOROPS_M13_ENABLE_IDLE_CLEANUP:-false}"
-      M12ExportProof__Key: "${HARBOROPS_M12_EXPORT_PROOF_KEY:-}"
+      Cors__AllowedOrigins__1: "http://localhost:5194"
+      M10__EnableProjector: "false"
+      M10CorrectionProof__Key: "${HARBOROPS_M10_CORRECTION_PROOF_KEY:?Set a base64 32-byte correction signing key}"
+      M12ExportProof__Key: "${HARBOROPS_M12_EXPORT_PROOF_KEY:?Set a base64 32-byte export signing key}"
+      M15__EnableDelivery: "true"
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -98,12 +100,41 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    ports:
+      - "127.0.0.1:5194:80"
     depends_on:
       api:
         condition: service_started
     networks:
       internal:
         ipv4_address: 172.30.214.10
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/HarborOps.Worker/Dockerfile
+      args:
+        SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA:-unverified}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ConnectionStrings__HarborOps: "Host=postgres;Port=5432;Database=harborops;Username=harborops_worker;Password=${HARBOROPS_WORKER_DB_PASSWORD:?Set a distinct restricted worker password}"
+      TrackingWorker__LeaseSeconds: "60"
+      TrackingWorker__HeartbeatSeconds: "20"
+      TrackingWorker__PollMilliseconds: "2000"
+      TrackingWorker__MaxAttempts: "5"
+      TrackingWorker__MaxRedrives: "3"
+      TrackingWorker__BatchSize: "16"
+      TrackingWorker__Concurrency: "4"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    networks: [internal]
 
 volumes:
   harborops-postgres:
@@ -112,7 +143,6 @@ volumes:
 networks:
   internal:
     driver: bridge
-    internal: true
     ipam:
       config:
         - subnet: 172.30.214.0/24

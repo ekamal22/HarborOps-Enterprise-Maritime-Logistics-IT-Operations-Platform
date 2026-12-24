@@ -188,7 +188,7 @@ stage no-automatic-actions no_actions
 pull_base_images() {
   local image attempt
   for image in mcr.microsoft.com/dotnet/sdk:10.0 mcr.microsoft.com/dotnet/aspnet:10.0 mcr.microsoft.com/dotnet/runtime:10.0 \
-               node:22-alpine nginx:1.30.6-alpine postgres:16.15-alpine3.24 aquasec/trivy:0.76.1; do
+               node:22-alpine nginx:1.30.7-alpine postgres:16.15-alpine3.24 aquasec/trivy:0.76.1; do
     if ! docker image inspect "$image" > /dev/null 2>&1; then
       for attempt in 1 2 3 4; do
         docker pull "$image" && break

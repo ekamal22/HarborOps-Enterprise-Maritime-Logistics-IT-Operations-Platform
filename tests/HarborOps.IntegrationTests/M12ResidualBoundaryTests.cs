@@ -36,6 +36,20 @@ public sealed class M12ResidualBoundaryTests(ITestOutputHelper output)
             $"{DateTimeOffset.UtcNow:O} {line}{Environment.NewLine}");
     }
 
+    // One overdue Booked shipment evaluated by M11; the M15 history trigger
+    // records its notification intent in the same transaction.
+    private static async Task SeedNotificationIntent()
+    {
+        var s = await M11ExceptionRuntimeTests.Prepare();
+        using var factory = s.Factory; using var runtime = s.Runtime;
+        using var manager = s.Manager; using var analyst = s.Analyst;
+        using var administrator = s.Administrator;
+        using var seedAdmin = s.Fixture.Admin; using var seedManager = s.Fixture.Manager;
+        using var seedAnalyst = s.Fixture.Analyst;
+        var shipment = await M11ExceptionRuntimeTests.ScheduledShipment(s);
+        await M11ExceptionRuntimeTests.EvaluateAndFind(s, shipment);
+    }
+
     private sealed class OffsetClock(TimeSpan offset) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + offset;
@@ -826,19 +840,27 @@ public sealed class M12ResidualBoundaryTests(ITestOutputHelper output)
             await Exec(c.Admin, "DROP FUNCTION IF EXISTS public.m12_test_reject_audit()");
         }
 
-        // Downgrading across the follow-up M15 index migration, original M15,
-        // and M12 must stop at the first retained-evidence guard. The index
-        // guard runs first on a populated notification database. The older M15
-        // and M12 guards remain effective when their migrations are targeted.
+        // Downgrading across M18, the follow-up M15 index migration, original M15,
+        // and M12 must stop at the first retained-evidence guard. M14 is newest and
+        // has nothing to refuse without recorded coordinates, so the M18 guard answers whenever incident evidence exists in the database.
+        // Otherwise the M15 index guard does: this case records its own M11
+        // occurrence (which captures a notification intent) instead of relying
+        // on rows left behind by other cases.
         // Downgrade refusal must preserve authority and committed evidence.
+        await SeedNotificationIntent();
         async Task<(long Outbox, long Receipts, long Replays)> M15Rows() =>
             (await Scalar<long>(c.Admin, "SELECT count(*) FROM m15_notification_outbox"),
              await Scalar<long>(c.Admin, "SELECT count(*) FROM m15_user_notifications"),
              await Scalar<long>(c.Admin, "SELECT count(*) FROM m15_notification_replays"));
         var retainedM15 = await M15Rows();
-        var expectedGuard = retainedM15.Outbox + retainedM15.Receipts + retainedM15.Replays > 0
-            ? "M15 index downgrade would strand delivery evidence"
-            : "M12 audit history exists";
+        Assert.True(retainedM15.Outbox > 0, "the case must hold its own notification intent");
+        Task<long> IncidentRows() => Scalar<long>(c.Admin,
+            "SELECT (SELECT count(*) FROM it_incidents)+(SELECT count(*) FROM it_incident_read_grants)" +
+            "+(SELECT count(*) FROM it_incident_operation_ids)");
+        var incidents = await IncidentRows();
+        var expectedGuard = incidents > 0
+            ? "Retained M18 incident evidence prevents downgrade"
+            : "M15 index downgrade would strand delivery evidence";
         await using (var scope = seed.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<HarborOpsDbContext>();
@@ -848,6 +870,7 @@ public sealed class M12ResidualBoundaryTests(ITestOutputHelper output)
             Assert.Contains(expectedGuard, failure.ToString(), StringComparison.Ordinal);
         }
         Assert.Equal(retainedM15, await M15Rows());
+        if (incidents > 0) Assert.Equal(incidents, await IncidentRows());
         Assert.True(await Scalar<bool>(c.Admin,
             "SELECT to_regclass('public.ix_m15_membership_feed') IS NOT NULL"));
         Assert.True(await Scalar<bool>(c.Admin,

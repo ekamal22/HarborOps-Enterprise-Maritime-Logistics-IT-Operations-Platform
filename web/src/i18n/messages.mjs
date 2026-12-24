@@ -1,3 +1,9 @@
+// English source strings are their own translation. Only keys that exist to
+// give another language a context-specific wording need an English entry.
+export const ENGLISH = Object.freeze({
+  "Exception acknowledged": "Acknowledged"
+});
+
 export const TURKISH = Object.freeze({
   "English": "English",
   "Türkçe": "Türkçe",

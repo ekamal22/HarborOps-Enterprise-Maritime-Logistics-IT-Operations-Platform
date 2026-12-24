@@ -12,11 +12,18 @@ async function login(page, email) {
   expect((await response).status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Organization workspace" })).toBeVisible();
 }
+// The reference list sits above the maritime tabs. If it arrives while a tab is
+// being clicked, the layout shifts and the click is lost, so wait for it first.
+async function referencesListed(page) {
+  await expect(page.getByRole("heading", { name: "Reference data", exact: true })
+    .locator("xpath=ancestor::section[1]").locator("li").first()).toBeVisible();
+}
 test("M4 Manager container lifecycle retains synthetic identity", async ({ page }) => {
   test.skip(!enabled, "Disposable M4 fixtures required");
   test.setTimeout(120_000);
   await login(page, "m3-manager@example.test");
   await page.locator("#current-organization").selectOption({ label: "M3 North Terminal (Manager)" });
+  await referencesListed(page);
   await page.getByRole("button", { name: "Containers", exact: true }).click();
   const code = Math.random().toString(36).slice(2,10).toUpperCase();
   await page.getByRole("button", { name: "Add container" }).click();
@@ -48,6 +55,7 @@ test("M4 Analyst sees maritime records without mutation controls", async ({ page
   await page.locator("#current-organization").selectOption({ label: "M3 North Terminal (Analyst)" });
   const section = page.getByRole("heading", { name: "Voyages and containers" }).locator("xpath=ancestor::section[1]");
   await expect(section.getByRole("button", { name: "Add voyage" })).toHaveCount(0);
+  await referencesListed(page);
   await section.getByRole("button", { name: "Containers", exact: true }).click();
   await expect(section.getByRole("button", { name: "Add container" })).toHaveCount(0);
   const orgs = (await (await page.request.get("/api/v1/me/organizations")).json()).organizations;
@@ -61,6 +69,7 @@ test("M4 tenant switch drops former tenant maritime content", async ({ page }) =
   const select = page.locator("#current-organization");
   await select.selectOption({ label: "M3 North Terminal (Manager)" });
   const section = page.getByRole("heading", { name: "Voyages and containers" }).locator("xpath=ancestor::section[1]");
+  await referencesListed(page);
   await section.getByRole("button", { name: "Containers", exact: true }).click();
   await expect(section).toBeVisible();
   await select.selectOption({ label: "M3 East Terminal (Manager)" });
@@ -83,9 +92,9 @@ test("M4 Manager voyage progress and archive restoration", async ({ page }) => {
   await section.getByRole("button", { name: "Add voyage" }).click();
   const code = "M4V-" + Math.random().toString(36).slice(2, 10).toUpperCase();
   await section.getByLabel("Reference code").fill(code);
-  const vessel = section.getByLabel("vesselId");
-  const origin = section.getByLabel("originPortId");
-  const dest = section.getByLabel("destinationPortId");
+  const vessel = section.getByLabel("Vessel", { exact: true });
+  const origin = section.getByLabel("Origin port", { exact: true });
+  const dest = section.getByLabel("Destination port", { exact: true });
   await vessel.selectOption({ index: 1 });
   await origin.selectOption({ index: 1 });
   await dest.selectOption({ index: 2 });

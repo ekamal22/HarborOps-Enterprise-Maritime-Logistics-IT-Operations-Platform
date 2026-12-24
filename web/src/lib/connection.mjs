@@ -27,6 +27,25 @@ export function subscribeConnection(listener) {
   return () => { listeners.delete(listener); };
 }
 
+// The reference of the last answer that reported a failure of the service. The same value is in the
+// structured log of that request, so a user can quote it and support can find the cause.
+let reference = "";
+
+export function failureReference() { return reference; }
+
+export function reportFailure(value) {
+  const next = typeof value === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(value) ? value : "";
+  if (!next || next === reference) return;
+  reference = next;
+  for (const listener of [...listeners]) listener();
+}
+
+export function dismissFailure() {
+  if (!reference) return;
+  reference = "";
+  for (const listener of [...listeners]) listener();
+}
+
 // fetch with one difference: a transport failure becomes a ServiceUnreachableError with catalogued
 // text instead of the wording of the browser engine. A cancelled request is not a failure.
 export async function apiFetch(input, init) {
@@ -39,5 +58,6 @@ export async function apiFetch(input, init) {
     throw new ServiceUnreachableError();
   }
   reportConnection("online");
+  if (response.status >= 500) reportFailure(response.headers?.get("X-Correlation-ID"));
   return response;
 }

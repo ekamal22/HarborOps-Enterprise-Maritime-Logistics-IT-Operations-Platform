@@ -7,6 +7,7 @@ body { margin: 0; background-color: theme("colors.slate.950"); }
 
 /* Section links must not end under the fixed header. */
 html { scroll-padding-top: 6rem; }
+html:has([data-notice="shown"]) { scroll-padding-top: 16rem; }
 
 /* Recorded codes and names can be long and unbroken. They wrap instead of widening the page. */
 main { overflow-wrap: anywhere; }

@@ -7,8 +7,8 @@ import { ENGLISH, TURKISH } from "../src/i18n/messages.mjs";
 import { translate } from "../src/i18n/i18n.mjs";
 import { CODE_TEXT, SESSION_EXPIRED_TEXT, UNAVAILABLE_TEXT, clientErrorText, requestErrorText,
   transientStatus } from "../src/lib/requestErrors.mjs";
-import { UNREACHABLE_TEXT, ServiceUnreachableError, apiFetch, connectionState, reportConnection,
-  subscribeConnection } from "../src/lib/connection.mjs";
+import { UNREACHABLE_TEXT, ServiceUnreachableError, apiFetch, connectionState, dismissFailure,
+  failureReference, reportConnection, subscribeConnection } from "../src/lib/connection.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = path => readFileSync(join(root, path), "utf8");
@@ -111,6 +111,23 @@ test("a cancelled request is not reported as a lost connection", async t => {
   globalThis.fetch = async () => { throw new DOMException("aborted", "AbortError"); };
   await assert.rejects(apiFetch("/x", { signal: controller.signal }), { name: "AbortError" });
   assert.equal(connectionState(), "online");
+});
+
+test("a service failure keeps the reference that the structured log carries", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; dismissFailure(); });
+  const answer = (status, value) => async () => ({ status, headers: new Headers(value ? { "X-Correlation-ID": value } : {}) });
+  globalThis.fetch = answer(404, "not-a-service-failure"); await apiFetch("/x");
+  assert.equal(failureReference(), "");
+  globalThis.fetch = answer(503, "0af7651916cd43dd"); await apiFetch("/x");
+  assert.equal(failureReference(), "0af7651916cd43dd");
+  // A later success does not take the reference away before it could be read.
+  globalThis.fetch = answer(200, "later-success"); await apiFetch("/x");
+  assert.equal(failureReference(), "0af7651916cd43dd");
+  globalThis.fetch = answer(500, "bad value with spaces"); await apiFetch("/x");
+  assert.equal(failureReference(), "0af7651916cd43dd");
+  dismissFailure();
+  assert.equal(failureReference(), "");
 });
 
 test("every request goes through the wrapper that detects a lost connection", () => {

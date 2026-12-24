@@ -808,5 +808,7 @@ export const TURKISH = Object.freeze({
   "The list changed while it was open. Refresh to load it again.": "Liste açıkken değişti. Yeniden yüklemek için yenileyin.",
   "Another export is already being prepared. Wait for it to finish.": "Başka bir dışa aktarma hazırlanıyor. Bitmesini bekleyin.",
   "The change was not saved because it could not be recorded for audit. Try again shortly.": "Değişiklik denetim kaydına yazılamadığı için kaydedilmedi. Kısa süre sonra yeniden deneyin.",
+  "A request failed in the service. Reference for support: {reference}": "Hizmette bir istek başarısız oldu. Destek için referans: {reference}",
+  "Dismiss": "Kapat",
   "Export response was not CSV": "Dışa aktarma yanıtı CSV biçiminde değil",
 });

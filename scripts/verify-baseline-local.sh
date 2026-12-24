@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Disposable local full-regression verification. Usage:
 #   HARBOROPS_VERIFICATION_ROOT=E:/.../baseline-fix bash scripts/verify-baseline-local.sh [stage...]
-# Stages: build web tests isolated browsers seal. All run when none is named.
+# Stages: build web tests isolated browsers incidents seal. All run when none is named.
 # HARBOROPS_BASE_REHEARSAL=1 permits a dirty checkout and the narrowing variables
 # HARBOROPS_BASE_FILTER, HARBOROPS_BASE_ENGINES, HARBOROPS_BASE_SPECS; such a run is never evidence.
 # G15 fanout/scale, plan probe, crash probe and the G13 realistic-volume budget
@@ -31,6 +31,7 @@ browser_image=mcr.microsoft.com/playwright:v1.64.1-noble
 # Cases whose outcome depends on how much the shared database already holds. Each
 # runs on its own fresh database (see the verification record).
 isolated_cases=(
+  M13ConcurrentAcceptanceTests.RealisticSkewedFortyThousandShipmentTenantAdmitsFourOfEightBuildersAndRefusesTheRestPromptly
   M13ConcurrentAcceptanceTests.RealisticSkewed170kShipmentTenantIsRefusedAsOverCapacityWithoutTimeouts
   M11ResidualRuntimeTests.MissedCheckpointIsRecoveredAfterRestartAndDatabaseOutageWithoutDuplicates
   M11ClosureRuntimeTests.CheckpointCrossedInRealTimeWhileTheHostIsDownIsRecoveredOnRestart
@@ -59,7 +60,8 @@ step() {
   echo "$(date -Iseconds) end $label exit=$rc seconds=$((SECONDS-start))"
   return "$rc"
 }
-remove_pg() { docker rm -f -v "$pg" >/dev/null 2>&1 || true; }
+remove_incidents() { docker rm -f -v ho-base-g18-api ho-base-g18-web >/dev/null 2>&1 || true; }
+remove_pg() { remove_incidents; docker rm -f -v "$pg" >/dev/null 2>&1 || true; }
 compose() { docker compose -p ho-base -f "$repo/compose.baseline.verify.yaml" "$@"; }
 stack_started=0
 remove_stack() {
@@ -135,7 +137,7 @@ stage_isolated() {
   take_lock isolated
   local name label failed=0
   for name in "${isolated_cases[@]}"; do
-    label="${name%%.*}"
+    label="${name##*.}"
     step "isolated-database-$label" start_pg || return 1
     step "tests-isolated-$label" dotnet_test Integration "base-isolated-$label" "FullyQualifiedName~$name" || failed=1
   done
@@ -268,6 +270,85 @@ run_browsers() {
   return "$failed"
 }
 
+# M18 journeys run with the incident feature switched on, against their own
+# two-organization fixture. The default product (feature off) is what the other
+# browser specifications exercise. Database, API, web preview and browsers share
+# one network namespace; the fixture and sessions stay in the private folder.
+incident_seed() {
+  docker run --rm --name ho-base-sdk --ulimit core=0 --network "container:$pg" \
+    -v "$repo:/src" -v "$root:/cache" -v "$evidence:/evidence" -v "$private:/g18-private" -w /src \
+    -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e NUGET_PACKAGES=/cache/cache/nuget/packages \
+    -e DOTNET_CLI_HOME=/cache/cache/dotnet-home -e HOME=/cache/cache/dotnet-home -e TMPDIR=/cache/cache/tmp \
+    -e HARBOROPS_G12_EXCLUSIVE_POSTGRES=1 -e HARBOROPS_G18_BROWSER_FIXTURE=/g18-private/g18/fixture.json \
+    -e HARBOROPS_TEST_DB="Host=127.0.0.1;Port=5432;Database=harborops_integration;Username=harborops" \
+    "$sdk_image" dotnet test tests/HarborOps.IntegrationTests/HarborOps.IntegrationTests.csproj -c Release --no-build \
+    --filter FullyQualifiedName~M18BrowserSeedTests --logger "trx;LogFileName=base-incident-seed.trx" \
+    --results-directory /evidence/trx
+}
+fixture_field() {
+  node -e 'const f=JSON.parse(require("node:fs").readFileSync(process.argv[1]));process.stdout.write(f[process.argv[2]])' \
+    "$private/g18/fixture.json" "$1"
+}
+incident_services() {
+  remove_incidents
+  docker run -d --name ho-base-g18-api --network "container:$pg" -v "$repo:/src:ro" \
+    -w /src/src/HarborOps.Api/bin/Release/net10.0 \
+    -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_URLS=http://127.0.0.1:8080 \
+    -e ConnectionStrings__HarborOps="$(fixture_field apiConnection)" -e Identity__AllowInsecureLoopbackHttp=true \
+    -e Identity__KeyRingPath=/tmp/keys -e M10CorrectionProof__Key="$(fixture_field correctionKey)" \
+    -e M12ExportProof__Key="$(fixture_field exportKey)" -e M18__EnableIncidents=true -e M18__RequestsPerMinute=600 \
+    "$sdk_image" dotnet HarborOps.Api.dll >/dev/null
+  docker run -d --name ho-base-g18-web --network "container:$pg" -v "$repo:/repo:ro" node:24-bookworm-slim bash -c \
+    'set -e; mkdir /tmp/w; cd /repo/web; tar --exclude=node_modules --exclude=dist -cf - . | tar -xf - -C /tmp/w
+     cd /tmp/w; npm ci --no-audit --no-fund; VITE_M18_ENABLED=true npx vite build
+     exec npx vite preview --host 127.0.0.1 --port 15183 --strictPort' >/dev/null
+  incident_ready
+}
+incident_ready() {
+  for _ in $(seq 1 120); do
+    docker exec ho-base-g18-web node -e 'fetch("http://127.0.0.1:15183/health/ready").then(()=>fetch("http://127.0.0.1:8080/health/ready")).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' && return 0
+    sleep 2
+  done
+  docker logs ho-base-g18-web; docker logs ho-base-g18-api
+  return 1
+}
+run_incidents() {
+  local engine failed=0 out="$evidence/playwright-incidents"
+  rm -rf "$out"; mkdir -p "$out"
+  for engine in chromium firefox webkit; do
+    # The sign-in limiter is in memory, so each engine gets a fresh API process.
+    docker restart ho-base-g18-api >/dev/null
+    incident_ready || return 1
+    docker run --rm --ipc=host --network "container:$pg" -v "$repo:/repo" -w /repo/tests/browser \
+      -v "$private:/g18-private" -v "$out:/out" \
+      -e HARBOROPS_BROWSER_BASE_URL=http://127.0.0.1:15183 -e HARBOROPS_G18_FIXTURE=/g18-private/g18/fixture.json \
+      -e HARBOROPS_G18_STATE_DIR="/g18-private/g18/state-$engine" \
+      -e HARBOROPS_G18_ARTIFACTS="/g18-private/g18/artifacts-$engine" \
+      -e HARBOROPS_G18_JSON_REPORT="/out/$engine.json" \
+      "$browser_image" node node_modules/@playwright/test/cli.js test -c playwright.g18.config.mjs --project="$engine" || failed=1
+    node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1])).stats;
+      console.log(process.argv[2]+": passed="+s.expected+" failed="+s.unexpected+" flaky="+s.flaky+" skipped="+s.skipped);
+      process.exit(s.expected>0&&!s.unexpected&&!s.flaky&&!s.skipped?0:1)' "$out/$engine.json" "$engine" || failed=1
+    # Screenshots and error context only: traces carry session state.
+    if [[ -d "$private/g18/artifacts-$engine" ]]; then
+      (cd "$private/g18/artifacts-$engine" && find . -type f \( -name '*.png' -o -name '*.md' \) -exec cp --parents {} "$out" \;)
+    fi
+  done
+  docker logs ho-base-g18-api > "$evidence/incidents-api.log" 2>&1
+  return "$failed"
+}
+stage_incidents() {
+  take_lock incidents
+  export HARBOROPS_SOURCE_SHA="$sha"
+  mkdir -p "$private/g18"
+  rm -f "$private/g18/fixture.json"
+  step incidents-database start_pg || return 1
+  step incidents-seed incident_seed || return 1
+  step incidents-services incident_services || return 1
+  step incidents-dependencies docker run --rm -v "$repo:/repo" -w /repo/tests/browser "$browser_image" npm ci --no-audit --no-fund || return 1
+  step browsers-incidents run_incidents
+}
+
 stage_seal() {
   local archive="$root/archives"
   # Stop containers first: the cleanup trap cannot write its log once the evidence is read-only.
@@ -283,7 +364,7 @@ stage_seal() {
 }
 
 stages=("$@")
-[[ ${#stages[@]} -gt 0 ]] || stages=(build web tests isolated browsers seal)
+[[ ${#stages[@]} -gt 0 ]] || stages=(build web tests isolated browsers incidents seal)
 overall=0
 for name in "${stages[@]}"; do
   before=$overall

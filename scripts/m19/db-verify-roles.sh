@@ -138,6 +138,16 @@ for index in "${!roles[@]}"; do
   probe false "ALTER TABLE public.audit_entries DISABLE TRIGGER ALL"
   probe false "ALTER TABLE public.shipments DISABLE ROW LEVEL SECURITY"
 
+  # Joined here with printf, not with IFS inside the command substitution below:
+  # Git Bash ignores that IFS after a here-document and joins with spaces.
+  printf -v value_rows '%s,' "${values[@]}"
+  value_rows="${value_rows%,}"
+  hidden_rows=""
+  if ((${#hidden[@]})); then
+    printf -v hidden_rows '%s,' "${hidden[@]}"
+    hidden_rows="${hidden_rows%,}"
+  fi
+
   out="$({
     cat <<'SQL'
 DO $probe$
@@ -145,7 +155,7 @@ DECLARE p record; ok boolean; total int := 0; bad text := '';
 BEGIN
   FOR p IN SELECT * FROM (VALUES
 SQL
-    (IFS=,; printf '%s\n' "${values[*]}")
+    printf '%s\n' "$value_rows"
     cat <<'SQL'
   ) v(expected, statement) LOOP
     total := total + 1;
@@ -181,7 +191,7 @@ DECLARE t text; seen bigint; bad text := '';
 BEGIN
   FOREACH t IN ARRAY ARRAY[
 SQL
-      (IFS=,; printf '%s\n' "${hidden[*]}")
+      printf '%s\n' "$hidden_rows"
       cat <<'SQL'
   ]::text[] LOOP
     EXECUTE format('SELECT count(*) FROM public.%I', t) INTO seen;

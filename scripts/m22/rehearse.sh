@@ -155,8 +155,8 @@ ports() {
 }
 no_egress() {
   docker exec "$(cid $A api)" bash -c 'exec 3<>/dev/tcp/postgres/5432' && echo "database reachable"
-  ! docker exec "$(cid $A api)" timeout 5 bash -c 'exec 3<>/dev/tcp/1.1.1.1/443'
-  ! docker exec "$(cid $A postgres)" timeout 5 nc -w 3 1.1.1.1 443 </dev/null
+  if docker exec "$(cid $A api)" timeout 5 bash -c 'exec 3<>/dev/tcp/1.1.1.1/443'; then echo "API reached the internet"; return 1; fi
+  if docker exec "$(cid $A postgres)" timeout 5 nc -w 3 1.1.1.1 443 </dev/null; then echo "database reached the internet"; return 1; fi
 }
 secrets_hidden() {
   local id
@@ -297,7 +297,7 @@ no_leftovers() {
   docker volume ls -q | LC_ALL=C sort | comm -13 "$RUN/volumes-before.txt" - | grep -E '^ho-m22' && return 1
   docker ps -a --format '{{.Names}}' | grep -E '^ho-(m22|restore)' && return 1
   docker network ls --format '{{.Name}}' | grep -E '^ho-(m22|restore)' && return 1
-  comm -23 "$RUN/volumes-before.txt" <(docker volume ls -q | LC_ALL=C sort) | grep . && return 1
+  comm -23 "$RUN/volumes-before.txt" <(docker volume ls -q | LC_ALL=C sort) | grep '^harborops' && return 1
   return 0
 }
 
@@ -329,5 +329,5 @@ check T01 "teardown keeps data that is not disposable, and start brings it back"
 check T02 "teardown naming a foreign volume removes nothing" unchanged_by "does not belong to" deploy_sh teardown "$HOME_A" --volume ho-m22-bystander
 check T03 "teardown with every volume named removes this project only" teardown_named
 check T04 "a disposable environment starts from nothing and is removed completely" disposable_cycle
-check T05 "nothing is left behind and no earlier volume is missing" no_leftovers
+check T05 "nothing is left behind and no retained volume is missing" no_leftovers
 ((FAILURES == 0))

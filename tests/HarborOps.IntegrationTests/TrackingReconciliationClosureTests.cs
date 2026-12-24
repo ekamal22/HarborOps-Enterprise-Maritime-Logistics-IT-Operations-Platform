@@ -182,9 +182,16 @@ public sealed class TrackingReconciliationClosureTests
         return await command.ExecuteScalarAsync();
     }
 
+    // ExecuteNonQuery reads every result, so errors raised at COMMIT by deferred constraints surface here.
     private static async Task<PostgresException> Denied(string connection, string sql,
-        params (string, object)[] values) =>
-        await Assert.ThrowsAsync<PostgresException>(() => Scalar(connection, sql, values));
+        params (string, object)[] values)
+    {
+        await using var direct = new NpgsqlConnection(connection);
+        await direct.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, direct);
+        foreach (var (name, value) in values) command.Parameters.AddWithValue(name, value);
+        return await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+    }
 
     private const string DirectClose = """
         UPDATE tracking_inbox_work_items

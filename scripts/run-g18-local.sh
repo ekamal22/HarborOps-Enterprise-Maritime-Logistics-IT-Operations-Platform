@@ -43,19 +43,30 @@ run() { # name command...
 }
 owned=(--label harborops.g18=disposable --label "harborops.g18.attempt=$attempt" --ulimit core=0)
 ready() { local i; for i in $(seq 1 90); do docker exec "$1" pg_isready -h 127.0.0.1 -U harborops -d harborops_integration >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
+# The published ports lie in the host's ephemeral range, so an unrelated outbound connection can hold
+# one for a short time. Only the container start is retried; nothing that runs tests is.
+start() { # name, then docker run arguments
+  local name="$1" i; shift
+  for i in $(seq 1 24); do
+    docker rm -f "$name" >/dev/null 2>&1
+    docker run -d --name "$name" "$@" >/dev/null 2>"$ev/$name-start.log" && return 0
+    grep -qE 'address already in use|port is already allocated' "$ev/$name-start.log" || break
+    echo "port busy, retry $i: $name" >> "$ev/runner.log"; sleep 5
+  done
+  cat "$ev/$name-start.log" >&2; return 1
+}
 db() { # fast memory backed database: name port
-  docker rm -f "$1" >/dev/null 2>&1
-  docker run -d --name "$1" "${owned[@]}" --tmpfs /var/lib/postgresql/data:uid=70,gid=70,mode=0700 \
+  start "$1" "${owned[@]}" --tmpfs /var/lib/postgresql/data:uid=70,gid=70,mode=0700 \
     --cap-drop ALL --security-opt no-new-privileges -p "127.0.0.1:$2:5432" -e POSTGRES_DB=harborops_integration \
-    -e POSTGRES_USER=harborops -e POSTGRES_HOST_AUTH_METHOD=trust "$pg_image" -c fsync=off -c max_connections=300 >/dev/null || return 1
+    -e POSTGRES_USER=harborops -e POSTGRES_HOST_AUTH_METHOD=trust "$pg_image" -c fsync=off -c max_connections=300 || return 1
   ready "$1"
 }
 diskdb() { # disk backed official image database for load and crash work: name port
   docker rm -f "$1" >/dev/null 2>&1; docker volume rm "$1-data" >/dev/null 2>&1
   docker volume create --label harborops.g18=disposable --label "harborops.g18.attempt=$attempt" "$1-data" >/dev/null || return 1
-  docker run -d --name "$1" "${owned[@]}" -v "$1-data:/var/lib/postgresql/data" -p "127.0.0.1:$2:5432" \
+  start "$1" "${owned[@]}" -v "$1-data:/var/lib/postgresql/data" -p "127.0.0.1:$2:5432" \
     -e POSTGRES_DB=harborops_integration -e POSTGRES_USER=harborops -e POSTGRES_HOST_AUTH_METHOD=trust \
-    postgres:16.15 -c max_connections=300 >/dev/null || return 1
+    postgres:16.15 -c max_connections=300 || return 1
   sleep 3; ready "$1"
 }
 conn() { echo "Host=127.0.0.1;Port=$1;Database=harborops_integration;Username=harborops"; }

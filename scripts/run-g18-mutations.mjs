@@ -127,11 +127,17 @@ const mutants = [
 
 function pg(action, name) {
   if (action === "start") {
-    run("docker", ["rm", "-f", name]);
-    const r = run("docker", ["run", "-d", "--name", name, "--label", "harborops.g18=disposable", "--label", "harborops.g18.attempt=mutation",
-      "--ulimit", "core=0", "--tmpfs", "/var/lib/postgresql/data:uid=70,gid=70,mode=0700", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-      "-p", `127.0.0.1:${port}:5432`, "-e", "POSTGRES_DB=harborops_integration", "-e", "POSTGRES_USER=harborops", "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
-      image, "-c", "fsync=off", "-c", "max_connections=300"]);
+    // The port is in the host's ephemeral range and can be held briefly by an unrelated connection.
+    let r;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      run("docker", ["rm", "-f", name]);
+      r = run("docker", ["run", "-d", "--name", name, "--label", "harborops.g18=disposable", "--label", "harborops.g18.attempt=mutation",
+        "--ulimit", "core=0", "--tmpfs", "/var/lib/postgresql/data:uid=70,gid=70,mode=0700", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "-p", `127.0.0.1:${port}:5432`, "-e", "POSTGRES_DB=harborops_integration", "-e", "POSTGRES_USER=harborops", "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
+        image, "-c", "fsync=off", "-c", "max_connections=300"]);
+      if (r.status === 0 || !/address already in use|port is already allocated/.test(r.stderr)) break;
+      run("node", ["-e", "setTimeout(()=>{},5000)"]);
+    }
     if (r.status !== 0) throw new Error("database start failed: " + r.stderr);
     for (let i = 0; i < 60; i++) {
       if (run("docker", ["exec", name, "pg_isready", "-U", "harborops", "-d", "harborops_integration"]).status === 0) return;

@@ -165,7 +165,7 @@ for (const mutant of mutants) {
       const failed = [...log.matchAll(/^\s+Failed (\S+)/gm)].map(m => m[1]);
       record.failed_tests = [...new Set(failed)];
       // A kill needs a failed test with assertion output; a crash or setup error is not one.
-      const asserted = record.failed_tests.length > 0 && /Assert\.|Expected:|Actual:/.test(log);
+      const asserted = record.failed_tests.length > 0 && /Assert\.|Expected:|Actual:|expected [^\n]* but (got|saw) /i.test(log);
       if (test.status === 0) record.status = "survived";
       else if (!asserted) { record.status = "inconclusive"; record.reason = "the run failed without a failed assertion"; }
       else record.status = "killed";
@@ -175,7 +175,8 @@ for (const mutant of mutants) {
     record.reason = String(error.message ?? error).slice(0, 400);
   }
   record.duration_s = Math.round((Date.now() - started) / 1000);
-  record.matches_expectation = (record.status === mutant.expected);
+  // An equivalent mutant cannot be told apart by behaviour, so it is expected to survive.
+  record.matches_expectation = (record.status === (mutant.expected === "equivalent" ? "survived" : mutant.expected));
   appendFileSync(resultsFile, JSON.stringify(record) + "\n");
   console.log(`${record.status.toUpperCase()} ${mutant.id} (${record.duration_s}s) failed=${(record.failed_tests ?? []).length}`);
 }

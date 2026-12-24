@@ -57,7 +57,7 @@ public sealed class M11M12UpgradeTests
                 using var manager = fixture.Manager;
                 using var analyst = fixture.Analyst;
                 using var administrator = fixture.Admin;
-                var seed = await AssignmentHttpTests.Seed(fixture);
+                var seed = await AssignmentHttpTests.Seed(fixture, scoped);
                 using var changed = await ReferenceDataHttpTests.Send(manager,
                     HttpMethod.Patch, seed.Root + "/" + seed.Shipment,
                     new { expectedVersion = 1L, workflowStatus = "Booked" });
@@ -145,7 +145,7 @@ public sealed class M11M12UpgradeTests
             {
                 await before.Database.MigrateAsync(AcceptedMainHead);
                 Assert.Equal(13, (await before.Database.GetAppliedMigrationsAsync()).Count());
-                Assert.Equal(6, (await before.Database.GetPendingMigrationsAsync()).Count());
+                Assert.Equal(7, (await before.Database.GetPendingMigrationsAsync()).Count());
             }
 
             using (var factory = new ReferenceDataHttpTests.ApiFactory(scoped))
@@ -154,7 +154,7 @@ public sealed class M11M12UpgradeTests
                 using var manager = fixture.Manager;
                 using var analyst = fixture.Analyst;
                 using var administrator = fixture.Admin;
-                var seed = await AssignmentHttpTests.Seed(fixture);
+                var seed = await AssignmentHttpTests.Seed(fixture, scoped);
                 using var changed = await ReferenceDataHttpTests.Send(manager,
                     HttpMethod.Patch, seed.Root + "/" + seed.Shipment,
                     new { expectedVersion = 1L, workflowStatus = "Booked" });
@@ -183,7 +183,7 @@ public sealed class M11M12UpgradeTests
             Assert.Equal(true, await Scalar(scoped, $"SELECT to_regclass('\"{schema}\".operational_kpi_reports') IS NOT NULL"));
             Assert.Equal(0L, await Scalar(scoped, "SELECT count(*) FROM shipment_exceptions"));
 
-            // All six additive migrations have empty new business history, so rollback
+            // All seven additive migrations have empty new business history, so rollback
             // and subsequent reapplication must leave accepted rows unchanged.
             await using (var rollback = new HarborOpsDbContext(
                 new DbContextOptionsBuilder<HarborOpsDbContext>().UseNpgsql(scoped).Options))

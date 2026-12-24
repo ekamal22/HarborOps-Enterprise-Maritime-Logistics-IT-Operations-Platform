@@ -3,6 +3,8 @@
 #   HARBOROPS_VERIFICATION_ROOT=E:/.../g14 bash scripts/verify-m14-local.sh [stage...]
 # Stages: build web tests mutations browsers seal. All run when none is named.
 # HARBOROPS_M14_REHEARSAL=1 permits a dirty checkout; such a run is never gate evidence.
+# The database container is exclusive to this run, so the G12/G13 role-mutating cases are enabled.
+# G15 fanout/scale, plan probe and crash probe cases stay skipped; they need their own runners.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
@@ -45,7 +47,7 @@ step() {
   echo "$(date -Iseconds) end $label exit=$rc seconds=$((SECONDS-start))"
   return "$rc"
 }
-remove_pg() { docker rm -f "$pg" >/dev/null 2>&1 || true; }
+remove_pg() { docker rm -f -v "$pg" >/dev/null 2>&1 || true; }
 compose() { docker compose -p ho-m14 -f "$repo/compose.m14.verify.yaml" "$@"; }
 remove_stack() { compose down --volumes --remove-orphans >> "$evidence/compose-down.log" 2>&1 || true; }
 cleanup() { local rc=$?; trap - EXIT; remove_pg; remove_stack; drop_lock; echo "runner exit $rc"; exit "$rc"; }
@@ -55,7 +57,7 @@ start_pg() {
   remove_pg
   docker build -f docker/postgres/Dockerfile -t ho-m14-postgres:16.15-rootless . >/dev/null
   docker run -d --name "$pg" --label harborops.m14=disposable --ulimit core=0 \
-    --tmpfs /var/lib/postgresql/data:uid=70,gid=70,mode=0700 --cap-drop ALL --security-opt no-new-privileges \
+    -v /var/lib/postgresql/data --cap-drop ALL --security-opt no-new-privileges \
     -e POSTGRES_DB=harborops_integration -e POSTGRES_USER=harborops -e POSTGRES_HOST_AUTH_METHOD=trust \
     ho-m14-postgres:16.15-rootless
   for _ in $(seq 1 45); do
@@ -72,6 +74,7 @@ sdk() {
     -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e NUGET_PACKAGES=/cache/cache/nuget/packages \
     -e NUGET_HTTP_CACHE_PATH=/cache/cache/nuget/http -e DOTNET_CLI_HOME=/cache/cache/dotnet-home \
     -e HOME=/cache/cache/dotnet-home -e TMPDIR=/cache/cache/tmp \
+    -e HARBOROPS_G12_EXCLUSIVE_POSTGRES=1 -e HARBOROPS_G13_EXCLUSIVE_POSTGRES=1 \
     -e HARBOROPS_TEST_DB="Host=127.0.0.1;Port=5432;Database=harborops_integration;Username=harborops" \
     "$sdk_image" bash -c "$*"
 }
@@ -86,7 +89,8 @@ stage_build() {
 stage_web() {
   take_lock web
   step web bash -c 'npm --prefix web ci --no-audit --no-fund && npm --prefix web test && npm --prefix web run build && ls -l web/dist/assets'
-  step npm-advisories bash -c 'npm --prefix web audit --audit-level=high && npm --prefix tests/browser ci --no-audit --no-fund && npm --prefix tests/browser audit --audit-level=high'
+  step npm-advisories-web npm --prefix web audit --audit-level=high
+  step npm-advisories-browser bash -c 'npm --prefix tests/browser ci --no-audit --no-fund && npm --prefix tests/browser audit --audit-level=high'
   step documentation bash -c 'node scripts/render-execution-graph.mjs --check && node scripts/check-planning-docs.mjs'
   # The built bundle must not name a tile or font host.
   step bundle-hosts bash -c '! grep -rEhio "https?://[a-z0-9.-]*(tile|openstreetmap|mapbox|maptiler|googleapis|gstatic|cartocdn|arcgis|jsdelivr|unpkg|naturalearthdata)[a-z0-9.-]*" web/dist'
@@ -95,8 +99,15 @@ stage_tests() {
   take_lock tests
   docker inspect "$pg" >/dev/null 2>&1 || step database start_pg
   local failed=0
+  if [[ "$rehearsal" == 1 && -n "${HARBOROPS_M14_FILTER:-}" ]]; then
+    step tests-filtered sdk "$repo" "dotnet test tests/HarborOps.IntegrationTests/HarborOps.IntegrationTests.csproj -c Release --no-build --filter '$HARBOROPS_M14_FILTER' --logger 'trx;LogFileName=m14-filtered.trx' --results-directory /evidence/trx"
+    return
+  fi
   for kind in Unit Contract Integration; do
-    step "tests-$kind" sdk "$repo" "dotnet test tests/HarborOps.${kind}Tests/HarborOps.${kind}Tests.csproj -c Release --no-build --logger 'trx;LogFileName=m14-$kind.trx' --results-directory /evidence/trx" || failed=1
+    # The G13 realistic-volume capacity budget is a dedicated-runner measurement and is excluded here.
+    local filter=""
+    [[ "$kind" == Integration ]] && filter="--filter 'FullyQualifiedName!~M13ScaleLoadTests'"
+    step "tests-$kind" sdk "$repo" "dotnet test tests/HarborOps.${kind}Tests/HarborOps.${kind}Tests.csproj -c Release --no-build $filter --logger 'trx;LogFileName=m14-$kind.trx' --results-directory /evidence/trx" || failed=1
   done
   step tests-routemap-repeat sdk "$repo" "dotnet test tests/HarborOps.IntegrationTests/HarborOps.IntegrationTests.csproj -c Release --no-build --filter FullyQualifiedName~RouteMapHttpTests --logger 'trx;LogFileName=m14-routemap-repeat.trx' --results-directory /evidence/trx" || failed=1
   return "$failed"
@@ -133,7 +144,7 @@ stage_browsers() {
   step organizations bootstrap_organizations
   step browser-dependencies docker run --rm -v "$repo:/repo" -w /repo/tests/browser "$browser_image" npm ci --no-audit --no-fund
   step offline-proof offline_proof
-  step browser-fixtures browser "cd /repo && node scripts/prepare-m3-browser-fixtures.mjs && node scripts/prepare-m4-browser-fixtures.mjs && node scripts/prepare-m5-browser-fixtures.mjs && node scripts/prepare-m6-browser-fixtures.mjs && node scripts/prepare-m14-browser-fixtures.mjs"
+  step browser-fixtures browser "cd /repo && node scripts/prepare-m3-browser-fixtures.mjs && node scripts/prepare-m4-browser-fixtures.mjs && node scripts/prepare-m5-browser-fixtures.mjs && node scripts/prepare-m6-browser-fixtures.mjs && node scripts/prepare-m14-browser-fixtures.mjs" || return 1
   step browsers run_browsers
   step compose-logs compose logs --no-color --timestamps
   remove_stack
@@ -171,10 +182,13 @@ bootstrap_organizations() {
 }
 # The browser shares the web container's network namespace, which is on an internal network.
 browser() {
+  # Fixture session state stays in the private folder, outside the evidence set.
   docker run --rm --ipc=host --network "container:ho-m14-web-1" -v "$repo:/repo" -w /repo/tests/browser \
+    -v "$root/private:/private" -e HARBOROPS_VERIFICATION_ROOT=/private -e HARBOROPS_SOURCE_SHA \
     -e HARBOROPS_BROWSER_BASE_URL=http://localhost -e HARBOROPS_TEST_USER_PASSWORD \
     -e HARBOROPS_M3_FIXTURES=1 -e HARBOROPS_M4_FIXTURES=1 -e HARBOROPS_M5_FIXTURES=1 \
-    -e HARBOROPS_M6_FIXTURES=1 -e HARBOROPS_M14_FIXTURES=1 -e HARBOROPS_G3_JSON_REPORT \
+    -e HARBOROPS_M6_FIXTURES=1 -e HARBOROPS_M12_FIXTURES=1 -e HARBOROPS_M13_FIXTURES=1 \
+    -e HARBOROPS_M14_FIXTURES=1 -e HARBOROPS_G3_JSON_REPORT \
     "$browser_image" bash -c "$*"
 }
 offline_proof() {

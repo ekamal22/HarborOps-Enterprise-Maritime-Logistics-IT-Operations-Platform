@@ -48,6 +48,11 @@ public sealed class RouteMapHttpTests
 
         public void Dispose()
         {
+            // Integration tests share one database, and the M14 downgrade guard refuses to discard
+            // recorded coordinates. Clear them so later downgrade tests are not affected.
+            using (var db = Context(Admin))
+                db.Database.ExecuteSqlRaw(
+                    "UPDATE ports SET latitude = NULL, longitude = NULL WHERE latitude IS NOT NULL");
             Manager.Dispose(); Analyst.Dispose(); Administrator.Dispose();
             Fixture.Manager.Dispose(); Fixture.Analyst.Dispose(); Fixture.Admin.Dispose();
             ApiHost.Dispose(); AdminFactory.Dispose();

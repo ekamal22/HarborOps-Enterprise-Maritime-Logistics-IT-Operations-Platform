@@ -2,7 +2,7 @@
 
 **Recorded:** 2026-11-18  
 **Scope:** M18 IT incident lifecycle and remediation, gate G18.  
-**Status:** P01-P20 delegated decision 2026-12-24; the M18 implementation was audited, corrected and verified locally with a technical pass and disclosed exceptions (see the [verification record](M18_G18_LOCAL_VERIFICATION_20261118.md)). G18 Accepted on 2026-12-24 with disclosed deviations ([gate closure](M18_G18_GATE_CLOSURE_20261224.md)); not yet Integrated; no release.  
+**Status:** P01-P20 delegated decision 2026-12-24; the M18 implementation was audited, corrected and verified locally with a technical pass and disclosed exceptions (see the [verification record](M18_G18_LOCAL_VERIFICATION_20261118.md)). G18 Accepted on 2026-12-24 with disclosed deviations ([gate closure](M18_G18_GATE_CLOSURE_20261224.md)); Integrated by PR #58, merge commit `8b344426`; no release.  
 **Base source:** protected `main` at `72251f5310f24fb98322b7eb403a5e9e66e040ef` (recheck immediately before work).  
 **Planning branch:** `plan/m18-incident-lifecycle-20261118`.
 
@@ -37,7 +37,7 @@ The proposed [transaction and security](M18_SECURITY_AND_TRANSACTION_CONTRACT.md
 | M18-04: Alert-to-incident evidence journey | Accepted | Controlled fault journey 9 of 9 steps |
 | G18: 25-case gate | Accepted with disclosed deviations | 70 PASS, 1 NOT_MET, 1 NOT_APPLICABLE; G18-S25 by unsigned review and waiver |
 | Q3 historical snapshot checkpoint | NOT_APPLICABLE | No volume or dump to copy; see the Q3 record |
-| G18 merge / production rollout | Not yet Integrated; rollout not authorized | Merge pending; production remains blocked by G24 |
+| G18 merge / production rollout | Integrated; rollout not authorized | PR #58, merge commit `8b344426`; production remains blocked by G24 |
 
 ## Unresolved decisions and risk register
 

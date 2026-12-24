@@ -1,7 +1,7 @@
 # M18 / G18 Gate Closure
 
 **Date:** 2026-12-24
-**Disposition:** **G18 Accepted, with the deviations below. Not yet Integrated:** the branch has not been merged. The feature stays disabled unless explicitly enabled. No deployment or release is authorized.
+**Disposition:** **G18 Accepted, with the deviations below, and Integrated** into `main` by PR #58, merge commit `8b344426`. The merged `src`, `web` and `tests` are identical to the frozen revision. The feature stays disabled unless explicitly enabled. No deployment or release is authorized.
 
 ## Authority
 
@@ -35,8 +35,8 @@ The user accepted M18 (G18) on 2026-12-24 in chat, answering "Yes, accept M18" t
 
 ## Conditions and open follow-ups
 
-- The merged `src` and `web` must stay byte identical to the frozen revision, or be verified again.
+- The integration condition was met: `src`, `web` and `tests` at the merge commit are identical to the frozen revision.
 - **N6, low, open:** the workspace keeps the selected observed status after an observation is recorded, so a later observation can repeat `degraded` or `unavailable` unnoticed. It fails safe. The selection should reset after a successful record.
 - The previously recorded retained database volumes no longer exist; see the [Q3 record](M18_Q3_SNAPSHOT_DISCOVERY_20261118.md).
 - After the acceptance, the planning checker, the execution graph renderer and the migration boundary test were updated to match it. The product and web source remain as verified. Those three scripts were not part of the G18 campaign.
-- When the branch is merged, the records and the checker statements that say not yet Integrated change together.
+- The records and the checker statements were moved to Integrated together.

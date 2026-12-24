@@ -1,7 +1,7 @@
 # M18 / G18 Independent Review Packet (S25)
 
 **Prepared:** 2026-12-24
-**Status:** Closed by the [gate closure](M18_G18_GATE_CLOSURE_20261224.md): G18 Accepted with disclosed deviations, not yet Integrated. The packet was prepared for a separate reviewer; no signed review was made. Static reviews of `e50b71a4` and `2b713193` required changes; the second also gave an unsigned AI assessment against S25. Neither is a signed S25 instrument. This packet names no reviewer, contains no signature and records no acceptance.
+**Status:** Closed by the [gate closure](M18_G18_GATE_CLOSURE_20261224.md): G18 Accepted with disclosed deviations, and Integrated by PR #58, merge commit `8b344426`. The packet was prepared for a separate reviewer; no signed review was made. Static reviews of `e50b71a4` and `2b713193` required changes; the second also gave an unsigned AI assessment against S25. Neither is a signed S25 instrument. This packet names no reviewer, contains no signature and records no acceptance.
 
 ## 1. What the reviewer is asked to decide
 

@@ -4,6 +4,7 @@
 # hosted or published beyond 127.0.0.1.
 #
 #   deploy.sh init     --home DIR --project NAME [--port 5190] [--subnet 172.30.190] [--disposable]
+#   deploy.sh build    --home DIR      optional: build this revision before deploy or upgrade
 #   deploy.sh deploy   --home DIR      first start of the revision this script belongs to
 #   deploy.sh upgrade  --home DIR      backup, then move to the revision this script belongs to
 #   deploy.sh rollback --home DIR [--restore-backup] [--volume CURRENT_DATABASE_VOLUME]
@@ -347,7 +348,8 @@ case "$action" in
   init) init ;;
   deploy|upgrade|rollback|teardown|status) load; "$action" ;;
   start) load; require_current; start_current ;;
+  build) load; build_release ;;
   stop) load; require_current; dc --profile '*' stop ;;
   verify) load; require_current; verify_current ;;
-  *) sed -n '2,15p' "${BASH_SOURCE[0]}"; exit 2 ;;
+  *) sed -n '2,16p' "${BASH_SOURCE[0]}"; exit 2 ;;
 esac

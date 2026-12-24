@@ -131,9 +131,7 @@ services:
     depends_on:
       migrator:
         condition: service_completed_successfully
-    networks:
-      backend:
-        ipv4_address: ${HARBOROPS_SUBNET}.11
+    networks: [backend]
 
   web:
     <<: *hardening

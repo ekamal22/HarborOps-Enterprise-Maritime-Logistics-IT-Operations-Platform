@@ -1,11 +1,13 @@
 import { useI18n } from "../i18n/useI18n";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { organizationError, OrganizationRequestError } from "../auth/organizationClient";
+import { accessLost, organizationError, OrganizationRequestError } from "../auth/organizationClient";
 import {
   listReferences, createReference, updateReference, archiveReference,
   type ReferenceKind, type ReferenceRow, type ReferenceStatus
 } from "./referenceClient";
 import { parseCoordinatePair } from "../maps/geometry.mjs";
+import ErrorNotice from "../ui/ErrorNotice";
+import { ui } from "../ui/styles";
 
 type FormState = {
   referenceCode: string;
@@ -52,7 +54,7 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
   canManage: boolean;
   onAccessInvalidated: (message: string) => void;
 }) {
-  const { t, date, number } = useI18n();
+  const { t } = useI18n();
   const [kind, setKind] = useState<ReferenceKind>("ports");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<ReferenceStatus | "All">("Active");
@@ -65,14 +67,15 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
   const [paging, setPaging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [listFailed, setListFailed] = useState(false);
+  const draftOpen = useRef(false);
+  draftOpen.current = creating || selected !== null;
   const generation = useRef(0);
   const mutationGeneration = useRef(0);
   const pagingGeneration = useRef(0);
   const invalidateAccess = useCallback((cause: unknown) => {
-    if (cause instanceof OrganizationRequestError &&
-        (cause.status === 401 || cause.code === "organization_access_revoked" ||
-         cause.code === "organization_selection_required" || cause.code === "access_denied"))
-      onAccessInvalidated(organizationError(cause));
+    if (accessLost(cause)) onAccessInvalidated(organizationError(cause));
   }, [onAccessInvalidated]);
   useEffect(() => () => { mutationGeneration.current += 1; }, [organizationId, kind]);
 
@@ -81,7 +84,7 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
     ++pagingGeneration.current;
     setPaging(false);
     setItems([]); setSelected(null); setCreating(false); setNextAfter(null);
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setFormError(""); setListFailed(false);
     try {
       const page = await listReferences(organizationId, kind, q, status);
       if (serial !== generation.current) return;
@@ -90,7 +93,7 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
     } catch (cause) {
       if (serial !== generation.current) return;
       setError(organizationError(cause));
-      setItems([]);
+      setItems([]); setListFailed(true);
       invalidateAccess(cause);
     } finally {
       if (serial === generation.current) setLoading(false);
@@ -100,7 +103,8 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
   useEffect(() => {
     void reload();
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void reload();
+      // Coming back to the tab must not discard a form that is being filled in.
+      if (document.visibilityState === "visible" && !draftOpen.current) void reload();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -122,7 +126,7 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
     } catch (cause) {
       if (serial === generation.current) {
         setError(organizationError(cause));
-        setItems([]); setNextAfter(null); setSelected(null);
+        if (accessLost(cause)) { setItems([]); setNextAfter(null); setSelected(null); }
         invalidateAccess(cause);
       }
     } finally { if (pageSerial === pagingGeneration.current) setPaging(false); }
@@ -132,12 +136,12 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
     event.preventDefault();
     if (!canManage || busy) return;
     if (kind === "ports" && !parseCoordinatePair(form.latitude, form.longitude)) {
-      setError("Enter latitude and longitude together in decimal degrees, or leave both empty.");
+      setFormError("Enter latitude and longitude together in decimal degrees, or leave both empty.");
       return;
     }
     const serial = generation.current;
     const mutationSerial = mutationGeneration.current;
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setFormError("");
     try {
       if (creating) {
         await createReference(organizationId, kind, payload(kind, form, true));
@@ -148,9 +152,12 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
       if (serial === generation.current) await reload();
     } catch (cause) {
       if (serial === generation.current) {
-        setError(organizationError(cause));
-        setSelected(null);
-        setItems([]); setNextAfter(null);
+        if (accessLost(cause)) {
+          setError(organizationError(cause));
+          setSelected(null); setCreating(false); setItems([]); setNextAfter(null);
+        } else setFormError(creating && cause instanceof OrganizationRequestError && cause.status === 409
+          ? "The record was not created. The reference code may already be in use, or a selected record changed."
+          : organizationError(cause));
         invalidateAccess(cause);
       }
     } finally { if (mutationSerial === mutationGeneration.current) setBusy(false); }
@@ -172,53 +179,54 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
     } catch (cause) {
       if (serial === generation.current) {
         setError(organizationError(cause));
-        setSelected(null); setItems([]); setNextAfter(null);
+        if (accessLost(cause)) { setSelected(null); setItems([]); setNextAfter(null); }
         invalidateAccess(cause);
       }
     } finally { if (mutationSerial === mutationGeneration.current) setBusy(false); }
   };
 
   return (
-    <section className="mt-6 border-t border-slate-700 pt-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h4 className="font-semibold">{t("Reference data")}</h4>
-        <button className="rounded border border-slate-600 px-3 py-2 text-sm disabled:opacity-50"
+    <section className={ui.module}>
+      <div className={ui.bar}>
+        <h4 className={ui.h4}>{t("Reference data")}</h4>
+        <button className={ui.secondary}
           disabled={loading || busy} onClick={() => void reload()}>{t("Refresh references")}</button>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t("Reference type")}>
+      <div className={ui.actions + " mt-3"} role="group" aria-label={t("Reference type")}>
         {(["ports", "vessels"] as const).map(value =>
           <button key={value} type="button" disabled={busy || paging} onClick={() => {
             generation.current += 1; mutationGeneration.current += 1; setBusy(false);
             setKind(value); setQ(""); setStatus("Active");
             setSelected(null); setCreating(false); setItems([]);
-          }} className={"rounded px-3 py-2 text-sm " +
-            (kind === value ? "bg-cyan-300 text-slate-950" : "border border-slate-600")}>
+          }} aria-pressed={kind === value} className={ui.tab + " " + (kind === value ? ui.tabOn : ui.tabOff)}>
             {t(value === "ports" ? "Ports" : "Vessels")}
           </button>)}
       </div>
-      <div className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="text-sm">{t(kind === "ports" ? "Search ports" : "Search vessels")}
+      <div className={ui.filters}>
+        <label className={ui.filter}>{t(kind === "ports" ? "Search ports" : "Search vessels")}
           <input value={q} maxLength={80} disabled={busy || paging} onChange={event => setQ(event.target.value)}
-            className="mt-1 block rounded bg-slate-950 px-3 py-2"
+            className={ui.input}
             placeholder={t("Name, reference, identifier")} />
         </label>
-        <label className="text-sm">{t("Reference status")}<select value={status} disabled={busy || paging} onChange={event => setStatus(event.target.value as ReferenceStatus | "All")}
-            className="mt-1 block rounded bg-slate-950 px-3 py-2">
+        <label className={ui.filter}>{t("Reference status")}<select value={status} disabled={busy || paging} onChange={event => setStatus(event.target.value as ReferenceStatus | "All")}
+            className={ui.input}>
             <option value="Active">{t("Active")}</option><option value="Archived">{t("Archived")}</option><option value="All">{t("All")}</option>
           </select>
         </label>
         {canManage && <button type="button" disabled={busy || paging || loading}
-          onClick={() => { setCreating(true); setSelected(null); setForm(empty); setError(""); }}
-          className="rounded bg-cyan-300 px-3 py-2 text-sm font-semibold text-slate-950">{t(kind === "ports" ? "Add port" : "Add vessel")}
+          onClick={() => { setCreating(true); setSelected(null); setForm(empty); setError(""); setFormError(""); }}
+          className={ui.primary}>{t(kind === "ports" ? "Add port" : "Add vessel")}
         </button>}
       </div>
-      {loading && <p className="mt-3 text-sm text-slate-400">{t("Loading references...")}</p>}
-      {!loading && !items.length && !error &&
-        <p className="mt-3 text-sm text-slate-400">{t(kind === "ports" ? "No matching ports." : "No matching vessels.")}</p>}
+      {error && <ErrorNotice message={error} busy={loading}
+        onRetry={listFailed ? () => void reload() : undefined} />}
+      {loading && <p className={ui.loading}>{t("Loading references...")}</p>}
+      {!loading && !items.length && !listFailed &&
+        <p className={ui.empty}>{t(kind === "ports" ? "No matching ports." : "No matching vessels.")}</p>}
       <ul className="mt-3 space-y-2">
         {items.map(item =>
-          <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-700 p-3">
-            <div>
+          <li key={item.id} className={ui.row + " flex flex-wrap items-center justify-between gap-3"}>
+            <div className="min-w-0">
               <div className="text-sm font-medium">{item.name}</div>
               <p className="text-xs text-slate-400">
                 {item.referenceCode} · {t(item.status)}
@@ -226,13 +234,13 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
                   " · " + (item.imoNumber || item.mmsi || t("No external identifier"))}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="rounded border border-slate-600 px-3 py-1 text-sm"
-                onClick={() => { setSelected(item); setCreating(false); setForm(formOf(item)); }}>
+            <div className={ui.actions}>
+              <button type="button" className={ui.secondary}
+                onClick={() => { setSelected(item); setCreating(false); setForm(formOf(item)); setError(""); setFormError(""); }}>
                 {t(canManage ? "View or edit" : "Details")}
               </button>
               {canManage && <button type="button" disabled={busy || paging}
-                className="rounded border border-slate-600 px-3 py-1 text-sm disabled:opacity-50"
+                className={ui.secondary}
                 onClick={() => void changeStatus(item)}>
                 {t(item.status === "Active" ? "Archive" : "Restore")}
               </button>}
@@ -240,64 +248,64 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
           </li>)}
       </ul>
       {nextAfter && <button type="button" disabled={busy || paging || loading}
-        className="mt-3 rounded border border-slate-600 px-3 py-2 text-sm disabled:opacity-50"
+        className={ui.secondary + " mt-3"}
         onClick={() => void loadMore()}>{t("Load more references")}</button>}
       {(creating || selected) &&
-        <div className="mt-5 rounded border border-slate-600 p-4">
-          <h5 className="font-semibold">
+        <div className={ui.detail}>
+          <h5 className={ui.h5}>
             {t(creating ? (kind === "ports" ? "Add port" : "Add vessel") : "Reference details")}
           </h5>
           <form onSubmit={event => void write(event)} className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">{t("Reference code")}<input required value={form.referenceCode} maxLength={32} disabled={!creating}
+            <label className={ui.label}>{t("Reference code")}<input required value={form.referenceCode} maxLength={32} disabled={!creating}
                 onChange={e => setForm(value => ({ ...value, referenceCode: e.target.value }))}
-                className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+                className={ui.input} />
             </label>
-            <label className="text-sm">{t("Name")}<input required maxLength={160} value={form.name} disabled={!canManage}
+            <label className={ui.label}>{t("Name")}<input required maxLength={160} value={form.name} disabled={!canManage}
                 onChange={e => setForm(value => ({ ...value, name: e.target.value }))}
-                className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+                className={ui.input} />
             </label>
             {kind === "ports" ? <>
-              <label className="text-sm">{t("Country code")}<input required value={form.countryCode} maxLength={2} disabled={!canManage}
+              <label className={ui.label}>{t("Country code")}<input required value={form.countryCode} maxLength={2} disabled={!canManage}
                   onChange={e => setForm(value => ({ ...value, countryCode: e.target.value }))}
-                  className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+                  className={ui.input} />
               </label>
-              <label className="text-sm">{t("UN/LOCODE (optional)")}<input value={form.unLocode} maxLength={6} disabled={!canManage}
+              <label className={ui.label}>{t("UN/LOCODE (optional)")}<input value={form.unLocode} maxLength={6} disabled={!canManage}
                   onChange={e => setForm(value => ({ ...value, unLocode: e.target.value }))}
-                  className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+                  className={ui.input} />
               </label>
-              <label className="text-sm">{t("Latitude (optional)")}<input value={form.latitude} maxLength={12} disabled={!canManage}
+              <label className={ui.label}>{t("Latitude (optional)")}<input value={form.latitude} maxLength={12} disabled={!canManage}
                   inputMode="decimal" onChange={e => setForm(value => ({ ...value, latitude: e.target.value }))}
-                  className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+                  className={ui.input} />
               </label>
-              <label className="text-sm">{t("Longitude (optional)")}<input value={form.longitude} maxLength={12} disabled={!canManage}
+              <label className={ui.label}>{t("Longitude (optional)")}<input value={form.longitude} maxLength={12} disabled={!canManage}
                   inputMode="decimal" onChange={e => setForm(value => ({ ...value, longitude: e.target.value }))}
-                  className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+                  className={ui.input} />
               </label>
             </> : <>
-              <label className="text-sm">{t("IMO number (optional)")}<input value={form.imoNumber} maxLength={11} disabled={!canManage}
+              <label className={ui.label}>{t("IMO number (optional)")}<input value={form.imoNumber} maxLength={11} disabled={!canManage}
                   onChange={e => setForm(value => ({ ...value, imoNumber: e.target.value }))}
-                  className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+                  className={ui.input} />
               </label>
-              <label className="text-sm">{t("MMSI (optional)")}<input value={form.mmsi} maxLength={9} disabled={!canManage}
+              <label className={ui.label}>{t("MMSI (optional)")}<input value={form.mmsi} maxLength={9} disabled={!canManage}
                   onChange={e => setForm(value => ({ ...value, mmsi: e.target.value }))}
-                  className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+                  className={ui.input} />
               </label>
-              <label className="text-sm">{t("Flag country (optional)")}<input value={form.flagCountryCode} maxLength={2} disabled={!canManage}
+              <label className={ui.label}>{t("Flag country (optional)")}<input value={form.flagCountryCode} maxLength={2} disabled={!canManage}
                   onChange={e => setForm(value => ({ ...value, flagCountryCode: e.target.value }))}
-                  className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+                  className={ui.input} />
               </label>
             </>}
             <div className="sm:col-span-2 flex flex-wrap gap-2">
               {canManage && <button type="submit" disabled={busy || paging}
-                className="rounded bg-cyan-300 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">
+                className={ui.primary}>
                 {t(creating ? "Create reference" : "Save reference")}
               </button>}
-              <button type="button" className="rounded border border-slate-600 px-3 py-2 text-sm"
+              <button type="button" className={ui.secondary}
                 onClick={() => { setSelected(null); setCreating(false); }}>{t("Close details")}</button>
             </div>
           </form>
+          {formError && <p role="alert" className={ui.error}>{t(formError)}</p>}
         </div>}
-      {error && <p role="alert" className="mt-3 text-sm text-rose-300">{t(error)}</p>}
     </section>
   );
 }

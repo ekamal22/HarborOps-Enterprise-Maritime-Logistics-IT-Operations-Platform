@@ -1,8 +1,10 @@
 import { useI18n } from "../i18n/useI18n";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { organizationError, OrganizationRequestError } from "../auth/organizationClient";
+import { accessLost, isTransient, organizationError, OrganizationRequestError } from "../auth/organizationClient";
 import { listNotifications, notificationCount, updateNotification,
   type NotificationFilter, type NotificationItem } from "./notificationClient";
+import ErrorNotice from "../ui/ErrorNotice";
+import { ui } from "../ui/styles";
 
 export type NotificationTarget = {
   shipmentId: string;
@@ -10,13 +12,6 @@ export type NotificationTarget = {
   request: number;
   focusDetail?: boolean;
 };
-
-function revoked(error: unknown): boolean {
-  return error instanceof OrganizationRequestError &&
-    (error.status === 401 || error.code === "access_denied" ||
-      error.code === "organization_access_revoked" ||
-      error.code === "organization_selection_required");
-}
 
 export default function NotificationCenter({ organizationId, onAccessInvalidated,
   onOpen }: {
@@ -34,6 +29,9 @@ export default function NotificationCenter({ organizationId, onAccessInvalidated
   const [paging, setPaging] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [listFailed, setListFailed] = useState(false);
+  const itemsRef = useRef<NotificationItem[]>([]);
+  itemsRef.current = items;
   const serial = useRef(0);
   const openSerial = useRef(0);
   const mounted = useRef(true);
@@ -41,7 +39,7 @@ export default function NotificationCenter({ organizationId, onAccessInvalidated
   const pagingAbort = useRef<AbortController | null>(null);
 
   const invalidate = useCallback((cause: unknown) => {
-    if (revoked(cause)) onAccessInvalidated(organizationError(cause));
+    if (accessLost(cause)) onAccessInvalidated(organizationError(cause));
   }, [onAccessInvalidated]);
 
   const refresh = useCallback(async (quiet = false) => {
@@ -61,14 +59,18 @@ export default function NotificationCenter({ organizationId, onAccessInvalidated
         notificationCount(organizationId,controller.signal)
       ]);
       if (!mounted.current || serial.current !== run) return;
-      setItems(page.items);
+      setItems(page.items); setListFailed(false);
       setCursor(page.nextCursor);
       setUnread(count.unreadCount);
       setUnreadCapped(count.unreadCountCapped === true);
     } catch (cause) {
       if (!mounted.current || serial.current !== run ||
           controller.signal.aborted) return;
-      setItems([]); setCursor(null); setUnread(null); setUnreadCapped(false);
+      // A background refresh that got no answer does not empty a list that was already shown.
+      if (!(quiet && isTransient(cause) && itemsRef.current.length > 0)) {
+        setItems([]); setCursor(null); setUnread(null); setUnreadCapped(false);
+        setListFailed(true);
+      }
       setError(organizationError(cause));
       invalidate(cause);
     } finally {
@@ -145,54 +147,55 @@ export default function NotificationCenter({ organizationId, onAccessInvalidated
     }
   };
 
-  return <section className="mt-5 rounded-lg border border-slate-700 p-4"
+  return <section className={ui.module}
     aria-label={t("In-app shipment notifications")}>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h4 className="text-base font-semibold">{t("Shipment notifications")}{unread !== null
+    <div className={ui.bar}>
+      <h4 className={ui.h4}>{t("Shipment notifications")}{unread !== null
         ? " (" + t("{count} unread", {count:
             (locale === "en" ? String(unread) : number(unread)) + (unreadCapped ? "+" : "")
           }) + ")" : ""}
       </h4>
       <button type="button" onClick={() => void refresh()}
         disabled={loading || Boolean(busyId)}
-        className="rounded border border-slate-500 px-3 py-1 text-sm disabled:opacity-50">{t("Refresh notifications")}</button>
+        className={ui.secondary}>{t("Refresh notifications")}</button>
     </div>
-    <p className="mt-1 text-xs text-slate-400">{t("Based on the last recorded exception evaluation. These alerts do not confirm vessel movement or calculate ETA. Your read state does not change the exception.")}</p>
-    <label className="mt-3 block text-xs">{t("Show")}<select value={filter} onChange={event =>
+    <p className={ui.hint}>{t("Based on the last recorded exception evaluation. These alerts do not confirm vessel movement or calculate ETA. Your read state does not change the exception.")}</p>
+    <label className={ui.filter + " mt-3 sm:max-w-52"}>{t("Show")}<select value={filter} onChange={event =>
         setFilter(event.target.value as NotificationFilter)}
-        className="ml-2 rounded border border-slate-600 bg-slate-950 px-2 py-1">
+        className={ui.input}>
         {(["All","Unread","Read","Acknowledged"] as NotificationFilter[]).map(
           value => <option key={value} value={value}>{t(value)}</option>)}
       </select>
     </label>
-    {loading && <p role="status" className="mt-3 text-sm text-slate-300">{t("Loading notifications...")}</p>}
-    {error && <p role="alert" className="mt-3 text-xs text-amber-300">{t(error)}</p>}
-    {!loading && items.length === 0 && !error && <p className="mt-3 text-sm text-slate-400">{t("No notifications are available for this filter. This does not prove there are no exceptions.")}</p>}
+    {loading && <p role="status" className={ui.loading}>{t("Loading notifications...")}</p>}
+    {error && <ErrorNotice message={error} busy={loading}
+      onRetry={listFailed ? () => void refresh() : undefined} />}
+    {!loading && items.length === 0 && !error && <p className={ui.empty}>{t("No notifications are available for this filter. This does not prove there are no exceptions.")}</p>}
     <ul className="mt-3 space-y-2">
       {items.map(item => <li key={item.id}
-        className="rounded border border-slate-700 p-3 text-sm">
+        className={ui.row}>
         <p className="font-medium">{t(item.title)}</p>
         <p className="text-xs text-slate-400">
           {t(item.eventLabel)} | {date(item.createdAtUtc)} UTC |
           {" "}{t(item.acknowledgedAtUtc ? "Acknowledged" : item.readAtUtc ? "Read" : "Unread")}
         </p>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className={ui.actions + " mt-2"}>
           <button type="button" onClick={() =>
             onOpen({ shipmentId:item.shipmentId, exceptionId:item.exceptionId,
               request:++openSerial.current })}
-            className="rounded border border-slate-500 px-2 py-1 text-xs">{t("Open shipment exception")}</button>
+            className={ui.secondary}>{t("Open shipment exception")}</button>
           {!item.readAtUtc && <button type="button" disabled={Boolean(busyId)}
             onClick={() => void change(item,"MarkRead")}
-            className="rounded border border-cyan-500 px-2 py-1 text-xs disabled:opacity-50">{t("Mark read")}</button>}
+            className={ui.secondary}>{t("Mark read")}</button>}
           {!item.acknowledgedAtUtc && <button type="button"
             disabled={Boolean(busyId)} onClick={() => void change(item,"Acknowledge")}
-            className="rounded border border-slate-600 px-2 py-1 text-xs disabled:opacity-50">{t("Acknowledge notification")}</button>}
+            className={ui.secondary}>{t("Acknowledge notification")}</button>}
         </div>
       </li>)}
     </ul>
     {cursor && <button type="button" onClick={() => void loadMore()}
       disabled={loading || paging || Boolean(busyId)}
-      className="mt-3 rounded border border-slate-600 px-3 py-1 text-sm disabled:opacity-50">
+      className={ui.secondary + " mt-3"}>
       {t(paging ? "Loading..." : "Load more notifications")}
     </button>}
   </section>;

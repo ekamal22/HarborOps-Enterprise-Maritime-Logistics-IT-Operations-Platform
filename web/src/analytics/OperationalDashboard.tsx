@@ -4,6 +4,8 @@ import { organizationError, OrganizationRequestError } from "../auth/organizatio
 import { catalog, overview, type DrillSelection, type KpiCount,
   type KpiDefinition, type KpiFilterValues, type KpiReport } from "./analyticsClient";
 import KpiDrillPanel from "./KpiDrillPanel";
+import ErrorNotice from "../ui/ErrorNotice";
+import { ui } from "../ui/styles";
 
 const initial: KpiFilterValues = {
   fromDate: "", beforeDate: "", bucket: "day",
@@ -36,6 +38,8 @@ export default function OperationalDashboard({ organizationId, onAccessInvalidat
   const [report, setReport] = useState<KpiReport | null>(null);
   const [selection, setSelection] = useState<DrillSelection | null>(null);
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [catalogError, setCatalogError] = useState("");
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -51,6 +55,7 @@ export default function OperationalDashboard({ organizationId, onAccessInvalidat
 
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true); setCatalogError("");
     void catalog(organizationId, controller.signal).then(result => {
       if (!controller.signal.aborted) { setDefinitions(result.definitions); setAllowed(true); }
     }).catch(cause => {
@@ -58,12 +63,12 @@ export default function OperationalDashboard({ organizationId, onAccessInvalidat
       if (cause instanceof OrganizationRequestError && cause.code === "access_denied") {
         setAllowed(false);
       } else {
-        setError(organizationError(cause));
+        setCatalogError(organizationError(cause));
         denied(cause);
       }
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [organizationId, denied]);
+  }, [organizationId, denied, catalogAttempt]);
 
   const refresh = useCallback(async (filters: KpiFilterValues) => {
     abort.current?.abort();
@@ -111,49 +116,51 @@ export default function OperationalDashboard({ organizationId, onAccessInvalidat
     setSelection({ metricCode, dimension, bucketStartUtc, label });
   }
 
-  return <section aria-label={t("Operational KPI dashboard")} className="mt-6 rounded-xl border border-slate-700 bg-slate-900/80 p-4 sm:p-6">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><h3 className="text-xl font-semibold">{t("Operational KPIs")}</h3>
-        <p className="mt-1 text-xs text-slate-400">{t("Versioned source-reconciled reporting | m13-kpi-v1")}</p></div>
+  return <section aria-label={t("Operational KPI dashboard")} className={ui.module}>
+    <div className={ui.bar}>
+      <div><h4 className={ui.h4}>{t("Operational KPIs")}</h4>
+        <p className={ui.hint}>{t("Versioned source-reconciled reporting | m13-kpi-v1")}</p></div>
       <button type="button" onClick={() => void refresh(applied)} disabled={busy || allowed !== true}
-        className="rounded-lg border border-cyan-500 px-3 py-2 text-sm disabled:opacity-50">{t("Refresh report")}</button>
+        className={ui.secondary}>{t("Refresh report")}</button>
     </div>
     {loading && <p className="mt-3 text-sm" role="status">{t("Checking dashboard permissions...")}</p>}
-    {allowed === false && <p className="mt-3 rounded border border-amber-700 p-3 text-sm text-amber-200">{t("Dashboard access requires an active explicit read-only grant for an Auditor.")}</p>}
+    {catalogError && <ErrorNotice message={catalogError} busy={loading}
+      onRetry={() => setCatalogAttempt(value => value + 1)} />}
+    {allowed === false && <p className={ui.notice}>{t("Dashboard access requires an active explicit read-only grant for an Auditor.")}</p>}
     {allowed === true && <>
       <form onSubmit={apply} className="mt-5 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <label>{t("From (UTC, inclusive)")}<input type="date" value={draft.fromDate} onChange={e => setDraft(p => ({ ...p, fromDate: e.target.value }))}
-            className="mt-1 block w-full rounded border border-slate-600 bg-slate-950 p-2" />
+        <label className={ui.label}>{t("From (UTC, inclusive)")}<input type="date" value={draft.fromDate} onChange={e => setDraft(p => ({ ...p, fromDate: e.target.value }))}
+            className={ui.input} />
         </label>
-        <label>{t("Before (UTC, exclusive)")}<input type="date" value={draft.beforeDate} onChange={e => setDraft(p => ({ ...p, beforeDate: e.target.value }))}
-            className="mt-1 block w-full rounded border border-slate-600 bg-slate-950 p-2" />
+        <label className={ui.label}>{t("Before (UTC, exclusive)")}<input type="date" value={draft.beforeDate} onChange={e => setDraft(p => ({ ...p, beforeDate: e.target.value }))}
+            className={ui.input} />
         </label>
-        <label>{t("Trend bucket (UTC)")}<select value={draft.bucket} onChange={e => setDraft(p => ({ ...p, bucket: e.target.value as "day" | "week" }))}
-            className="mt-1 block w-full rounded border border-slate-600 bg-slate-950 p-2">
+        <label className={ui.label}>{t("Trend bucket (UTC)")}<select value={draft.bucket} onChange={e => setDraft(p => ({ ...p, bucket: e.target.value as "day" | "week" }))}
+            className={ui.input}>
             <option value="day">{t("Daily")}</option><option value="week">{t("Weekly")}</option>
           </select>
         </label>
-        <label>{t("Record source")}<select value={draft.recordSource} onChange={e => setDraft(p => ({ ...p, recordSource: e.target.value as KpiFilterValues["recordSource"] }))}
-            className="mt-1 block w-full rounded border border-slate-600 bg-slate-950 p-2">
+        <label className={ui.label}>{t("Record source")}<select value={draft.recordSource} onChange={e => setDraft(p => ({ ...p, recordSource: e.target.value as KpiFilterValues["recordSource"] }))}
+            className={ui.input}>
             <option value="">{t("All sources")}</option><option value="UserProvided">{t("User provided")}</option>
             <option value="Synthetic">{t("Synthetic")}</option>
           </select>
         </label>
         {(["originPortId", "destinationPortId", "voyageId"] as const).map(key =>
-          <label key={key}>{t(key === "voyageId" ? "Voyage ID" : key === "originPortId" ? "Origin port ID" : "Destination port ID")}
+          <label key={key} className={ui.label}>{t(key === "voyageId" ? "Voyage ID" : key === "originPortId" ? "Origin port ID" : "Destination port ID")}
             <input type="text" value={draft[key]} placeholder={t("Optional UUID")}
               onChange={e => setDraft(p => ({ ...p, [key]: e.target.value }))}
-              className="mt-1 block w-full rounded border border-slate-600 bg-slate-950 p-2" />
+              className={ui.input} />
           </label>)}
         <div className="flex items-end gap-2">
-          <button disabled={busy} className="rounded bg-cyan-300 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">{t("Apply filters")}</button>
+          <button type="submit" disabled={busy} className={ui.primary}>{t("Apply filters")}</button>
           <button type="button" onClick={() => { setDraft(initial); setApplied({ ...initial }); }}
-            className="rounded border border-slate-600 px-3 py-2">{t("Reset")}</button>
+            className={ui.secondary}>{t("Reset")}</button>
         </div>
       </form>
       <p className="mt-2 text-xs text-slate-400">{t("Leave both dates blank for the previous seven complete UTC days. Current risk values are evaluated when the report is built, not reconstructed for the date range.")}</p>
       {busy && <p className="mt-4 text-sm" role="status">{t("Building an isolated report snapshot...")}</p>}
-      {error && <p className="mt-4 rounded border border-rose-700 p-3 text-sm text-rose-200" role="alert">{t(error)}</p>}
+      {error && <p className={ui.error} role="alert">{t(error)}</p>}
       {report && <>
         <div className="mt-5 border-y border-slate-700 py-3 text-xs text-slate-400">
           <p>{t("Period:")} {fmt(report.fromUtc)} {t("to")} {fmt(report.beforeUtc)} {t("(end exclusive)")}</p>
@@ -170,24 +177,24 @@ export default function OperationalDashboard({ organizationId, onAccessInvalidat
               : den !== null && ["K05", "K06", "K13"].includes(d.code)
                 ? percent(n, den) : number(n);
             return <button type="button" key={d.code} onClick={() => select(d.code, d.label)}
-              className="rounded-lg border border-slate-700 bg-slate-950/80 p-4 text-left hover:border-cyan-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
+              className="rounded-lg border border-slate-700 bg-slate-950/80 p-4 text-left hover:border-cyan-400">
               <span className="text-xs uppercase tracking-wide text-slate-400">{t(d.label)}</span>
               <span className="mt-2 block text-2xl font-semibold text-cyan-200">{t(value)}</span>
               {den !== null && <span className="mt-1 block text-xs text-slate-400">{number(n)} / {number(den)} {["K07","K08","K09","K10"].includes(d.code) ? t("evaluated") : ""}</span>}
               {partial && ["K07", "K08", "K09", "K10", "K11"].includes(d.code) &&
                 <span className="mt-1 block text-xs text-amber-300">{t("Partial assessment. Zero is not confirmed risk-free.")}</span>}
-              <span className="mt-2 block text-xs text-slate-500">{t(d.description)}</span>
+              <span className="mt-2 block text-xs text-slate-400">{t(d.description)}</span>
             </button>;
           })}
         </div>
         <section className="mt-6">
-          <h4 className="font-semibold">{t("Current workflow distribution")}</h4>
-          <p className="mt-1 text-xs text-slate-400">{t("Unarchived shipments only. Total")} {number(denominator("D01"))}.</p>
+          <h5 className={ui.h5}>{t("Current workflow distribution")}</h5>
+          <p className={ui.hint}>{t("Unarchived shipments only. Total")} {number(denominator("D01"))}.</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             {statuses.map(status => {
               const n = count(report.counts, "K02", status);
-              return <button key={status} onClick={() => select("K02", "Workflow: " + status, status)}
-                className="rounded border border-slate-700 bg-slate-950 p-3 text-left text-sm hover:border-cyan-500">
+              return <button type="button" key={status} onClick={() => select("K02", "Workflow: " + status, status)}
+                className="rounded border border-slate-700 bg-slate-950 p-3 text-left text-sm hover:border-cyan-400">
                 <span>{t(status)}</span><span className="float-right font-semibold">{number(n)}</span>
                 {/* A vector bar uses an SVG width attribute, with no inline style. */}
                 <svg className="mt-2 block h-1.5 w-full rounded" viewBox="0 0 100 1"
@@ -201,29 +208,29 @@ export default function OperationalDashboard({ organizationId, onAccessInvalidat
           </div>
         </section>
         <section className="mt-6">
-          <h4 className="font-semibold">{t("Assessment quality")}</h4>
+          <h5 className={ui.h5}>{t("Assessment quality")}</h5>
           <p className="mt-2 text-sm text-slate-400">
             {number(denominator("K14"))} {t("distinct eligible shipments have missing, stale or unknown evidence.")}
             {" "}{t(partial ? " Risk figures are not complete." : " Current assessment coverage is complete for eligible shipments.")}
           </p>
           <dl className="mt-3 grid gap-2 sm:grid-cols-2">
             {Object.entries(qualityLabels).map(([code, label]) =>
-              <div key={code} className="rounded border border-slate-700 p-3 text-sm">
+              <div key={code} className={ui.row}>
                 <dt className="text-slate-400">{t(label)}</dt><dd className="mt-1 font-semibold">{number(denominator(code))}</dd>
               </div>)}
           </dl>
-          <p className="mt-2 text-xs text-slate-500">{t("An individual shipment may have more than one evidence-quality reason.")}</p>
+          <p className="mt-2 text-xs text-slate-400">{t("An individual shipment may have more than one evidence-quality reason.")}</p>
           <p className="mt-2 text-xs text-slate-400">{t("Completed workflows excluded from arrival percentage:")} {number(Math.max(0, denominator("K03") - denominator("D05")))}. {t("These completed workflows lack a proven planned arrival or recorded Arrived transition.")}</p>
         </section>
         <section className="mt-6">
-          <h4 className="font-semibold">{t("Exception occurrence openings")}</h4>
-          <p className="mt-1 text-xs text-slate-400">{t("Recorded openings by UTC")} {t(report.bucket === "day" ? "Daily" : "Weekly")}, {t("not reconstructed historical open status.")}</p>
-          {exceptionTrend.length === 0 && <p className="mt-3 text-sm text-slate-400">{t("No recorded openings in this window.")}</p>}
+          <h5 className={ui.h5}>{t("Exception occurrence openings")}</h5>
+          <p className={ui.hint}>{t("Recorded openings by UTC")} {t(report.bucket === "day" ? "Daily" : "Weekly")}, {t("not reconstructed historical open status.")}</p>
+          {exceptionTrend.length === 0 && <p className={ui.empty}>{t("No recorded openings in this window.")}</p>}
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {exceptionTrend.map(row => <button
               key={row.dimension + row.bucketStartUtc} type="button"
               onClick={() => select("K12", row.dimension + " openings", row.dimension, row.bucketStartUtc)}
-              className="rounded border border-slate-700 bg-slate-950 p-3 text-left text-sm hover:border-cyan-500">
+              className="rounded border border-slate-700 bg-slate-950 p-3 text-left text-sm hover:border-cyan-400">
               <span className="block text-slate-400">{row.bucketStartUtc ? fmt(row.bucketStartUtc) : t("Unknown bucket")}</span>
               <span className="mt-1 block">{t(row.dimension)}: <strong>{number(row.count)}</strong></span>
             </button>)}

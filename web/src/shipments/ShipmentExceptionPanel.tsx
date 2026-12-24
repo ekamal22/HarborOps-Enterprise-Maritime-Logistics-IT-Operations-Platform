@@ -1,6 +1,8 @@
 import { useI18n } from "../i18n/useI18n";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getJson, mutate, organizationError, OrganizationRequestError } from "../auth/organizationClient";
+import { accessLost, getJson, mutate, organizationError, OrganizationRequestError } from "../auth/organizationClient";
+import ErrorNotice from "../ui/ErrorNotice";
+import { ui } from "../ui/styles";
 
 type ExceptionRow = {
   id: string; organizationId: string; shipmentId: string; ruleCode: string;
@@ -31,13 +33,6 @@ const descriptions: Record<string, string> = {
   DepartureSlippageRisk: "Recorded workflow departure suggests a schedule risk"
 };
 
-function revoked(cause: unknown): boolean {
-  return cause instanceof OrganizationRequestError &&
-    (cause.status === 401 || cause.code === "access_denied" ||
-      cause.code === "organization_access_revoked" ||
-      cause.code === "organization_selection_required");
-}
-
 export default function ShipmentExceptionPanel({ organizationId, shipmentId, isManager,
   focusExceptionId, focusRequest, onAccessInvalidated }: {
   organizationId: string; shipmentId: string; isManager: boolean;
@@ -56,18 +51,20 @@ export default function ShipmentExceptionPanel({ organizationId, shipmentId, isM
   const [paging, setPaging] = useState(false);
   const [historyPaging, setHistoryPaging] = useState(false);
   const [error, setError] = useState("");
+  const [listFailed, setListFailed] = useState(false);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
   const [message, setMessage] = useState("");
   const serial = useRef(0);
   const detailSerial = useRef(0);
 
   const invalidate = useCallback((cause: unknown) => {
-    if (revoked(cause)) onAccessInvalidated(organizationError(cause));
+    if (accessLost(cause)) onAccessInvalidated(organizationError(cause));
   }, [onAccessInvalidated]);
 
   const refresh = useCallback(async () => {
     const run = ++serial.current;
     detailSerial.current++;
-    setLoading(true); setError(""); setDetail(null); setCursor(null);
+    setLoading(true); setError(""); setListFailed(false); setDetail(null); setCursor(null);
     setHistoryPaging(false);
     try {
       const page = await getJson<ExceptionPage>(shipmentRoot + "/exceptions?limit=25");
@@ -75,7 +72,7 @@ export default function ShipmentExceptionPanel({ organizationId, shipmentId, isM
       setRows(page.items); setCursor(page.nextCursor);
     } catch (cause) {
       if (run !== serial.current) return;
-      setRows([]); setError(organizationError(cause)); invalidate(cause);
+      setRows([]); setListFailed(true); setError(organizationError(cause)); invalidate(cause);
     } finally {
       if (run === serial.current) setLoading(false);
     }
@@ -114,6 +111,9 @@ export default function ShipmentExceptionPanel({ organizationId, shipmentId, isM
       setError(organizationError(cause)); invalidate(cause);
     } finally { setBusy(false); }
   };
+
+  // The panel opens below the list, so the keyboard focus follows it.
+  useEffect(() => { if (detail) detailHeading.current?.focus(); }, [detail?.exception.id]);
 
   const showDetail = async (id: string) => {
     setError(""); setDetail(null); setHistoryPaging(false);
@@ -191,27 +191,28 @@ export default function ShipmentExceptionPanel({ organizationId, shipmentId, isM
     } finally { setBusy(false); }
   };
 
-  return <section className="mt-4 rounded border border-slate-700 p-3"
+  return <section className={ui.panel}
     aria-label={t("Shipment exceptions")}>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h6 className="font-medium">{t("Shipment exceptions")}</h6>
-      <div className="flex flex-wrap gap-2">
+    <div className={ui.bar}>
+      <h6 className={ui.h6}>{t("Shipment exceptions")}</h6>
+      <div className={ui.actions}>
         <button type="button" disabled={loading || busy || paging} onClick={() => void refresh()}
-          className="rounded border border-slate-500 px-2 py-1 text-xs">{t("Refresh exceptions")}</button>
+          className={ui.secondary}>{t("Refresh exceptions")}</button>
         {isManager && <button type="button" disabled={loading || busy}
           onClick={() => void evaluate()}
-          className="rounded border border-cyan-500 px-2 py-1 text-xs disabled:opacity-50">{t("Reevaluate rules")}</button>}
+          className={ui.secondary}>{t("Reevaluate rules")}</button>}
       </div>
     </div>
-    <p className="mt-1 text-xs text-slate-400">
+    <p className={ui.hint}>
       {t("These rule outcomes use manual workflow records and accepted equipment observations. Schedule overdue does not establish a physical delay, and no ETA is calculated. Results reflect the last evaluation and may be stale until reevaluated. Exception status is live and can change while you move between pages.")}
     </p>
-    {loading && <p role="status" className="mt-2 text-xs">{t("Loading exceptions...")}</p>}
-    {message && <p role="status" className="mt-2 text-xs text-cyan-300">{t(message)}</p>}
-    {error && <p role="alert" className="mt-2 text-xs text-amber-300">{t(error)}</p>}
-    {!loading && rows.length === 0 && <p className="mt-2 text-xs text-slate-400">{t("No recorded exception occurrences. This does not prove that no risk exists.")}</p>}
+    {loading && <p role="status" className={ui.loading}>{t("Loading exceptions...")}</p>}
+    {message && <p role="status" className={ui.success}>{t(message)}</p>}
+    {error && <ErrorNotice message={error} busy={loading}
+      onRetry={listFailed ? () => void refresh() : undefined} />}
+    {!loading && !listFailed && rows.length === 0 && <p className={ui.empty}>{t("No recorded exception occurrences. This does not prove that no risk exists.")}</p>}
     <ul className="mt-3 space-y-2">{rows.map(item =>
-      <li key={item.id} className="rounded border border-slate-700 p-3 text-xs">
+      <li key={item.id} className={ui.row}>
         <strong>{t(descriptions[item.ruleCode] ?? item.ruleCode)}</strong>
         <span className="ml-2">{t(item.condition)} / {t(item.state === "Acknowledged" ? "Exception acknowledged" : item.state)}</span>
         <p className="mt-1 text-slate-400">{t("Severity:")} {t(item.severity)} | {t("Evidence:")} {t(item.confidence)}</p>
@@ -221,39 +222,39 @@ export default function ShipmentExceptionPanel({ organizationId, shipmentId, isM
         <p className="text-slate-400">{t("Evaluated:")} {date(item.lastEvaluatedAtUtc)} UTC</p>
         {item.thresholdAtUtc && <p className="text-slate-400">{t("Rule threshold:")} {date(item.thresholdAtUtc)} UTC
         </p>}
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className={ui.actions + " mt-2"}>
           <button type="button" onClick={() => void showDetail(item.id)}
-            className="rounded border border-slate-500 px-2 py-1">{t("View history")}</button>
+            className={ui.secondary}>{t("View history")}</button>
           {isManager && item.state !== "Resolved" && <>
             <label className="sr-only" htmlFor={"reason-" + item.id}>{t("Disposition reason")}</label>
             <input id={"reason-" + item.id} value={reasons[item.id] ?? ""} maxLength={240}
               onChange={e => setReasons(old => ({ ...old, [item.id]: e.target.value }))}
               placeholder={t("Disposition reason (8 to 240 characters)")}
-              className="min-w-60 flex-1 rounded bg-slate-950 px-2 py-1" />
+              className={ui.input + " sm:mt-0 sm:w-auto sm:min-w-60 sm:flex-1"} />
             {item.state === "Open" && item.condition === "Active" &&
               <button type="button" disabled={busy || (reasons[item.id] ?? "").trim().length < 8}
                 onClick={() => void act(item, "Acknowledge")}
-                className="rounded border border-cyan-500 px-2 py-1 disabled:opacity-50">{t("Acknowledge")}</button>}
+                className={ui.secondary}>{t("Acknowledge")}</button>}
             {item.state === "Acknowledged" && (item.condition === "Inactive" ||
               (item.ruleCode === "RecordedArrivalLate" && item.condition === "Active")) &&
               <button type="button" disabled={busy || (reasons[item.id] ?? "").trim().length < 8}
                 onClick={() => void act(item, "Resolve")}
-                className="rounded border border-slate-500 px-2 py-1 disabled:opacity-50">{t("Resolve")}</button>}
+                className={ui.secondary}>{t("Resolve")}</button>}
           </>}
         </div>
       </li>)}</ul>
     {cursor && <button type="button" disabled={paging || busy || loading}
-      onClick={() => void more()} className="mt-3 rounded border border-slate-500 px-2 py-1 text-xs">
+      onClick={() => void more()} className={ui.secondary + " mt-3"}>
       {t(paging ? "Loading..." : "Load more exceptions")}
     </button>}
-    {detail && <div className="mt-3 rounded bg-slate-900 p-3 text-xs">
-      <div className="flex items-center justify-between">
-        <strong>{t("Exception #")} {number(detail.exception.occurrence)} {t("history")}</strong>
+    {detail && <div className={ui.detail + " text-xs"}>
+      <div className={ui.bar}>
+        <h6 ref={detailHeading} tabIndex={-1} className={ui.h6}>{t("Exception #")} {number(detail.exception.occurrence)} {t("history")}</h6>
         <button type="button" onClick={() => {
           detailSerial.current++;
           setDetail(null);
           setHistoryPaging(false);
-        }} className="rounded border border-slate-500 px-2 py-1">{t("Close")}</button>
+        }} className={ui.secondary}>{t("Close")}</button>
       </div>
       {detail.nextHistoryCursor && <p role="status" className="mt-2 text-amber-300">{t("Showing")} {number(detail.history.length)} {t("history entries. Additional retained records are available.")}
       </p>}
@@ -267,7 +268,7 @@ export default function ShipmentExceptionPanel({ organizationId, shipmentId, isM
         </li>)}</ol>
       {detail.nextHistoryCursor && <button type="button" disabled={historyPaging || loading}
         onClick={() => void moreHistory()}
-        className="mt-3 rounded border border-slate-500 px-2 py-1 disabled:opacity-50">
+        className={ui.secondary + " mt-3"}>
         {t(historyPaging ? "Loading history..." : "Load more history")}
       </button>}
     </div>}

@@ -1,27 +1,38 @@
 import { useI18n } from "../i18n/useI18n";
 import { useEffect, useState, type FormEvent } from "react";
-import { organizationError, OrganizationRequestError, type Membership } from "../auth/organizationClient";
+import { accessLost, organizationError, OrganizationRequestError, type Membership } from "../auth/organizationClient";
 import { auditorGrants, setAuditorGrant, type KpiGrant } from "./analyticsClient";
+import ErrorNotice from "../ui/ErrorNotice";
+import { ui } from "../ui/styles";
 
 export default function KpiGrantPanel({ organizationId, members, onAccessInvalidated }: {
   organizationId: string; members: Membership[];
   onAccessInvalidated: (message: string) => void;
 }) {
-  const { t, date, number, locale } = useI18n();
+  const { t, number } = useI18n();
   const [grants, setGrants] = useState<KpiGrant[]>([]);
   const [target, setTarget] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true); setListError("");
     void auditorGrants(organizationId, controller.signal)
       .then(r => { if (!controller.signal.aborted) setGrants(r.grants); })
-      .catch(cause => { if (!controller.signal.aborted) setError(organizationError(cause)); });
+      .catch(cause => {
+        if (controller.signal.aborted) return;
+        setListError(organizationError(cause));
+        if (accessLost(cause)) onAccessInvalidated(organizationError(cause));
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [organizationId]);
+  }, [organizationId, onAccessInvalidated, attempt]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -43,39 +54,42 @@ export default function KpiGrantPanel({ organizationId, members, onAccessInvalid
         onAccessInvalidated(organizationError(cause));
     } finally { setBusy(false); }
   }
-  return <section className="mt-5 rounded border border-slate-700 p-4" aria-label={t("KPI Auditor grants")}>
-    <h4 className="font-semibold">{t("KPI read-only Auditor grants")}</h4>
-    <p className="mt-1 text-xs text-slate-400">{t("Only active Auditors with an explicit grant can view operational reports. This does not grant exports, edits or notification access.")}</p>
-    <form onSubmit={e => void submit(e)} className="mt-3 flex flex-wrap items-end gap-3 text-sm">
-      <label>{t("Auditor account")}<select value={target} onChange={e => setTarget(e.target.value)}
-          className="mt-1 block max-w-sm rounded border border-slate-600 bg-slate-950 p-2">
+  return <section className={ui.module} aria-label={t("KPI Auditor grants")}>
+    <h4 className={ui.h4}>{t("KPI read-only Auditor grants")}</h4>
+    <p className={ui.hint}>{t("Only active Auditors with an explicit grant can view operational reports. This does not grant exports, edits or notification access.")}</p>
+    <form onSubmit={e => void submit(e)} className={ui.filters}>
+      <label className={ui.filter}>{t("Auditor account")}<select value={target} onChange={e => setTarget(e.target.value)}
+          className={ui.input}>
           <option value="">{t("Select Auditor")}</option>
           {members.filter(m => m.role === "Auditor" && m.status === "Active").map(m =>
             <option key={m.userId} value={m.userId}>{m.displayName} ({m.email})</option>)}
         </select>
       </label>
-      <label>{t("Or enter Auditor UUID")}<input type="text" value={target} placeholder={t("Account UUID")}
+      <label className={ui.filter}>{t("Or enter Auditor UUID")}<input type="text" value={target} placeholder={t("Account UUID")}
           onChange={e => setTarget(e.target.value)}
-          className="mt-1 block max-w-sm rounded border border-slate-600 bg-slate-950 p-2" />
+          className={ui.input} />
       </label>
-      <label>{t("Access")}<select value={enabled ? "enable" : "disable"}
+      <label className={ui.filter}>{t("Access")}<select value={enabled ? "enable" : "disable"}
           onChange={e => setEnabled(e.target.value === "enable")}
-          className="mt-1 block rounded border border-slate-600 bg-slate-950 p-2">
+          className={ui.input}>
           <option value="enable">{t("Grant read-only")}</option>
           <option value="disable">{t("Revoke")}</option>
         </select>
       </label>
-      <button disabled={busy || !target}
-        className="rounded border border-cyan-500 px-3 py-2 disabled:opacity-50">
+      <button type="submit" disabled={busy || !target}
+        className={ui.primary}>
         {t(busy ? "Saving..." : "Save grant")}
       </button>
     </form>
-    {error && <p role="alert" className="mt-3 text-sm text-rose-300">{t(error)}</p>}
-    {notice && <p role="status" className="mt-3 text-sm text-cyan-300">{t(notice)}</p>}
+    {error && <p role="alert" className={ui.error}>{t(error)}</p>}
+    {notice && <p role="status" className={ui.success}>{t(notice)}</p>}
+    {loading && <p className={ui.loading}>{t("Loading grants...")}</p>}
+    {listError && <ErrorNotice message={listError} busy={loading} onRetry={() => setAttempt(value => value + 1)} />}
+    {!loading && !listError && grants.length === 0 && <p className={ui.empty}>{t("No Auditor has a KPI grant.")}</p>}
     <ul className="mt-3 space-y-2 text-xs">
       {grants.map(g => <li key={g.userId} className="break-all text-slate-400">
         {members.find(m => m.userId === g.userId)?.displayName ?? g.userId}:
-        <strong className={g.active ? "text-cyan-300" : "text-slate-500"}>
+        <strong className={g.active ? "text-cyan-300" : "text-slate-400"}>
           {t(g.active ? " Enabled" : " Revoked")}
         </strong>
         <span>{t("(version")} {number(g.version)})</span>

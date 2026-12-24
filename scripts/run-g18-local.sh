@@ -115,20 +115,20 @@ case "$stage" in
     record web-tests "$(cat "$ev/web-test.exit")"
     run web-build npm --prefix web run build ;;
   m18-integration)
-    c="ho-verify-g18-$attempt-m18"; db "$c" 55441 || { record m18-integration 1; exit 1; }
-    ( export HARBOROPS_TEST_DB="$(conn 55441)" HARBOROPS_G12_EXCLUSIVE_POSTGRES=1
+    c="ho-verify-g18-$attempt-m18"; db "$c" 55641 || { record m18-integration 1; exit 1; }
+    ( export HARBOROPS_TEST_DB="$(conn 55641)" HARBOROPS_G12_EXCLUSIVE_POSTGRES=1
       itest m18-integration 'FullyQualifiedName~M18&FullyQualifiedName!~M18BrowserSeed' m18-integration )
     drop "$c" m18-integration ;;
   regress-a)
     # Every integration class except the three heavy M13 load classes, M18 included, on one database.
     # The database is kept for audit-order.
-    c="ho-verify-g18-$attempt-regress-a"; db "$c" 55442 || { record regress-a 1; exit 1; }
-    ( export HARBOROPS_TEST_DB="$(conn 55442)" HARBOROPS_G12_EXCLUSIVE_POSTGRES=1 HARBOROPS_G13_EXCLUSIVE_POSTGRES=1
+    c="ho-verify-g18-$attempt-regress-a"; db "$c" 55642 || { record regress-a 1; exit 1; }
+    ( export HARBOROPS_TEST_DB="$(conn 55642)" HARBOROPS_G12_EXCLUSIVE_POSTGRES=1 HARBOROPS_G13_EXCLUSIVE_POSTGRES=1
       itest regress-a "$light" regress-a ) ;;
   audit-order)
     # The allowlist test reads every audit row; run it again after M13 and M18 have written theirs.
     c="ho-verify-g18-$attempt-regress-a"
-    ( export HARBOROPS_TEST_DB="$(conn 55442)"
+    ( export HARBOROPS_TEST_DB="$(conn 55642)"
       itest audit-order 'FullyQualifiedName~AuditHardeningTests.AuditMetadataKeysAndFieldNamesStayWithinTheFixedAllowlist' audit-order )
     docker exec "$c" psql -U harborops -d harborops_integration -Atc \
       "SELECT event_type, count(*) FROM audit_entries WHERE event_type='analytics.grant_updated' OR event_type LIKE 'incident.%' GROUP BY 1 ORDER BY 1" > "$ev/audit-order-events.txt"
@@ -137,29 +137,29 @@ case "$stage" in
     drop "$c" regress-a ;;
   regress-b)
     # Heavy load classes alone on disk so a long load run cannot skew the rest.
-    load regress-b 55443 "$heavy" regress-b ;;
+    load regress-b 55643 "$heavy" regress-b ;;
   crash-probe)
-    c="ho-verify-g18-$attempt-crash"; diskdb "$c" 55444 || { record crash-probe 1; exit 1; }
+    c="ho-verify-g18-$attempt-crash"; diskdb "$c" 55644 || { record crash-probe 1; exit 1; }
     rm -rf "$repo/.verification/g13-g15-crash"
-    ( export HARBOROPS_TEST_DB="$(conn 55444);Pooling=false" HARBOROPS_G13_EXCLUSIVE_POSTGRES=1 \
+    ( export HARBOROPS_TEST_DB="$(conn 55644);Pooling=false" HARBOROPS_G13_EXCLUSIVE_POSTGRES=1 \
         HARBOROPS_G13_G15_CRASH_PROBE=1 HARBOROPS_CRASH_SCOPE=combined HARBOROPS_EXCLUSIVE_PG_CONTAINER="$c"
       run crash-probe python3 scripts/g13-g15-process-crash.py )
     mkdir -p "$ev/crash"; cp -r "$repo/.verification/g13-g15-crash/." "$ev/crash/"
     drop "$c" crash-probe ;;
   m12-plan)
     mkdir -p "$ev/m12-plan"
-    load m12-plan 55445 'FullyQualifiedName~M12QueryPlanEvidenceTests' m12-plan \
+    load m12-plan 55645 'FullyQualifiedName~M12QueryPlanEvidenceTests' m12-plan \
       HARBOROPS_G12_EXCLUSIVE_POSTGRES=1 HARBOROPS_PLAN_EVIDENCE_DIR="$ev/m12-plan" ;;
   m15-fanout)
-    load m15-fanout 55446 'FullyQualifiedName~M15FanoutLoadTests' m15-fanout HARBOROPS_G15_EXCLUSIVE_FANOUT=1 ;;
+    load m15-fanout 55646 'FullyQualifiedName~M15FanoutLoadTests' m15-fanout HARBOROPS_G15_EXCLUSIVE_FANOUT=1 ;;
   m15-scale)
-    load m15-scale 55447 'FullyQualifiedName~M15ScaleLoadTests' m15-scale HARBOROPS_G15_EXCLUSIVE_SCALE=1 ;;
+    load m15-scale 55647 'FullyQualifiedName~M15ScaleLoadTests' m15-scale HARBOROPS_G15_EXCLUSIVE_SCALE=1 ;;
   regression-accounting)
     run regression-accounting node scripts/g18-regression-accounting.mjs --evidence "$ev" ;;
   browsers)
-    c="ho-verify-g18-$attempt-browser"; db "$c" 55450 || { record browsers 1; exit 1; }
+    c="ho-verify-g18-$attempt-browser"; db "$c" 55650 || { record browsers 1; exit 1; }
     fixture="$priv/browser-fixture.json"
-    seed 55450 "$fixture" browser || { drop "$c" browser; record browsers 1; exit 1; }
+    seed 55650 "$fixture" browser || { drop "$c" browser; record browsers 1; exit 1; }
     run browser-web-build env VITE_M18_ENABLED=true bash -c "cd web && npx vite build --outDir '$priv/dist' --emptyOutDir"
     run browser-deps npm --prefix tests/browser ci --no-audit --no-fund
     if curl -s -o /dev/null --max-time 2 http://127.0.0.1:8080/ || curl -s -o /dev/null --max-time 2 http://127.0.0.1:15183/; then
@@ -184,16 +184,16 @@ case "$stage" in
     record browsers "$failed"
     drop "$c" browser ;;
   journey)
-    c="ho-verify-g18-$attempt-journey"; db "$c" 55451 || { record journey 1; exit 1; }
+    c="ho-verify-g18-$attempt-journey"; db "$c" 55651 || { record journey 1; exit 1; }
     fixture="$priv/journey-fixture.json"
-    seed 55451 "$fixture" journey || { drop "$c" journey; record journey 1; exit 1; }
+    seed 55651 "$fixture" journey || { drop "$c" journey; record journey 1; exit 1; }
     api_start 8081 "$fixture" "$ev/journey-api.log" || { record journey 1; drop "$c" journey; exit 1; }
     run journey node scripts/g18-fault-journey.mjs --base http://127.0.0.1:8081 --fixture "$fixture" --db-container "$c" --out "$ev/journey.json"
     api_stop
     drop "$c" journey ;;
   mutations)
     mkdir -p "$ev/mutations" /work/mut; rm -rf /work/mut/*; git worktree prune
-    run mutations node scripts/run-g18-mutations.mjs --sha "$sha" --out "$ev/mutations" --worktrees /work/mut
+    run mutations node scripts/run-g18-mutations.mjs --sha "$sha" --out "$ev/mutations" --worktrees /work/mut --port 55630
     cp "$ev/mutations/mutation-results.jsonl" "$ev/mutation-results.jsonl"
     node -e 'const r=require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n").map(JSON.parse);const bad=r.filter(x=>!x.matches_expectation);console.log(r.length+" mutants, "+bad.length+" unexpected");process.exit(bad.length||!r.length?1:0)' "$ev/mutation-results.jsonl" >> "$ev/mutations.log" 2>&1
     record mutations-as-expected $?

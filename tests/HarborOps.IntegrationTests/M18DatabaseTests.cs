@@ -48,7 +48,7 @@ public sealed class M18DatabaseTests
                 WHERE n.nspname='public' AND c.relname=@t AND c.relrowsecurity AND c.relforcerowsecurity
                 """, ("t", table)));
             Assert.Equal(1L, await w.Scalar<long>(
-                "SELECT count(*) FROM pg_policies WHERE tablename=@t AND policyname='m18_tenant_scope' AND cmd='ALL'", ("t", table)));
+                "SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename=@t AND policyname='m18_tenant_scope' AND cmd='ALL'", ("t", table)));
             Assert.NotEqual("harborops_api", await w.Scalar<string>("SELECT tableowner FROM pg_tables WHERE tablename=@t", ("t", table)));
         }
         foreach (var table in History)

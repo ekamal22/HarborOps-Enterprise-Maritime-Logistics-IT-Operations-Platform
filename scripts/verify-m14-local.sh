@@ -17,7 +17,7 @@ rehearsal="${HARBOROPS_M14_REHEARSAL:-0}"
 if [[ "$rehearsal" != 1 && -n "$(git status --porcelain)" ]]; then echo "Clean checkout required" >&2; exit 2; fi
 evidence="$root/evidence/$sha"
 [[ "$rehearsal" == 1 ]] && evidence="$root/dev"
-mkdir -p "$evidence/trx" "$root/cache/tmp" "$root/cache/npm" "$root/cache/nuget" "$root/cache/dotnet-home" "$root/private"
+mkdir -p "$evidence/trx" "$root/cache/tmp" "$root/cache/npm" "$root/cache/nuget" "$root/cache/dotnet-home" "$root/private/evidence"
 export TMPDIR="$root/cache/tmp" TMP="$root/cache/tmp" TEMP="$root/cache/tmp" npm_config_cache="$root/cache/npm"
 lock=/e/HarborOps-Verification/program/locks/heavy
 pg=ho-m14-pg
@@ -27,7 +27,7 @@ have_lock=0
 
 take_lock() {
   [[ "$have_lock" == 1 ]] && return 0
-  until mkdir "$lock" 2>/dev/null; do sleep 30; done
+  until mkdir "$lock" 2>/dev/null; do sleep 5; done
   have_lock=1
   echo "ho-m14 $(date -Iseconds) $1" > "$lock/holder"
 }
@@ -144,7 +144,9 @@ stage_browsers() {
   step organizations bootstrap_organizations
   step browser-dependencies docker run --rm -v "$repo:/repo" -w /repo/tests/browser "$browser_image" npm ci --no-audit --no-fund
   step offline-proof offline_proof
-  step browser-fixtures browser "cd /repo && node scripts/prepare-m3-browser-fixtures.mjs && node scripts/prepare-m4-browser-fixtures.mjs && node scripts/prepare-m5-browser-fixtures.mjs && node scripts/prepare-m6-browser-fixtures.mjs && node scripts/prepare-m14-browser-fixtures.mjs" || return 1
+  step browser-fixtures browser "cd /repo && node scripts/prepare-m3-browser-fixtures.mjs && node scripts/prepare-m4-browser-fixtures.mjs && node scripts/prepare-m5-browser-fixtures.mjs && node scripts/prepare-m6-browser-fixtures.mjs" || return 1
+  restart_api
+  step browser-fixtures-m14 browser "cd /repo && node scripts/prepare-m14-browser-fixtures.mjs" || return 1
   step browsers run_browsers
   step compose-logs compose logs --no-color --timestamps
   remove_stack
@@ -184,7 +186,7 @@ bootstrap_organizations() {
 browser() {
   # Fixture session state stays in the private folder, outside the evidence set.
   docker run --rm --ipc=host --network "container:ho-m14-web-1" -v "$repo:/repo" -w /repo/tests/browser \
-    -v "$root/private:/private" -e HARBOROPS_VERIFICATION_ROOT=/private -e HARBOROPS_SOURCE_SHA \
+    -v "$root/private:/e/private" -e HARBOROPS_VERIFICATION_ROOT=/e/private -e HARBOROPS_SOURCE_SHA \
     -e HARBOROPS_BROWSER_BASE_URL=http://localhost -e HARBOROPS_TEST_USER_PASSWORD \
     -e HARBOROPS_M3_FIXTURES=1 -e HARBOROPS_M4_FIXTURES=1 -e HARBOROPS_M5_FIXTURES=1 \
     -e HARBOROPS_M6_FIXTURES=1 -e HARBOROPS_M12_FIXTURES=1 -e HARBOROPS_M13_FIXTURES=1 \
@@ -195,6 +197,14 @@ offline_proof() {
   docker network inspect ho-m14_internal --format 'internal={{.Internal}}' | tee /dev/stderr | grep -q 'internal=true'
   browser 'node -e "fetch(\"https://registry.npmjs.org/\",{signal:AbortSignal.timeout(8000)}).then(()=>{console.log(\"EXTERNAL REACHABLE\");process.exit(1)},e=>console.log(\"external unreachable: \"+(e.cause?.code||e.name)))"'
 }
+# Restarting the API between groups resets its in-memory login rate limit.
+restart_api() {
+  compose restart api >/dev/null
+  for _ in $(seq 1 60); do
+    docker exec ho-m14-web-1 wget -q -O /dev/null http://127.0.0.1/api/v1/system/baseline && break
+    sleep 1
+  done
+}
 run_browsers() {
   local engine spec name failed=0
   local out="$evidence/playwright"
@@ -202,11 +212,7 @@ run_browsers() {
   for engine in ${HARBOROPS_M14_ENGINES:-chromium firefox webkit}; do
     for spec in ${HARBOROPS_M14_SPECS:-tests/browser/specs/*.spec.mjs}; do
       name="$(basename "$spec" .spec.mjs)"
-      compose restart api >/dev/null
-      for _ in $(seq 1 60); do
-        docker exec ho-m14-web-1 wget -q -O /dev/null http://127.0.0.1/api/v1/system/baseline && break
-        sleep 1
-      done
+      restart_api
       rm -rf tests/browser/test-results
       export HARBOROPS_G3_JSON_REPORT="/repo/tests/browser/test-results/report.json"
       if ! browser "npx playwright test specs/$name.spec.mjs --project=$engine --workers=1"; then

@@ -12,16 +12,28 @@ function translator(locale) {
 }
 
 // Records every request of the page and every CSP violation for the offline and CSP checks.
+// WebKit reports a style-src-attr violation of its own when it lays out a native select element,
+// with or without the map (the unchanged application shows it too). Only that exact report, and the
+// console sentence that accompanies it, are set aside, and only in WebKit. A violation raised by any
+// other element or directive still fails, and the map is checked to carry no style attribute.
+const webkitSelectNoise = text =>
+  /^content security policy violation style-src-attr inline .* target=<select[ >]/s.test(text) ||
+  text.startsWith("Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline'");
+
 async function observe(page, locale) {
   const seen = { requests: [], violations: [] };
+  const engine = page.context().browser().browserType().name();
   page.on("request", request => seen.requests.push(request.url()));
   page.on("console", message => {
-    if (/content security policy|content-security-policy/i.test(message.text())) seen.violations.push(message.text());
+    if (/content security policy|content-security-policy/i.test(message.text()) &&
+      !(engine === "webkit" && webkitSelectNoise(message.text()))) seen.violations.push(message.text());
   });
   await page.addInitScript(value => {
     window.localStorage.setItem("harborops.language", value);
     document.addEventListener("securitypolicyviolation", event =>
-      console.error("content security policy violation " + event.violatedDirective + " " + event.blockedURI));
+      console.error("content security policy violation " + event.violatedDirective + " " + event.blockedURI +
+        " source=" + event.sourceFile + ":" + event.lineNumber + " target=" + (event.target?.outerHTML ?? "").slice(0, 120) +
+        " map=" + Boolean(document.querySelector("svg[data-testid='route-map']"))));
   }, locale);
   return seen;
 }
@@ -130,6 +142,7 @@ for (const locale of locales) {
     await page.unroute("**" + mapPath(organization));
     await expect(svg).toHaveAttribute("data-land", "loaded", { timeout: 20_000 });
     await expect(map.getByTestId("map-land")).toHaveCount(1);
+    await expect(map.locator("[style]")).toHaveCount(0);
     await expect(map.getByTestId("map-notice")).toContainText(t("Schematic, simulated view. Lines connect recorded origin and destination ports and are not navigational routes. No vessel positions, transport status or arrival estimates are shown. Cancelled and archived voyages and shipments are not drawn."));
     await expect(map.getByTestId("map-attribution")).toHaveText(
       t("Geography: Natural Earth (public domain), distributed with the world-atlas package."));

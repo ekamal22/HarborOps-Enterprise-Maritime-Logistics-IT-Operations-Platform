@@ -52,6 +52,7 @@ test("routes group by direction and are drawable only between two known position
 
 test("pan and zoom stay inside the world", () => {
   assert.equal(viewBox(WORLD_VIEW), "0 0 360 180");
+  assert.equal(viewBox({ x: 7.199999999999999, y: 18, width: 288 }), "7.2 18 288 144");
   assert.deepEqual(panView(WORLD_VIEW, 50, 50), { x: 0, y: 0, width: 360 });
   const zoomed = zoomView(WORLD_VIEW, 0.5);
   assert.deepEqual(zoomed, { x: 90, y: 45, width: 180 });

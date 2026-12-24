@@ -15,7 +15,9 @@ export function validPosition(position) {
 
 export function project(position) {
   if (!validPosition(position)) return null;
-  return { x: position.longitude + 180, y: 90 - position.latitude };
+  // Six decimals is the recorded precision; rounding removes binary floating point noise.
+  const round = value => Math.round(value * 1e6) / 1e6;
+  return { x: round(position.longitude + 180), y: round(90 - position.latitude) };
 }
 
 // A schematic straight connector. When the shorter way crosses the antimeridian the line is
@@ -98,7 +100,7 @@ export function fitView(points) {
 }
 
 export function viewBox(view) {
-  return [view.x, view.y, view.width, view.width / 2].join(" ");
+  return [view.x, view.y, view.width, view.width / 2].map(value => Math.round(value * 1e6) / 1e6).join(" ");
 }
 
 // Land rings (longitude, latitude) to one SVG path.

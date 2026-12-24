@@ -17,6 +17,8 @@
 
 **Current source and gate status (2026-11-08):** G0-G12 and G16 are accepted and merged into `main`. M11/G11 and M12/G12 were independently reconciled and formally accepted through [gate closure](M11_M12_G11_G12_GATE_CLOSURE_20261108.md); their prior candidate and verification notes below are historical when dated earlier. M9 ARRI/DEPA sustained processing remains held at the 10,000 unresolved-item boundary; M10 projector default-off, ETA null and M11 evaluator opt-in. No deployment or production migration is authorized.
 
+**Deployment decision (2026-12-25):** [D-007](DECISIONS.md#d-007-hosting-account-and-budget-ceiling) fixes a zero-cost local deployment. The optional public demonstration is disabled and undeployed. The hardened local profile and its scripts are described in the [M22 deployment runbook](M22_DEPLOYMENT_RUNBOOK.md). G22 is not accepted.
+
 ## Primary constraint
 
 HarborOps must remain fully usable for essential development, testing, and product demonstration without mandatory paid services. An account with limited free credits is optional, not a prerequisite.

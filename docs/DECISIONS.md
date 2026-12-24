@@ -154,6 +154,36 @@ The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-
 
 PostgreSQL atomically persists one immutable receipt, accepted event and separate Pending work row. The scoped replay key is permanently reserved by a PostgreSQL unique index, with canonical digest, deterministic duplicate identity and bounded 409 collision metadata. The original bearer is reauthorized under organization/source/credential transaction locks before post-commit-only 202. The configurable 10,000 Pending per-organization default is accepted for the demonstrator, not certified production throughput. No immutable accepted-history deletion is authorized. M9 must add a separately reviewed migration permitting lease/retry/Processed/DeadLetter work-state transitions and preserve receipt/event immutability. See [D-006 contract](M8_D006_DURABILITY_PROPOSAL.md) and [M8/G8 closure](M8_G8_GATE_CLOSURE.md).
 
+## D-007: Hosting account and budget ceiling
+
+**Status:** Accepted 2026-12-25 under delegated program authorization. G22 is not accepted by this record.
+**Applies to:** M22-01 to M22-04.
+
+| Question | Decision |
+| --- | --- |
+| Deployment profile | Profile L only: the complete system on one computer, started from `deploy/local/compose.yaml` by `deploy/local/deploy.sh` |
+| Budget ceiling | 0, in any currency. No account, trial, credit, payment method or paid service is used |
+| Hosting account | None. No cloud resource, public endpoint, registry push, tunnel or domain |
+| Public demonstration (Profile S) | Disabled and not deployed. `deploy/demo-policy.json` records the state and `deploy/check-demo-policy.mjs` checks it |
+| Hosted full stack (Profile H) | Not permitted by this decision |
+
+**Terms reviewed 2026-12-25.** Local operation needs none of these. They are recorded because they decide whether a demonstration could ever run without a charge.
+
+| Candidate | Quota and egress | At the limit | Assessment |
+| --- | --- | --- | --- |
+| [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) | Site up to 1 GB, soft limit of 100 GB traffic a month and 10 builds an hour; static files only; not for sensitive transactions such as passwords | Site may not be served, or requests are rate limited; the page describes no charge | The only reviewed candidate that fits a static synthetic demonstration at a zero ceiling. Not authorized |
+| [Azure for Students](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/azurestudents-subscription-disabled) | 100 USD credit and limited free services for 12 months | Services and subscription are disabled; continuing requires conversion to pay-as-you-go | Unsuitable as a dependency: it expires, and its continuation path is paid |
+
+Other providers were not reviewed, so nothing is assumed about them. Terms change; the check must be repeated for any later authorization.
+
+**Egress.** The deployed system makes no outbound request in operation: the database, API and worker are on a network without an outbound route. Building images downloads base images, operating system packages, NuGet packages and npm packages, which costs only the local connection.
+
+**What a public demonstration would need first.** A new decision that replaces this one and records all eight items in `authorizationMustRecord` of the policy file: written approval naming the public address, the provider and plan, dated review of its terms, confirmation that no payment method exists and that service stops at the limit, the synthetic-data label, a security review of the exact build, an expiry date, and the person and steps for removal. Even then only a static site with synthetic data, no live API and no sign-in is within the allowed shape.
+
+**Shutdown.** `deploy.sh stop` ends all use of processor and memory; `deploy.sh teardown` removes the containers and networks and, when each is named, the data volumes. There is nothing remote to shut down or bill.
+
+**Consequences.** The product cannot be shown by link, only on the computer that runs it. HTTPS, hosted secret storage and certificate-protected key rings stay unverified in a hosted setting and remain preconditions for any hosted profile.
+
 ## M9 local contract (not a new D-number)
 
 **Accepted 2026-11-05 with mandatory operating condition.** G9 was accepted following the [evidence inspection](M9_G9_INDEPENDENT_EVIDENCE_REVIEW.md). Planning PR #16 merged to `main` at `43fe326`, then implementation PR #18 at `4684352`. [Gate closure](M9_G9_GATE_CLOSURE.md) records the limitations. No production deployment is implied. All six implementation choices in [M9-01 local decision](M9_LOCAL_CONTRACT_DECISION.md) are approved as implemented: work-state leasing and immutable effects, bounded retry and redrive settings, expanded 10,000 unresolved-work admission accounting, conservative reference reconciliation, Manager-only redrive permissions, and a separate least-privilege worker. This intentionally tightens the accepted M8 admission predicate without revising or deleting D-006 historical evidence.

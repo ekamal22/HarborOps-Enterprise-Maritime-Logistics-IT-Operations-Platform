@@ -274,6 +274,8 @@ teardown_keeps() {
   deploy_sh teardown "$HOME_A"
   owned_volumes $A | diff "$WORK/volumes" -
   [[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$A")" ]]
+  sed -i "s/$PORT/5194/" "$HOME_A/profile.env" "$HOME_A/current.env"
+  sed -i "s/$SUBNET/172.30.194/" "$HOME_A/profile.env" "$HOME_A/current.env"
   deploy_sh start "$HOME_A"; same_hashes before.tsv
 }
 teardown_named() {
@@ -325,7 +327,7 @@ check R07 "a session from before the rollback is rejected" session_is 401
 check U02 "repeated upgrade, then rollback without a schema change keeps newer rows" second_cycle
 check U03 "a failed upgrade is contained and rolled back without data loss" failed_upgrade
 check S01 "no secret in container metadata, logs, release records or this log" secrets_hidden
-check T01 "teardown keeps data that is not disposable, and start brings it back" teardown_keeps
+check T01 "teardown keeps data that is not disposable, and start brings it back on another port" teardown_keeps
 check T02 "teardown naming a foreign volume removes nothing" unchanged_by "does not belong to" deploy_sh teardown "$HOME_A" --volume ho-m22-bystander
 check T03 "teardown with every volume named removes this project only" teardown_named
 check T04 "a disposable environment starts from nothing and is removed completely" disposable_cycle

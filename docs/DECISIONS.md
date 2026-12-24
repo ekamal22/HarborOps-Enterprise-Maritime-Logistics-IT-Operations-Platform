@@ -117,17 +117,19 @@ See the accepted [M5 local contract decision](M5_LOCAL_CONTRACT_DECISION.md) for
 
 **M18 decision refinement (proposed):** [transaction and security](M18_SECURITY_AND_TRANSACTION_CONTRACT.md), [decision-to-evidence crosswalk](M18_DECISION_TO_EVIDENCE_CROSSWALK.md), [API and UI examples](M18_API_AND_UI_CONTRACT_EXAMPLES.md). No P01-P20 choices were approved when this refinement was written; the approval recorded below came later.
 
-## Approved M18-local incident policies, 2026-11-18
+## M18-local incident policies, delegated decision 2026-12-24
 
-[M18-P01 through M18-P20](M18_POLICY_PROPOSAL_20261118.md) are **approved on 2026-11-18**, not additions to the global D-001 through D-008 decision ledger. They cover scoped permissions, seven-state transitions/reopen, severity, manual alert capture, M16 audit atomicity, note privacy, retention, version/idempotency, Q3 snapshot and default-off rollout. The [M18 planning status](M18_PLANNING_STATUS.md) and [G18 verification contract](M18_VERIFICATION_PLAN.md) are planning-only. No policy choice, implementation, G18 acceptance or production activation is authorized by this index.
+[M18-P01 through M18-P20](M18_POLICY_PROPOSAL_20261118.md) are not additions to the global D-001 through D-008 decision ledger. They cover scoped permissions, seven-state transitions and reopen, severity, manual alert capture, M16 audit atomicity, note privacy, retention, version and idempotency, the Q3 snapshot and default-off rollout. An earlier entry recorded them as approved on 2026-11-18; no signature or review record supports that, so it is withdrawn. They are adopted as a decision under delegated program authorization dated 2026-12-24, as relayed by the program coordinator, after checking that each choice is conservative. This index authorizes no G18 acceptance, merge or production activation.
+
+The closure preconditions follow the policy conservatively: returning to investigation from monitoring or reopening needs a new observation; a later degraded or unavailable observation blocks resolution and closure until recovery is verified again; an ineligible assignee blocks progress until reassignment; independent closure follows the highest severity ever recorded; a closed incident takes no new action, assignment or classification.
 
 ## M18 release limitation: no verified recovery for notifications and tracking_held, 2026-12-24
 
 Decided by the program coordinator under delegated program authorization dated 2026-12-24. This is not an independent review or a G18 acceptance.
 
-Incidents whose service is `notifications` or `tracking_held` have no verifiable recovery probe. A recovery request for them is refused with `recovery_unsupported`, so they cannot reach Resolved and therefore cannot be Closed. They can still be recorded, triaged, investigated and mitigated, with notes and corrective actions. No manual override is added: resolution is never claimed without a server verified observation.
+Incidents whose service is `notifications` or `tracking_held` have no verifiable recovery probe. A recovery request for them is refused with `recovery_unsupported`, so they cannot reach Resolved and therefore cannot be Closed. They can be recorded, triaged, investigated, mitigated and monitored, with notes, corrective actions and a tracked root cause. They stay open in incident lists and counts indefinitely, and the runbook recovery and closure steps cannot be completed for them. The interface offers neither recovery verification nor resolution for these services and says why. No manual override is added: resolution is never claimed without a server verified observation.
 
-FR-016 (defined lifecycle states), FR-020 (root cause and remediation actions) and the incident acceptance criterion do not name these two services as resolvable, and the G18 scenarios do not require it. A later demonstration that must close a tracking worker incident (D05) needs either a verifiable probe for that service or a new decision.
+FR-020 (root cause and remediation actions) is met for these services for tracking, not for verified resolution. A later demonstration that must close a tracking worker incident (D05) needs either a verifiable probe for that service or a new decision. There is no signed record of the delegation itself in this repository.
 
 ## Milestone decisions (accepted and open)
 

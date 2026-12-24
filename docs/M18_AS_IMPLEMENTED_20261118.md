@@ -1,14 +1,14 @@
 # M18 As Implemented: Resolutions of the Contract Questions
 
 **Date:** 2026-11-18
-**Status:** Describes the source frozen for the local G18 campaign. It records how the open questions in the [security and transaction contract](M18_SECURITY_AND_TRANSACTION_CONTRACT.md) and the [API and UI examples](M18_API_AND_UI_CONTRACT_EXAMPLES.md) were resolved in code and where the implementation differs from those illustrative examples. It is not an acceptance and it does not change any approved policy.
+**Status:** Describes the source after the changes-required review of 2026-12-24. It records how the open questions in the [security and transaction contract](M18_SECURITY_AND_TRANSACTION_CONTRACT.md) and the [API and UI examples](M18_API_AND_UI_CONTRACT_EXAMPLES.md) were resolved in code and where the implementation differs from those illustrative examples. It is not an acceptance and it does not change any policy choice.
 
 ## 1. Authorization and tenancy
 
 - Every incident request revalidates, inside the write transaction and under share locks, the session, the user, the selected organization and the membership, then applies the typed permission. A membership suspended while a write waits on its row lock makes the write fail.
 - Row-level security is enabled and forced on all eight incident tables. The policy accepts only the existing signed, short-lived M11 read scope for the selected organization. A caller-written setting is not authority.
 - The runtime role receives SELECT and INSERT on all tables and UPDATE only on named mutable columns. It has no DELETE, TRUNCATE, TRIGGER or REFERENCES and cannot update identity, tenant, creator, history or operation-digest columns. The worker and projector roles receive nothing. All grants are in the central role provisioner, none in the migration.
-- A database trigger repeats the transition graph, the version increment, the verified-recovery requirement for Resolved and the distinct-confirmer requirement for SEV-1 and SEV-2 closure, so a direct statement cannot bypass the application.
+- A database trigger repeats the transition graph, the version increment, the verified-recovery requirement for Resolved and the distinct-confirmer requirement for SEV-1 and SEV-2 closure for updates, and refuses inserted rows that carry lifecycle facts. It is not a full defence against a privileged writer: a direct update by the migration role can still set the verification flags and the resolver without evidence rows.
 - Manager and Auditor responses never carry the assignee. Notes, actions and responder identities are technical detail.
 - The Auditor read grant is a separate table. An active Administrator issues it to an active Auditor for at most 30 days, it expires on the server clock and can be revoked, and an Administrator can list grants. It never reaches M16 audit or M17 telemetry.
 
@@ -23,11 +23,12 @@ The accepted M16 capture function is unchanged. The M18 migration adds `m18_audi
 | assign, severity, impact | `incident.assigned`, `incident.severity_changed`, `incident.impact_changed` |
 | note, action created, action changed | `incident.note_added`, `incident.action_created`, `incident.action_changed` |
 | manual evidence, M17 snapshot | `incident.evidence_attached` |
-| recovery | `incident.recovery_verified` plus two `incident.evidence_attached` |
+| recovery | `incident.recovery_verified` plus two `incident.evidence_attached`, on every successful recording |
+| root cause classification | `incident.root_cause_recorded` |
 | grant, revoke | `incident.read_grant_granted`, `incident.read_grant_revoked` |
 | create from prefill | `incident.created` plus `incident.evidence_attached` |
 
-Metadata holds only the operation and an allowlist of changed column names. The immutable event and action-event histories are not audited a second time. If the audit insert fails the whole mutation rolls back and the API returns a sanitized 503. Denied requests write no incident audit row.
+Metadata holds only the operation and an allowlist of changed column names. A command that would change nothing (same assignee, same impact code, same severity, same root cause) is refused with 409, so every successful command writes an entry. The immutable event and action-event histories are not audited a second time. If the audit insert fails the whole mutation rolls back and the API returns a sanitized 503. Denied requests write no incident audit row.
 
 ## 3. Idempotency and concurrency
 
@@ -35,12 +36,17 @@ The operation key is unique per organization, actor and key, carries a kind and 
 
 ## 4. Recovery and closure
 
-- Recovery is recorded only from `Monitoring`, only for `api` and `database`, and only after the server executes the existing readiness check, verifies the incident event chain and action histories are gap free, and records service-specific probe rows. Evidence must be younger than five minutes (configurable between 1 and 900 seconds) when the incident is resolved. A caller cannot supply any outcome field.
-- `notifications` and `tracking_held` have no verifiable probe. Recovery for them returns the explicit code `recovery_unsupported` and those incidents cannot reach Resolved. This is the open policy question recorded in the [correctness audit](M18_CORRECTNESS_AND_TEST_AUDIT_20261118.md).
-- Gates look only at records written since the incident entered the current state. `Mitigated` to `Investigating` is available for a failed mitigation and needs a new note or observation. The self-loop in the policy table is not implemented, because notes and actions already record new investigation without version churn.
-- SEV-1 and SEV-2 closure needs a different active responder than the one who resolved. There is no exception path. SEV-3 and SEV-4 may be closed by the resolving actor. Severity is fixed once the incident is Resolved or Closed (reopening makes it editable again), and the resolver cannot be rewritten in those states.
-- A retry of a committed recovery or snapshot command replays it even if the service signal has since changed; an unhealthy signal still refuses a new recovery claim.
-- History returns the newest 100 notes and evidence rows in chronological order, and at most 100 actions with pending actions first.
+- Recovery is recorded only from `Monitoring`, only for `api` and `database`, only while the assignee is eligible, and only after the server executes the existing readiness check, verifies the incident event chain and action histories are gap free, and records service-specific probe rows. Evidence must be younger than five minutes (configurable between 1 and 900 seconds) when the incident is resolved. A caller cannot supply any outcome field.
+- `notifications` and `tracking_held` have no verifiable probe. Recovery for them returns `recovery_unsupported` and those incidents cannot reach Resolved. This is the release limitation recorded in [decisions](DECISIONS.md).
+- Root cause (FR-020) is part of the incident read model for Support, Administrator and a granted Auditor, not for Manager. It can be classified on any open incident of any service (`POST .../root-cause`). Recording it never marks anything recovered.
+- Events keep prior and new values for assignment, impact, severity and root cause. Returning to investigation or reopening clears the current root cause and keeps the previous one in that event; resolution records the cause it was resolved with. An Auditor never receives assignment values.
+- Gates look only at records written since the incident entered the current state. `Mitigated` to `Investigating` needs a new note or observation. `Monitoring` to `Investigating` needs an observation or snapshot recorded since monitoring started, and reopening needs one recorded since resolution. The self-loop in the policy table is not implemented, because notes and actions already record new investigation without version churn.
+- A degraded or unavailable observation captured after the latest healthy probe blocks resolution and closure until recovery is verified again.
+- An assignee who is no longer an active Support or Administrator member blocks the transitions to Investigating from Triage, Mitigated, Monitoring, Resolved and Closed, and blocks recovery recording, until the incident is reassigned. Notes, observations, actions and returning to investigation stay available to other responders.
+- SEV-1 and SEV-2 closure needs a different active responder than the one who resolved. The rule follows the highest severity the incident ever had, so lowering severity does not remove it. There is no exception path. Severity is fixed once the incident is Resolved or Closed (reopening makes it editable again), and the resolver cannot be rewritten in those states.
+- A Closed incident takes no new action, assignment, impact, severity or root cause change. Notes and observations may still be appended, and it can be reopened. An incident holds at most 100 actions.
+- A retry of a committed recovery or snapshot command replays it even if the service signal has since changed; an unhealthy signal still refuses a new recovery claim. A retried create replays after its preview token expired and never creates from an expired token.
+- History returns the newest 100 events, notes and evidence rows in chronological order with a cursor for older entries of each (`beforeSeq`, `notesBefore`, `evidenceBefore`), and every action with pending actions first.
 
 ## 5. M17 evidence
 
@@ -57,7 +63,7 @@ The server reads the finite in-process database readiness signal. `GET .../incid
 | `targetAtUtc` on actions | Not implemented. |
 | Distinct 409 codes such as `stale_version` | One `conflict` code, plus `recovery_not_verified`, `recovery_unsupported` and `stale_or_invalid_cursor`. |
 | Listing ordered by recent activity | Ordered by creation time so edits cannot hide records while paging. |
-| Rate limit | 30 requests per user per minute by default. The setting `M18:RequestsPerMinute` exists so disposable tests can raise it. |
+| Rate limit | 30 requests per user per minute. `M18:RequestsPerMinute` can lower it anywhere and can raise it only in a Development profile, which disposable verification uses. Each browser command uses about three requests; the browser campaign runs at the raised limit. |
 
 ## 7. Activation
 

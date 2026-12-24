@@ -33,7 +33,7 @@ check("policy-register-p01-to-p20-approved", () => {
     const id = "M18-P" + String(i).padStart(2, "0");
     const row = text.split("\n").find(line => line.startsWith("| " + id + " "));
     ensure(row, id + " row missing");
-    ensure(/APPROVED 2026-11-18 \|\s*$/.test(row), id + " is not approved with its date");
+    ensure(/DELEGATED 2026-12-24 \|\s*$/.test(row), id + " has no dated delegated decision");
   }
   ensure(!/\| (PROPOSED|PENDING|UNRESOLVED)/.test(text.split("## Approval-critical")[0]), "an unresolved status remains in the register");
 });

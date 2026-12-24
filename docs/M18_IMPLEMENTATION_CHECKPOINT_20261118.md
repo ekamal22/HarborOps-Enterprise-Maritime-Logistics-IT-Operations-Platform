@@ -1,7 +1,7 @@
 # M18 Implementation Candidate and Open Verification Register
 
 **Recorded:** 2026-11-18
-**Authority:** M18-P01 through P20 explicitly approved on 2026-11-18.
+**Authority:** M18-P01 through P20, adopted as a delegated decision on 2026-12-24.
 **Branch:** `feature/m18-incident-lifecycle-20261118`
 **Original planning baseline:** `72251f5310f24fb98322b7eb403a5e9e66e040ef`
 **Status (superseded, see below):** SOURCE IMPLEMENTATION CANDIDATE as received. NOT COMPILE-VERIFIED at that time.

@@ -2,7 +2,7 @@
 
 **Recorded:** 2026-11-18  
 **Scope:** M18 IT incident lifecycle and remediation, gate G18.  
-**Status:** P01-P20 APPROVED; the M18 implementation was audited, corrected and verified locally with a technical pass and disclosed exceptions (see the [verification record](M18_G18_LOCAL_VERIFICATION_20261118.md)). G18 NOT ACCEPTED; independent review, merge and release not performed.  
+**Status:** P01-P20 delegated decision 2026-12-24; the M18 implementation was audited, corrected and verified locally with a technical pass and disclosed exceptions (see the [verification record](M18_G18_LOCAL_VERIFICATION_20261118.md)). G18 NOT ACCEPTED; independent review, merge and release not performed.  
 **Base source:** protected `main` at `72251f5310f24fb98322b7eb403a5e9e66e040ef` (recheck immediately before work).  
 **Planning branch:** `plan/m18-incident-lifecycle-20261118`.
 
@@ -16,7 +16,7 @@ M18 must produce a durable scoped ticket lifecycle, typed actor/permission contr
 
 | Artifact | Content | Disposition |
 | --- | --- | --- |
-| [M18 local policy proposals](M18_POLICY_PROPOSAL_20261118.md) | P01-P20 decisions, roles, state/reopen/severity, privacy, audit, retention, limits, opt-in | Approved 2026-11-18; technical gate remains open |
+| [M18 local policy proposals](M18_POLICY_PROPOSAL_20261118.md) | P01-P20 decisions, roles, state/reopen/severity, privacy, audit, retention, limits, opt-in | Delegated decision 2026-12-24; technical gate remains open |
 | [M18 architecture](M18_ARCHITECTURE_DESIGN.md) | Domain/database/API/UI contract and trust boundaries | Proposed |
 | [M18 implementation plan](M18_IMPLEMENTATION_PLAN.md) | M18-01..04 ordered work, file ownership, guards, stop criteria and impact regressions | Planned |
 | [G18 verification plan](M18_VERIFICATION_PLAN.md) | 25-case, 75-assertion scope, source-locked staging and independent S25 | Planned, not executed |
@@ -31,7 +31,7 @@ The proposed [transaction and security](M18_SECURITY_AND_TRANSACTION_CONTRACT.md
 
 | Milestone step | State | Next release condition |
 | --- | --- | --- |
-| M18-01: Define severity/state policy | APPROVED 2026-11-18 | Domain source and role contracts remain subject to technical checks |
+| M18-01: Define severity/state policy | DELEGATED 2026-12-24 | Domain source and role contracts remain subject to technical checks |
 | M18-02: Implement incident CRUD/state | CANDIDATE, UNVERIFIED | Compile, fresh/upgrade migration, authorization, audit and concurrency evidence |
 | M18-03: Investigation and remediation | CANDIDATE, UNVERIFIED | Local source-locked functional, privacy and browser verification |
 | M18-04: Alert-to-incident evidence journey | NOT VERIFIED | Real fault-to-human-confirmed incident journey and restoration evidence pending |
@@ -58,6 +58,6 @@ The proposed [transaction and security](M18_SECURITY_AND_TRANSACTION_CONTRACT.md
 
 ## Planned next authorization
 
-P01-P20 were approved on 2026-11-18 and an isolated M18 implementation candidate exists. This historical planning packet does not certify its behavior. [Current candidate status](M18_IMPLEMENTATION_CHECKPOINT_20261118.md) records open verification blockers. No GitHub Actions run, migration application, retained application activation, gate acceptance or merge to `main` is authorized by this checkpoint.
+P01-P20 are a delegated decision dated 2026-12-24 and an isolated M18 implementation candidate exists. This historical planning packet does not certify its behavior. [Current candidate status](M18_IMPLEMENTATION_CHECKPOINT_20261118.md) records open verification blockers. No GitHub Actions run, migration application, retained application activation, gate acceptance or merge to `main` is authorized by this checkpoint.
 
 The packet is intentionally exhaustive in proposed requirements but does not claim tests, approvals or a release date that do not yet exist. Preserve M16/M17 historical failures and accepted safeguards without reinterpretation.

@@ -2,7 +2,7 @@
 
 **Prepared:** 2026-11-18  
 **Status:** APPROVED DESIGN BASIS; CANDIDATE SOURCE EXISTS, NOT VERIFIED  
-**Policy:** [M18 local proposals](M18_POLICY_PROPOSAL_20261118.md), approved 2026-11-18.  
+**Policy:** [M18 local proposals](M18_POLICY_PROPOSAL_20261118.md), delegated decision 2026-12-24.  
 **Source baseline:** `72251f5310f24fb98322b7eb403a5e9e66e040ef`. Existing G16 and G17 accepted/integrated, with their recorded qualifications.
 
 ## 1. Context, accepted neighbors and trust boundaries

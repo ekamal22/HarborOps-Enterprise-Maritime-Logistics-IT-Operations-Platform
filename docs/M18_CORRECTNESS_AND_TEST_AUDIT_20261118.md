@@ -42,9 +42,27 @@ A further focused review of the M18 code found the following. F-M18-21 was repro
 | F-M18-21 | Medium | A detection time or Auditor grant expiry with a non UTC offset was rejected. | Both are normalized to UTC before storage. | `M18ReviewTests.CallerTimeOffsets...` |
 | F-M18-22 | Low (test) | `AuditHardeningTests` failed or passed depending on test order: the M13 event `analytics.grant_updated` (key `enabled`) and the M18 changed field names were not in its allowlist. | Added event specific allowlists, including a boolean check for `enabled`; no key became globally allowed. | `audit-order` stage, which runs the test after M13 and M18 events exist and asserts that they exist |
 
-Left unchanged on purpose, for the reviewer: notes, actions, assignment and evidence remain possible on a Closed incident (the security contract and API examples contemplate follow up work), and severity can still be lowered before resolution as an audited reclassification.
-
 No defect was found in: seven-state transition enforcement, five-role permission matrix, tenant isolation (list, detail, child objects, cursors), signed-scope row-level security, composite tenant foreign keys, append-only history, optimistic concurrency, idempotent replay including ambiguous commits, audit atomicity and the revocation race at commit time. Those were verified, not assumed.
+
+### Third review, changes required, 2026-12-24
+
+A separate static review of `e50b71a4` returned "changes required". It read source and documents and ran nothing. It is not the S25 independent review. The dispositions below were made by the implementer.
+
+| Id | Severity | Finding | Disposition | Witness |
+| --- | --- | --- | --- | --- |
+| F1 | High | Root cause was never returned and was destroyed on reopen. | Fixed: in the read model and workspace (English and Turkish), previous value kept in the event history. | `M18RemediationTests.RootCause...` |
+| F2 | Medium | Assignment and impact changes kept no prior or new value. | Fixed: `prior_value` and `new_value` for assignment, impact, severity and root cause. | `...KeepPriorAndNewValuesAndRejectNoOps` |
+| F3 | Medium | Some successful commands wrote no audit entry. | Fixed: no-op assignment, impact and root cause are refused; each recovery recording stamps a time so it is always audited. | `...EverySuccessfulRecoveryRecording...` |
+| F4 | Medium | Records cited lost evidence and stale statements. | Records rewritten; earlier results are labelled unauthenticated. | verification record |
+| F5 | Medium | The recovery limitation was understated and the workspace offered unusable controls. | Root cause can be tracked for every service; unusable controls removed; limitation restated. | browser spec, [decisions](DECISIONS.md) |
+| F6 | Medium | Preconditions for regression, contradictory evidence and ineligible assignee were not implemented. | Fixed as described in the [as implemented record](M18_AS_IMPLEMENTED_20261118.md) section 4. | `M18RemediationTests` |
+| F7 | Medium | One responder could lower severity and close alone. | Fixed: closure independence follows the highest severity ever recorded, in the application and the database. | `...LoweringSeverity...` |
+| F8 | Medium | Closed incidents stayed mutable. | Fixed: no action, assignment, impact, severity or root cause change. Notes and observations stay appendable because they only add evidence and a regression observation is needed to reopen. | `...ClosedIncidentsTakeNo...` |
+| F9 | Low | "Load older history" loaded newer entries; older notes and evidence were unreachable. | Fixed: newest page first with older cursors. | `...OlderEventsNotesAndEvidence...` |
+| F10 | Low | The database guard was overstated. | Insert guard added; the remaining limit for a privileged writer is documented. | `...InsertsCannotCarryLifecycleFacts` |
+| F11 | Low | The downgrade retention check depended on the migrator bypassing row security. | The downgrade lifts forced row security inside its transaction before counting. | migration downgrade test (superuser migrator; a non bypassing migrator is not exercised) |
+| F12 | Low | A mutation counted as killed on any non zero exit; the default rate limit was not exercised; any profile could raise it. | A kill needs a failed test with assertion output; the default is exercised without an override; only Development may raise it. | mutation runner, `DefaultRateLimit...`, `OnlyADevelopmentProfile...` |
+| F13 | Low | Approval evidence was only author text; titles were not checked for secrets; a late create retry failed. | Approval recorded as a delegated decision; titles checked; an expired preview token can only replay a committed create. | `...TitlesWithSecretMarkers...`, policy register |
 
 ## 3. Test audit
 
@@ -65,6 +83,6 @@ Test and harness defects found and fixed during the work (all logs retained): lo
 - At 375 px width the account page above the incident workspace overflowed by three pixels in WebKit with or without M18. See the current verification record for the disposition.
 - `scripts/check-planning-docs.mjs` passes on this source.
 
-## 5. Open policy question (not decided here)
+## 5. Release limitation
 
-Services `notifications` and `tracking_held` have no server-executable recovery probe, so their incidents stay open at Monitoring. Closing them needs either an approved verification route or the exceptional-path privilege rules that M18-P16 and P17 reserve for a separate decision. M18 does not invent one.
+Services `notifications` and `tracking_held` have no server-executable recovery probe, so their incidents stay open. The fail closed behaviour is kept as a release limitation in [decisions](DECISIONS.md); closing them needs a verifiable probe or a new decision.

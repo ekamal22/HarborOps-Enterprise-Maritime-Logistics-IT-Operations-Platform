@@ -4,6 +4,7 @@
 # Stages: build web tests isolated mutations browsers offline incidents seal. All run when none is named.
 # HARBOROPS_M14_REHEARSAL=1 permits a dirty checkout and the narrowing variables
 # HARBOROPS_M14_FILTER, HARBOROPS_M14_ENGINES, HARBOROPS_M14_SPECS; such a run is never evidence.
+# HARBOROPS_M14_MEMORY (for example 4g) caps each .NET SDK container on a shared machine.
 # G15 fanout/scale, plan probe, crash probe and the G13 realistic-volume budget
 # (M13ScaleLoadTests) need dedicated runners and are not run here.
 # "browsers" runs every specification of the product; "offline" repeats the map journeys on a
@@ -93,7 +94,7 @@ start_pg() {
   return 1
 }
 sdk() {
-  docker run --rm --name ho-m14-sdk --ulimit core=0 --network "container:$pg" \
+  docker run --rm --name ho-m14-sdk ${HARBOROPS_M14_MEMORY:+--memory=$HARBOROPS_M14_MEMORY} --ulimit core=0 --network "container:$pg" \
     -v "$repo:/src" -v "$root:/cache" -v "$evidence:/evidence" -w /src \
     -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e NUGET_PACKAGES=/cache/cache/nuget/packages \
     -e NUGET_HTTP_CACHE_PATH=/cache/cache/nuget/http -e DOTNET_CLI_HOME=/cache/cache/dotnet-home \
@@ -294,7 +295,7 @@ run_browsers() {
 # browser specifications exercise. Database, API, web preview and browsers share
 # one network namespace; the fixture and sessions stay in the private folder.
 incident_seed() {
-  docker run --rm --name ho-m14-sdk --ulimit core=0 --network "container:$pg" \
+  docker run --rm --name ho-m14-sdk ${HARBOROPS_M14_MEMORY:+--memory=$HARBOROPS_M14_MEMORY} --ulimit core=0 --network "container:$pg" \
     -v "$repo:/src" -v "$root:/cache" -v "$evidence:/evidence" -v "$private:/g18-private" -w /src \
     -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e NUGET_PACKAGES=/cache/cache/nuget/packages \
     -e DOTNET_CLI_HOME=/cache/cache/dotnet-home -e HOME=/cache/cache/dotnet-home -e TMPDIR=/cache/cache/tmp \
@@ -371,7 +372,7 @@ stage_incidents() {
 # sdk_tree <source directory> <command>: the SDK container on a throwaway source copy.
 sdk_tree() {
   local source="$1"; shift
-  docker run --rm --name ho-m14-sdk --ulimit core=0 --network "container:$pg" \
+  docker run --rm --name ho-m14-sdk ${HARBOROPS_M14_MEMORY:+--memory=$HARBOROPS_M14_MEMORY} --ulimit core=0 --network "container:$pg" \
     -v "$source:/src" -v "$root:/cache" -v "$evidence:/evidence" -w /src \
     -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e NUGET_PACKAGES=/cache/cache/nuget/packages \
     -e NUGET_HTTP_CACHE_PATH=/cache/cache/nuget/http -e DOTNET_CLI_HOME=/cache/cache/dotnet-home \

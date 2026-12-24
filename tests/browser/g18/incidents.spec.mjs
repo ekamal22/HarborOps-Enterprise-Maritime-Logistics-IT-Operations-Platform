@@ -322,6 +322,9 @@ for (const [locale, label] of LOCALES) {
       }
       await page.getByRole("button", { name: t("Refresh incidents"), exact: true }).click();
       const items = page.getByTestId("incident-list").locator("li");
+      // The list shown before the refresh can already hold 25 rows, so wait for a new one first:
+      // "Load more" must not run on the earlier list and its cursor.
+      await expect(items.filter({ hasText: `Paged ${tag} 26` })).toHaveCount(1);
       await expect(items).toHaveCount(25);
       await page.getByRole("button", { name: t("Load more incidents"), exact: true }).click();
       await expect.poll(async () => items.count()).toBeGreaterThan(25);

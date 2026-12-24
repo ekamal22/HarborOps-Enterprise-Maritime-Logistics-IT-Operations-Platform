@@ -13,7 +13,7 @@ const ingestBase = process.env.G16_API_BASE || "http://127.0.0.1:8086";
 const password = process.env.HARBOROPS_TEST_USER_PASSWORD;
 const project = process.env.G16_PROJECT;
 assert.ok(password && password.length >= 20, "G10 fixture password missing");
-assert.match(project || "", /^ho-(verify-cg16-[a-z0-9]{1,12}|base)$/, "G10 stack project missing");
+assert.match(project || "", /^ho-(verify-cg16-[a-z0-9]{1,12}|base|m[0-9]{1,2})$/, "G10 stack project missing");
 const root = process.env.HARBOROPS_VERIFICATION_ROOT;
 const sha = process.env.HARBOROPS_SOURCE_SHA;
 assert.ok(root && /^(?:[Ee]:[\\/]|\/e\/)/.test(root), "G10 fixture evidence must reside on E:");

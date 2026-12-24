@@ -147,14 +147,15 @@ public static class AuthenticationSetup
                     Window = TimeSpan.FromMinutes(5), PermitLimit = 5,
                     QueueLimit = 0, AutoReplenishment = true
                 })));
-        // Search and tracking reads scan far more data than a detail lookup.
+        // Search and tracking reads scan far more data than a detail lookup. The ceiling
+        // leaves room to page a complete 12,000 event history (121 requests) in one minute.
         services.AddRateLimiter(options => options.AddPolicy("shipment-query", context =>
             RateLimitPartition.GetFixedWindowLimiter(
                 context.User.FindFirstValue(ClaimTypes.NameIdentifier)
                     ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    Window = TimeSpan.FromMinutes(1), PermitLimit = 120,
+                    Window = TimeSpan.FromMinutes(1), PermitLimit = 180,
                     QueueLimit = 0, AutoReplenishment = true
                 })));
         // M10 write-heavy projection paths are scoped per authenticated principal.

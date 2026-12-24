@@ -123,7 +123,7 @@ public sealed class M20SecurityFindingTests
         var search = seed.Root + "/search";
         var shipment = seed.Root + "/" + seed.Shipment;
 
-        for (var request = 0; request < 120; request++)
+        for (var request = 0; request < 180; request++)
         {
             var path = (request % 3) switch
             {

@@ -36,6 +36,20 @@ public sealed class M12ResidualBoundaryTests(ITestOutputHelper output)
             $"{DateTimeOffset.UtcNow:O} {line}{Environment.NewLine}");
     }
 
+    // One overdue Booked shipment evaluated by M11; the M15 history trigger
+    // records its notification intent in the same transaction.
+    private static async Task SeedNotificationIntent()
+    {
+        var s = await M11ExceptionRuntimeTests.Prepare();
+        using var factory = s.Factory; using var runtime = s.Runtime;
+        using var manager = s.Manager; using var analyst = s.Analyst;
+        using var administrator = s.Administrator;
+        using var seedAdmin = s.Fixture.Admin; using var seedManager = s.Fixture.Manager;
+        using var seedAnalyst = s.Fixture.Analyst;
+        var shipment = await M11ExceptionRuntimeTests.ScheduledShipment(s);
+        await M11ExceptionRuntimeTests.EvaluateAndFind(s, shipment);
+    }
+
     private sealed class OffsetClock(TimeSpan offset) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + offset;
@@ -828,17 +842,18 @@ public sealed class M12ResidualBoundaryTests(ITestOutputHelper output)
 
         // Downgrading across the follow-up M15 index migration, original M15,
         // and M12 must stop at the first retained-evidence guard. The index
-        // guard runs first on a populated notification database. The older M15
-        // and M12 guards remain effective when their migrations are targeted.
+        // guard runs first on a populated notification database, so this case
+        // records its own M11 occurrence (which captures a notification intent)
+        // instead of relying on rows left behind by other cases.
         // Downgrade refusal must preserve authority and committed evidence.
+        await SeedNotificationIntent();
         async Task<(long Outbox, long Receipts, long Replays)> M15Rows() =>
             (await Scalar<long>(c.Admin, "SELECT count(*) FROM m15_notification_outbox"),
              await Scalar<long>(c.Admin, "SELECT count(*) FROM m15_user_notifications"),
              await Scalar<long>(c.Admin, "SELECT count(*) FROM m15_notification_replays"));
         var retainedM15 = await M15Rows();
-        var expectedGuard = retainedM15.Outbox + retainedM15.Receipts + retainedM15.Replays > 0
-            ? "M15 index downgrade would strand delivery evidence"
-            : "M12 audit history exists";
+        Assert.True(retainedM15.Outbox > 0, "the case must hold its own notification intent");
+        const string expectedGuard = "M15 index downgrade would strand delivery evidence";
         await using (var scope = seed.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<HarborOpsDbContext>();

@@ -35,3 +35,5 @@ Atomic assertions for FR-018, FR-002, NFR-001 and NFR-007. Layers: U unit, C con
 ## Campaign
 
 One clean frozen commit: .NET build with warnings as errors, NuGet advisories, web tests and build, npm audits, documentation checks, bundle host scan, unit, contract and integration suites, a repeated map integration run, mutation controls, and every browser specification on three engines. Skipped tests are reported separately and never counted as passes.
+
+The integration run enables the G12 and G13 role-mutating cases because its database is exclusive to the run. `M13ScaleLoadTests` (the G13 realistic-volume latency budget) is excluded as a dedicated-runner measurement. G15 scale and fanout, the query plan probe and the crash probe stay skipped for the same reason. Browser specifications that need M10 or M15 live fixtures skip and are counted as skipped.

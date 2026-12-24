@@ -185,7 +185,7 @@ public static class ShipmentSearchEndpoints
                     result.Value.NextAfter.Value, asOf, now) : null;
             return Results.Ok(new { shipments = result.Value.Shipments,
                 nextCursor = next, asOfUtc = asOf });
-        });
+        }).RequireRateLimiting("shipment-query");
 
         root.MapGet("/exports/shipments", async (string organizationId,
             HttpContext ctx, ShipmentSearchStore store, ShipmentExportGate gate,

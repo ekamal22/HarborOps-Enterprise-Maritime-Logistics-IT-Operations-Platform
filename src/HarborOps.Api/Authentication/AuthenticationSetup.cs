@@ -99,6 +99,21 @@ public static class AuthenticationSetup
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // Every signed-in API request, including routes added later, shares one
+            // per-user ceiling. Named route policies below still apply and are stricter.
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+            {
+                var user = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (user is null || !context.Request.Path.StartsWithSegments("/api") ||
+                    IsSessionRevocation(context.Request.Path))
+                    return RateLimitPartition.GetNoLimiter("");
+                return RateLimitPartition.GetFixedWindowLimiter(user,
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        Window = TimeSpan.FromMinutes(1), PermitLimit = UserRequestsPerMinute,
+                        QueueLimit = 0, AutoReplenishment = true
+                    });
+            });
             options.AddPolicy("login-ip", context =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -121,6 +136,27 @@ public static class AuthenticationSetup
                         QueueLimit = 0, AutoReplenishment = true
                     }));
         });
+        // Password reconfirmation must not be a guessing oracle for a stolen session,
+        // and every guess occupies one of the few password-hashing slots.
+        services.AddRateLimiter(options => options.AddPolicy("confirm-password", context =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                    ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    Window = TimeSpan.FromMinutes(5), PermitLimit = 5,
+                    QueueLimit = 0, AutoReplenishment = true
+                })));
+        // Search and tracking reads scan far more data than a detail lookup.
+        services.AddRateLimiter(options => options.AddPolicy("shipment-query", context =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                    ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    Window = TimeSpan.FromMinutes(1), PermitLimit = 120,
+                    QueueLimit = 0, AutoReplenishment = true
+                })));
         // M10 write-heavy projection paths are scoped per authenticated principal.
         services.AddRateLimiter(options =>
         {
@@ -174,6 +210,15 @@ public static class AuthenticationSetup
         services.AddSingleton<IdentityAttemptLimiter>();
         return services;
     }
+
+    public const int UserRequestsPerMinute = 300;
+
+    // Ending a session is never refused: a user whose quota is being consumed by a
+    // stolen session must still be able to revoke it. Signing out needs a CSRF token first.
+    private static bool IsSessionRevocation(PathString path) =>
+        path.StartsWithSegments("/api/v1/auth/csrf") ||
+        path.StartsWithSegments("/api/v1/auth/logout") ||
+        path.StartsWithSegments("/api/v1/auth/logout-all");
 
     private static bool LocalHost(HttpContext context) =>
         context.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||

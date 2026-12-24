@@ -16,7 +16,7 @@ namespace HarborOps.IntegrationTests;
 
 public sealed class ReferenceDataHttpTests
 {
-    private const string Password = "Synthetic-reference-integration-passphrase-123";
+    internal const string Password = "Synthetic-reference-integration-passphrase-123";
     internal static readonly string CorrectionProofKey = Convert.ToBase64String(
         System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     internal static readonly string ExportProofKey = Convert.ToBase64String(

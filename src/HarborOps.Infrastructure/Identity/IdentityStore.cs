@@ -128,10 +128,16 @@ public sealed class IdentityStore(HarborOpsDbContext db, PasswordHasher password
         await transaction.CommitAsync(ct);
     }
 
-    public async Task<bool> DisableSelfAsync(Guid userId, string password, string correlationId, CancellationToken ct)
+    public async Task<bool> DisableSelfAsync(Guid userId, string password, string correlationId,
+        CancellationToken ct, Guid? sessionId = null)
     {
         var credential = await db.UserCredentials.AsNoTracking().SingleAsync(x => x.UserId == userId, ct);
-        if (!await passwords.VerifyAsync(password, credential.PasswordHash, ct)) return false;
+        if (!await passwords.VerifyAsync(password, credential.PasswordHash, ct))
+        {
+            AddEvent("disable_self_failed", "invalid_credentials", correlationId, userId, sessionId);
+            await db.SaveChangesAsync(ct);
+            return false;
+        }
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await AuditActorContext.SetHumanAsync(db, userId, null, correlationId, ct);

@@ -1413,10 +1413,22 @@
             {
               "kind": "test",
               "id": "CommittedReportMembersRemainStableAcrossLaterWorkflowChanges"
+            },
+            {
+              "kind": "test",
+              "id": "MemberFiguresComeFromOneStatementAndReadersUseItsSnapshot"
+            },
+            {
+              "kind": "test",
+              "id": "EvaluationInstantFollowsTheAdmissionWaitSoNoReportMixesTwoMoments"
+            },
+            {
+              "kind": "mutant",
+              "id": "evaluation-instant-taken-before-the-admission-wait"
             }
           ],
           "assessment": "FULLY_TESTED",
-          "audit_note": "Candidate directly evidenced by named behavioral or source-locked technical tests. This classification is conditional on all witnesses passing at the same verification SHA, and remains subject to independent source-level review."
+          "audit_note": "D-005 item 8 as amended on 2026-12-25: the one snapshot is that of the single READ COMMITTED member statement, not of a REPEATABLE READ transaction. Results are pending the combined campaign."
         },
         {
           "id": "G13-S15-A02",

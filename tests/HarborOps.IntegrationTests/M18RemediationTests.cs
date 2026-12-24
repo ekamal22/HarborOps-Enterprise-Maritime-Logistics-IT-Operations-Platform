@@ -65,6 +65,65 @@ public sealed class M18RemediationTests
     }
 
     [Fact]
+    public async Task TheDefaultRootCauseNeverReplacesARecordedOne()
+    {
+        using var w = await M18World.CreateAsync();
+        using var support = await w.Client("support");
+        var (id, v, action) = await ToMonitoring(w, support);
+        v = await DispositionAction(w, support, id, v, action);
+        v = await w.Post(support, id, "/root-cause", new { expectedVersion = v, rootCauseCode = "pool_exhaustion" });
+        await Conflict(w, support, id, "/root-cause", new { expectedVersion = v, rootCauseCode = "undetermined" });
+
+        v = await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "undetermined" });
+        Assert.Equal("pool_exhaustion", Text(await Get(w, support, "/" + id), "rootCauseCode"));
+        v = await w.Post(support, id, "/recovery", new { expectedVersion = v });
+        var history = await History(w, support, id);
+        Assert.Equal("pool_exhaustion", Text(history.GetProperty("incident"), "rootCauseCode"));
+        Assert.All(Events(history, "RecoveryVerified"), e => Assert.Equal("pool_exhaustion", Text(e, "newValue")));
+
+        // a different recorded cause is still an explicit correction
+        await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "disk_full" });
+        Assert.Equal("disk_full", Text(await Get(w, support, "/" + id), "rootCauseCode"));
+    }
+
+    [Fact]
+    public async Task RecoveryWithoutAnyRecordedCauseStoresThePlaceholder()
+    {
+        using var w = await M18World.CreateAsync();
+        using var support = await w.Client("support");
+        var (id, v, action) = await ToMonitoring(w, support);
+        v = await DispositionAction(w, support, id, v, action);
+        await w.Post(support, id, "/recovery", new { expectedVersion = v });
+        Assert.Equal("undetermined", Text(await Get(w, support, "/" + id), "rootCauseCode"));
+    }
+
+    [Theory]
+    [InlineData("degraded")]
+    [InlineData("unavailable")]
+    public async Task AResponderReportedProblemAfterRecoveryBlocksResolution(string status)
+    {
+        using var w = await M18World.CreateAsync();
+        using var support = await w.Client("support");
+        var (id, v, action) = await ToMonitoring(w, support);
+        v = await DispositionAction(w, support, id, v, action);
+        v = await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "pool_exhaustion" });
+        // nobody can assert health, only a server probe can
+        await w.Post(support, id, "/evidence",
+            new { expectedVersion = v, observationCode = "looks_fine", observedStatus = "healthy" },
+            expected: HttpStatusCode.BadRequest);
+        v = await w.Post(support, id, "/evidence",
+            new { expectedVersion = v, observationCode = "errors_returned", observedStatus = status });
+        using (var refused = await M18World.Send(support, HttpMethod.Post, w.Route(null, "/" + id + "/transitions"),
+            Move(v, "Resolved", "recovery_confirmed")))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal("contradictory_evidence", Text(await M18World.Json(refused), "code"));
+        }
+        v = await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "pool_exhaustion" });
+        await w.Post(support, id, "/transitions", Move(v, "Resolved", "recovery_confirmed"));
+    }
+
+    [Fact]
     public async Task RootCauseIsTrackedForAServiceThatCannotVerifyRecovery()
     {
         using var w = await M18World.CreateAsync();

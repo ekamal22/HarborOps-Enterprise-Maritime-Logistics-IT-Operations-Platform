@@ -20,7 +20,8 @@ public sealed record IncidentHistory(IncidentView Incident, IReadOnlyList<Incide
 public sealed record IncidentActionCreate(long ExpectedVersion, string Title, Guid OwnerUserId);
 public sealed record IncidentActionUpdate(long ExpectedVersion, Guid ActionId, long ExpectedActionVersion,
     string ToState, string ReasonCode);
-public sealed record IncidentObservation(long ExpectedVersion, string ObservationCode);
+// A responder may report a problem they saw. They can never assert health: only a server probe does.
+public sealed record IncidentObservation(long ExpectedVersion, string ObservationCode, string? ObservedStatus = null);
 public sealed record IncidentReadGrantView(Guid UserId, string Status, DateTimeOffset ExpiresAtUtc, long Version);
 public sealed record IncidentReadGrantListItem(Guid UserId, string Status, DateTimeOffset ExpiresAtUtc,
     long Version, bool Effective);
@@ -243,7 +244,10 @@ public sealed partial class IncidentStore
     {
         if(input.ExpectedVersion<1)throw Invalid();
         var code=IncidentPolicy.Reason(input.ObservationCode);
-        var hash=Digest($"{id:D}|{input.ExpectedVersion}|{code}");
+        var status=input.ObservedStatus ?? "unknown";
+        if(status is not ("unknown" or "degraded" or "unavailable"))throw Invalid();
+        var hash=Digest(status=="unknown"
+            ? $"{id:D}|{input.ExpectedVersion}|{code}" : $"{id:D}|{input.ExpectedVersion}|{code}|{status}");
         return Scoped(actor,org,OrganizationPermission.AttachIncidentEvidence,
             async(conn,tx,role,token)=>
             {
@@ -256,9 +260,9 @@ public sealed partial class IncidentStore
                 await using(var insert=Command(conn,tx,"""
                     INSERT INTO it_incident_evidence(id,organization_id,incident_id,
                         kind,service_code,observation_code,source_status,observed_at_utc,actor_user_id)
-                    VALUES(@eid,@org,@id,'ManualObservation',@service,@code,'unknown',now(),@actor)
+                    VALUES(@eid,@org,@id,'ManualObservation',@service,@code,@status,now(),@actor)
                     """,("eid",evidenceId),("org",org),("id",id),("service",current.ServiceCode),
-                    ("code",code),("actor",actor.UserId)))
+                    ("code",code),("status",status),("actor",actor.UserId)))
                     if(await insert.ExecuteNonQueryAsync(token)!=1)throw Conflict();
                 var version=current.Version+1;
                 await using(var update=Command(conn,tx,"""

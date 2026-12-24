@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useI18n } from "../i18n/useI18n";
+import { mergeHistory } from "./historyMerge.mjs";
 import { organizationError, OrganizationRequestError, type OrganizationItem } from "../auth/organizationClient";
 import {
   listIncidents, getIncident, createIncident, updateIncident, assignIncident,
@@ -38,6 +39,8 @@ function incidentError(cause: unknown): string {
       case "stale_or_invalid_cursor": return "The incident list is out of date";
       case "recovery_not_verified": return "Recovery could not be verified by the service";
       case "recovery_unsupported": return "Recovery verification is not available for this service";
+      case "contradictory_evidence":
+        return "Later evidence reports a problem. Verify recovery again, reopening first if already resolved";
       case "conflict":
         return cause.status === 409
           ? "The incident changed or the operation conflicts with its current state"
@@ -56,10 +59,6 @@ function definitive(cause: unknown): boolean {
     cause.status !== 408 && cause.status !== 429;
 }
 
-function prepend<T extends { id: string }>(older: T[], current: T[]): T[] {
-  const seen=new Set(current.map(x=>x.id));
-  return [...older.filter(x=>!seen.has(x.id)),...current];
-}
 function hasOlder(history: IncidentHistory): boolean {
   return Boolean(history.nextEventBefore || history.nextNoteBefore || history.nextEvidenceBefore);
 }
@@ -94,7 +93,14 @@ export default function IncidentWorkspace({
   const [auditorId,setAuditorId] = useState("");
   const [grants,setGrants] = useState<ReadGrant[]>([]);
   const [observation,setObservation] = useState("service_degraded");
+  const [observedStatus,setObservedStatus] = useState("unknown");
   const [prefill,setPrefill] = useState<IncidentPrefill | null>(null);
+  // The box shows what is recorded, so verifying recovery never replaces it with the placeholder,
+  // and a code typed for one incident never carries over to another.
+  const recordedCause=summary?.rootCauseCode ?? null;
+  const incidentId=summary?.id ?? null;
+  useEffect(()=>{setRootCause(recordedCause ?? "undetermined");setObservedStatus("unknown");},
+    [incidentId,recordedCause]);
   const sequence=useRef(0);
   const active=useRef(true);
   const pendingCreate=useRef<{ fingerprint: string; key: string; detectedAtUtc: string } | null>(null);
@@ -189,9 +195,9 @@ export default function IncidentWorkspace({
       // only advance the cursors that were sent.
       setSelected(previous=>previous && previous.incident.id===currentId
         ? {...previous,
-          events:prepend(page.events,previous.events),
-          notes:prepend(page.notes,previous.notes),
-          evidence:prepend(page.evidence,previous.evidence),
+          events:mergeHistory(page.events,previous.events,e=>e.sequence),
+          notes:mergeHistory(page.notes,previous.notes,n=>Date.parse(n.occurredAtUtc)),
+          evidence:mergeHistory(page.evidence,previous.evidence,e=>Date.parse(e.capturedAtUtc)),
           nextEventBefore:older.beforeSeq ? page.nextEventBefore : null,
           nextNoteBefore:older.notesBefore ? page.nextNoteBefore : null,
           nextEvidenceBefore:older.evidenceBefore ? page.nextEvidenceBefore : null}
@@ -221,13 +227,14 @@ export default function IncidentWorkspace({
       if(definitive(cause))operationKeys.current.delete(fingerprint);
       report(cause);
       if(cause instanceof OrganizationRequestError && cause.status===409) {
+        const changed=cause.code!=="contradictory_evidence";
         // Keep the user's draft and the visible conflict while refreshing server state.
         try {
           const latest=await getIncident(organizationId,summary.id,canRead);
           if(active.current) {
             if("events" in latest){setSelected(latest);setSummary(latest.incident);}
             else {setSelected(null);setSummary(latest);}
-            setConflict(true);
+            setConflict(changed);
           }
         }catch { /* The conflict remains visible until the next explicit refresh. */ }
       }
@@ -314,7 +321,8 @@ export default function IncidentWorkspace({
   async function recordObservation(event:FormEvent) {
     event.preventDefault();
     if(!summary)return;
-    const body={expectedVersion:currentVersion(),observationCode:observation};
+    const body={expectedVersion:currentVersion(),observationCode:observation,
+      ...(observedStatus!=="unknown" ? {observedStatus} : {})};
     await execute("evidence",body,key=>updateIncident(organizationId,summary.id,"evidence",body,key));
   }
   async function updateImpact(event:FormEvent) {
@@ -486,6 +494,13 @@ export default function IncidentWorkspace({
                   <label className="text-sm">{t("Manual observation code")}
                     <input className={inputClass} value={observation} maxLength={80} pattern="[a-z0-9_-]+"
                       onChange={e=>setObservation(e.target.value)}/></label>
+                  <label className="block text-sm">{t("Observed status")}
+                    <select className={inputClass} value={observedStatus} data-testid="observed-status"
+                      onChange={e=>setObservedStatus(e.target.value)}>
+                      <option value="unknown">{t("Not assessed")}</option>
+                      <option value="degraded">{t("degraded")}</option>
+                      <option value="unavailable">{t("unavailable")}</option>
+                    </select></label>
                   <button className={buttonClass+" mt-2"} disabled={busy}>{t("Record observation")}</button>
                 </form>
                 <h6 className="font-semibold">{t("Corrective actions")}</h6>

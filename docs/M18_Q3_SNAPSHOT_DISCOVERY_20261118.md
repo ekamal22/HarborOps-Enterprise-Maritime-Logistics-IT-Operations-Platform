@@ -4,6 +4,12 @@
 **Scope:** G18-S24-A01 and the roadmap's quarter-three checkpoint.
 **Disposition:** NOT APPLICABLE, pending the independent reviewer's concurrence. This is an applicability finding, not migration proof and not a gate decision.
 
+## Correction, 2026-12-24
+
+The candidates tabled below no longer exist. The first container engine check of the current verification program, at 2026-12-23T22:50:31Z and before any of its build or verification work, already listed no local volume, so `harborops_harborops-postgres`, `ho-verify-oldcopy` and the other listed volumes were gone before it began. The cause is unknown and they have not been recreated. The table is a record of the 2026-11-18 observation only.
+
+The disposition stays NOT APPLICABLE for the present state: there is no named volume and no database dump to copy. The unchanged retained volume expected by G18-S24-A02 cannot be shown, because the inventory comparison now covers no database volume and holds only vacuously for it.
+
 ## Discovery
 
 A read-only metadata inventory (`scripts/g18-retained-inventory.mjs`) listed every named Docker volume, every container with its state, restart count and volume mounts, the evidence archives and any dump directory. No volume was mounted and no retained database was contacted. The same command was run before the campaign and again at the end; a matching digest shows no retained resource changed.

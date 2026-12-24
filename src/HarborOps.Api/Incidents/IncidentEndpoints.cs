@@ -82,6 +82,7 @@ public static class IncidentEndpoints
         catch (IncidentRequestException ex) {
             return Failure(ctx,ex.Status,ex.Code,ex.Status==404?"Resource not found":
                 ex.Status==409&&ex.Code=="recovery_unsupported"?"Recovery verification is not available for this service":
+                ex.Status==409&&ex.Code=="contradictory_evidence"?"Later evidence reports the service degraded or unavailable":
                 ex.Status==409?"The incident changed or the operation conflicts with its current state":
                 "The requested incident action is not permitted");
         }

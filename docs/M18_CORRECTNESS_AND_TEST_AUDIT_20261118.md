@@ -64,6 +64,18 @@ A separate static review of `e50b71a4` returned "changes required". It read sour
 | F12 | Low | A mutation counted as killed on any non zero exit; the default rate limit was not exercised; any profile could raise it. | A kill needs a failed test with assertion output; the default is exercised without an override; only Development may raise it. | mutation runner, `DefaultRateLimit...`, `OnlyADevelopmentProfile...` |
 | F13 | Low | Approval evidence was only author text; titles were not checked for secrets; a late create retry failed. | Approval recorded as a delegated decision; titles checked; an expired preview token can only replay a committed create. | `...TitlesWithSecretMarkers...`, policy register |
 
+### Fourth review, 2026-12-24
+
+A second static review of `2b713193` found the following. It was an AI review, ran no product code, and is not a signed instrument. It judged G18 acceptance not ready. The dispositions below were made by the implementer and have not been re-reviewed.
+
+| Id | Severity | Finding | Disposition | Witness |
+| --- | --- | --- | --- | --- |
+| N1 | Medium | The workspace could overwrite a recorded root cause with `undetermined` when verifying recovery, and a typed code carried over between incidents. | Fixed: the input shows the recorded cause and resets per incident; the server never lets the placeholder replace a recorded cause. | `...TheDefaultRootCauseNeverReplacesARecordedOne`, browser spec, two mutants |
+| N2 | Medium | The privileged-writer limit was attributed to the migration role only. | Records corrected: the runtime role `harborops_api` can write the same columns. The grants are not tightened because legitimate commands need them. | [as implemented record](M18_AS_IMPLEMENTED_20261118.md) section 1 |
+| N3 | Medium | The Q3 discovery record listed volumes that no longer exist. | Record corrected; cause unknown; nothing recreated. | [Q3 record](M18_Q3_SNAPSHOT_DISCOVERY_20261118.md) |
+| N4 | Medium | G18-S01-A01 was recorded PASS although the decision is unsigned and dated after the code. | Recorded NOT_MET by the ledger generator; the source check is renamed and no longer implies approval. | ledger |
+| N5 | Low | Only a degraded database snapshot could contradict a recovery; the refusal was generic; older history could merge out of order. | Responders can report `degraded` or `unavailable` on a manual observation; the refusal has its own code and text; merged history is ordered. | `...AResponderReportedProblemAfterRecoveryBlocksResolution`, `incidents.history.test.mjs`, one mutant |
+
 ## 3. Test audit
 
 | Observation | Action |

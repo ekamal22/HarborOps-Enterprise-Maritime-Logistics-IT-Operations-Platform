@@ -4,18 +4,23 @@ using HarborOps.Infrastructure.Identity;
 
 namespace HarborOps.Infrastructure.Incidents;
 
-public sealed record IncidentRecoveryInput(long ExpectedVersion, string RootCauseCode);
+// An omitted root cause means the responder supplied none.
+public sealed record IncidentRecoveryInput(long ExpectedVersion, string? RootCauseCode = null);
 public sealed record IncidentSnapshotInput(long ExpectedVersion);
 public sealed record IncidentRootCauseInput(long ExpectedVersion, string RootCauseCode);
 
 public sealed partial class IncidentStore
 {
+    // The placeholder for "not yet known". It never replaces a cause that somebody recorded.
+    private const string UnknownRootCause="undetermined";
+    private static bool HasRecordedCause(string? cause) => cause is not (null or UnknownRootCause);
+
     public Task<IncidentChangeResult> RecordRecoveryAsync(CurrentSession actor,Guid org,
         Guid id,IncidentRecoveryInput input,Guid operationKey,CancellationToken ct)
     {
         if(id==Guid.Empty||input.ExpectedVersion<1)throw Invalid();
-        var cause=IncidentPolicy.Reason(input.RootCauseCode);
-        var hash=RecoveryDigest(id,input.ExpectedVersion,cause);
+        var supplied=IncidentPolicy.Reason(input.RootCauseCode ?? UnknownRootCause);
+        var hash=RecoveryDigest(id,input.ExpectedVersion,supplied);
         return Scoped(actor,org,OrganizationPermission.ManageIncidentLifecycle,
             async(conn,tx,role,token)=>
             {
@@ -29,6 +34,8 @@ public sealed partial class IncidentStore
                     throw new IncidentRequestException(409,"recovery_unsupported");
                 if(current.Version!=input.ExpectedVersion||current.State!="Monitoring")throw Conflict();
                 await RequireEligibleAssignee(conn,tx,org,current.AssignedTo,token);
+                var cause=supplied==UnknownRootCause && HasRecordedCause(current.RootCauseCode)
+                    ? current.RootCauseCode! : supplied;
 
                 // These are verifiable conditions, not flags supplied by the browser.
                 long count, first, last;
@@ -112,7 +119,8 @@ public sealed partial class IncidentStore
                     return new IncidentChangeResult(await Read(conn,tx,org,existing.Value,false,token),true);
                 var current=await Read(conn,tx,org,id,true,token);
                 if(current.Version!=input.ExpectedVersion||current.State is "Resolved" or "Closed"||
-                    current.RootCauseCode==cause)throw Conflict();
+                    current.RootCauseCode==cause||
+                    (cause==UnknownRootCause && HasRecordedCause(current.RootCauseCode)))throw Conflict();
                 var version=current.Version+1;
                 await using(var update=Command(conn,tx,"""
                     UPDATE it_incidents SET root_cause_code=@cause,version=@new,updated_at_utc=now()
@@ -135,7 +143,8 @@ public sealed partial class IncidentStore
     public Task<IncidentView?> FindRecoveryReplayAsync(CurrentSession actor,Guid org,
         Guid id,IncidentRecoveryInput input,Guid operationKey,CancellationToken ct)
     {
-        var hash=RecoveryDigest(id,input.ExpectedVersion,IncidentPolicy.Reason(input.RootCauseCode));
+        var hash=RecoveryDigest(id,input.ExpectedVersion,
+            IncidentPolicy.Reason(input.RootCauseCode ?? UnknownRootCause));
         return Scoped(actor,org,OrganizationPermission.ManageIncidentLifecycle,
             async(conn,tx,role,token)=>
             {

@@ -715,6 +715,8 @@ export const TURKISH = Object.freeze({
   "API service": "API hizmeti",
   "Recovery verification is not available for this service": "Bu hizmet için iyileşme doğrulaması kullanılamıyor",
   "Database service": "Veritabanı hizmeti",
+  "Observed status": "Gözlenen durum",
+  "Later evidence reports a problem. Verify recovery again, reopening first if already resolved": "Daha yeni bir kanıt sorun bildiriyor. İyileşmeyi yeniden doğrulayın; olay çözüldü durumundaysa önce yeniden açın",
   "Notification service": "Bildirim hizmeti",
   "Held tracking service": "Bekletilen izleme hizmeti",
 });

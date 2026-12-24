@@ -5,8 +5,9 @@
   "assertions": {
     "G18-S01-A01": {
       "witnesses": [
-        "check:policy-register-p01-to-p20-approved",
-        "check:assertion-inventory-shape"
+        "check:policy-register-p01-to-p20-resolved",
+        "check:assertion-inventory-shape",
+        "unmet:policy decisions are unsigned and dated after the affected code"
       ]
     },
     "G18-S01-A02": {

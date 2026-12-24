@@ -364,7 +364,7 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                                 AND kind='RecoveryProbe' AND source_status='healthy'),'-infinity'))
                         """,("org",org),("id",id));
                     if(Convert.ToBoolean(await contradiction.ExecuteScalarAsync(token)))
-                        throw Conflict();
+                        throw new IncidentRequestException(409,"contradictory_evidence");
                 }
                 // Gates look only at records written since the incident entered the current state, so
                 // an earlier cycle's note or observation cannot satisfy a later cycle.

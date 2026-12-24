@@ -114,8 +114,14 @@ for (const [locale, label] of LOCALES) {
       await act(page, locale, () => detail.getByRole("button", { name: t("Start action"), exact: true }).click());
       await act(page, locale, () => detail.getByRole("button", { name: t("Verify action"), exact: true }).click());
       await expect(detail.getByText(`| ${t("Verified")}`)).toBeVisible();
+      // a recorded cause is what the box shows after a reload, so verifying cannot replace it
+      await detail.getByLabel(t("Root cause code")).fill("pool_exhaustion");
+      await act(page, locale, () => page.getByTestId("record-root-cause").click());
+      await page.reload();
+      await page.getByTestId("incident-list").getByRole("button", { name: new RegExp(title) }).click();
+      await expect(detail.getByLabel(t("Root cause code"))).toHaveValue("pool_exhaustion");
       await act(page, locale, () => page.getByTestId("verify-recovery").click());
-      await expect(page.getByTestId("incident-root-cause")).toContainText("undetermined");
+      await expect(page.getByTestId("incident-root-cause")).toContainText("pool_exhaustion");
       await expect(detail.getByText(t("RecoveryProbe"), { exact: false }).first()).toBeVisible();
       await move(page, locale, "Resolved");
       // severity decides who may close, so it is no longer editable here
@@ -147,7 +153,7 @@ for (const [locale, label] of LOCALES) {
       await expectState(page, locale, "Investigating");
       const history = page.getByTestId("incident-history");
       await expect(history.getByText(t("Reopened"))).toBeVisible();
-      expect(await history.locator("li").count()).toBeGreaterThanOrEqual(14);
+      expect(await history.locator("li").count()).toBeGreaterThanOrEqual(15);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await supportCtx.close();
       await otherCtx.close();
@@ -169,6 +175,10 @@ for (const [locale, label] of LOCALES) {
       await expect(page.getByTestId("incident-root-cause")).toContainText("queue_stalled");
       await expect(page.getByTestId("incident-history")).toContainText(t("RootCauseRecorded"));
       await expect(page.getByTestId("verify-recovery")).toHaveCount(0);
+      // a code belonging to one incident does not stay in the box for the next one
+      await detail.getByLabel(t("Root cause code")).fill("typed_not_recorded");
+      await createViaUi(page, locale, "Second " + title, "SEV-3");
+      await expect(detail.getByLabel(t("Root cause code"))).toHaveValue("undetermined");
       await supportCtx.close();
     });
 

@@ -27,7 +27,9 @@ check("source-identity", () => {
   return `${sha} ${tree}`;
 });
 
-check("policy-register-p01-to-p20-approved", () => {
+// This only shows that every choice has a recorded decision. It cannot show a signature or that the
+// decision preceded the code, so it does not satisfy G18-S01-A01 (see the assertion map).
+check("policy-register-p01-to-p20-resolved", () => {
   const text = read("docs/M18_POLICY_PROPOSAL_20261118.md");
   for (let i = 1; i <= 20; i++) {
     const id = "M18-P" + String(i).padStart(2, "0");
@@ -36,6 +38,7 @@ check("policy-register-p01-to-p20-approved", () => {
     ensure(/DELEGATED 2026-12-24 \|\s*$/.test(row), id + " has no dated delegated decision");
   }
   ensure(!/\| (PROPOSED|PENDING|UNRESOLVED)/.test(text.split("## Approval-critical")[0]), "an unresolved status remains in the register");
+  return "decisions recorded; unsigned and dated after the code, so not a pass of G18-S01-A01";
 });
 
 check("assertion-inventory-shape", () => {

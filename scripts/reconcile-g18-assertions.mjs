@@ -1,6 +1,7 @@
 // Builds the G18 assertion-by-assertion ledger from the raw evidence of one source-locked attempt.
 // Usage: node scripts/reconcile-g18-assertions.mjs --evidence <dir> --sha <40 hex> --out <ledger.json> [--map tests/g18/assertion-map.json]
 // An assertion is PASS only when every mapped witness exists and passed. A missing witness is NOT_EXECUTED, never PASS.
+// An "unmet:" witness records a requirement that is known not to be satisfied: the assertion is NOT_MET.
 // G18-S24-A01 may be NOT_APPLICABLE only with the Q3 discovery record. The three G18-S25 assertions stay pending
 // independent review whatever the technical result is.
 import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
@@ -96,6 +97,7 @@ function evaluate(witness) {
       return { witness, status: retained.before.digest === retained.after.digest ? "PASS" : "FAIL", detail: `${retained.before.digest.slice(0, 12)} -> ${retained.after.digest.slice(0, 12)}` };
     }
   }
+  if (kind === "unmet") return { witness, status: "NOT_MET", detail: name };
   if (kind === "independent") return { witness, status: "PENDING_INDEPENDENT_REVIEW", detail: "requires a genuinely separate reviewer" };
   return { witness, status: "NOT_EXECUTED", detail: "unknown witness kind" };
 }
@@ -107,12 +109,13 @@ for (const [id, entry] of Object.entries(map)) {
   if (id.startsWith("G18-S25")) status = "PENDING_INDEPENDENT_REVIEW";
   else if (id === "G18-S24-A01") status = details[0].status === "NOT_APPLICABLE" ? "NOT_APPLICABLE" : details[0].status;
   else if (details.some(d => d.status === "FAIL")) status = "FAIL";
+  else if (details.some(d => d.status === "NOT_MET")) status = "NOT_MET";
   else if (details.every(d => d.status === "PASS")) status = "PASS";
   else status = "NOT_EXECUTED";
   ledger.push({ id, status, source_sha: sha, witnesses: details });
 }
 const count = s => ledger.filter(l => l.status === s).length;
-const summary = { total: ledger.length, PASS: count("PASS"), FAIL: count("FAIL"), NOT_EXECUTED: count("NOT_EXECUTED"), NOT_APPLICABLE: count("NOT_APPLICABLE"), PENDING_INDEPENDENT_REVIEW: count("PENDING_INDEPENDENT_REVIEW") };
+const summary = { total: ledger.length, PASS: count("PASS"), NOT_MET: count("NOT_MET"), FAIL: count("FAIL"), NOT_EXECUTED: count("NOT_EXECUTED"), NOT_APPLICABLE: count("NOT_APPLICABLE"), PENDING_INDEPENDENT_REVIEW: count("PENDING_INDEPENDENT_REVIEW") };
 writeFileSync(out, JSON.stringify({ gate: "G18", source_sha: sha, generated_at_utc: new Date().toISOString(), summary, ledger }, null, 2));
 console.log(JSON.stringify(summary));
 process.exit(summary.FAIL || summary.NOT_EXECUTED ? 1 : 0);

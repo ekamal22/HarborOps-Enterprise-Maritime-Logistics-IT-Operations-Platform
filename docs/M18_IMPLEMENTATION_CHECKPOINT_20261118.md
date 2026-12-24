@@ -1,6 +1,8 @@
 # M18 Implementation Candidate and Open Verification Register
 
 **Recorded:** 2026-11-18
+**Superseded 2026-12-24:** historical checkpoint; see the [verification record](M18_G18_LOCAL_VERIFICATION_20261118.md). The approval statements below are replaced by the delegated decision in the policy register.
+
 **Authority:** M18-P01 through P20, adopted as a delegated decision on 2026-12-24.
 **Branch:** `feature/m18-incident-lifecycle-20261118`
 **Original planning baseline:** `72251f5310f24fb98322b7eb403a5e9e66e040ef`

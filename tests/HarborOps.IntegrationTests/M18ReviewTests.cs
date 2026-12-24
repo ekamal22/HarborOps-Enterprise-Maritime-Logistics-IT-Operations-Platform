@@ -53,6 +53,7 @@ public sealed class M18ReviewTests
         }
 
         // reopening remains the audited route to a new severity
+        v = await w.Post(support, id, "/evidence", new { expectedVersion = v, observationCode = "impact_reassessed" });
         v = await w.Post(support, id, "/reopen", M18LifecycleTests.Move(v, "Investigating", "severity_review"));
         await w.Post(support, id, "/severity", new { expectedVersion = v, severity = "SEV-3", reasonCode = "downgrade" },
             HttpMethod.Patch);

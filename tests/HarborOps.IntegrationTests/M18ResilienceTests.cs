@@ -381,7 +381,7 @@ public sealed class M18ResilienceTests
     [Fact]
     public async Task DefaultRateLimitRejectsTheThirtyFirstRequestWithoutSideEffects()
     {
-        using var w = await M18World.CreateAsync(new Dictionary<string, string> { ["M18:RequestsPerMinute"] = "30" });
+        using var w = await M18World.CreateAsync(new Dictionary<string, string> { ["M18:RequestsPerMinute"] = "" });
         using var support = await w.Client("support");
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 31; i++) statuses.Add((await support.GetAsync(w.Route())).StatusCode);

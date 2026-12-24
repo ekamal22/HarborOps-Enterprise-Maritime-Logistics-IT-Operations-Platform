@@ -34,6 +34,11 @@ public sealed class M18IncidentLifecycle : Migration
                 recovery_verified boolean NOT NULL DEFAULT false,
                 integrity_verified boolean NOT NULL DEFAULT false,
                 actions_dispositioned boolean NOT NULL DEFAULT false,
+                -- The most severe classification ever recorded. Closure rules use it, so
+                -- lowering the severity never removes the independent confirmer.
+                peak_severity varchar(5) NOT NULL DEFAULT 'SEV-1',
+                recovery_verified_at_utc timestamptz NULL,
+                CONSTRAINT "CK_m18_peak_severity" CHECK (peak_severity IN ('SEV-1','SEV-2','SEV-3','SEV-4')),
                 CONSTRAINT "CK_m18_state" CHECK (state IN
                     ('New','Triage','Investigating','Mitigated','Monitoring','Resolved','Closed')),
                 CONSTRAINT "CK_m18_severity" CHECK (severity IN ('SEV-1','SEV-2','SEV-3','SEV-4')),
@@ -59,6 +64,8 @@ public sealed class M18IncidentLifecycle : Migration
                 reason_code varchar(80) NOT NULL,
                 actor_user_id uuid NOT NULL REFERENCES users(id),
                 related_id uuid NULL,
+                prior_value varchar(80) NULL,
+                new_value varchar(80) NULL,
                 occurred_at_utc timestamptz NOT NULL DEFAULT now(),
                 incident_version bigint NOT NULL,
                 CONSTRAINT "FK_m18_event_incident"
@@ -196,6 +203,24 @@ public sealed class M18IncidentLifecycle : Migration
                 BEFORE UPDATE OR DELETE OR TRUNCATE ON it_incident_evidence
                 FOR EACH STATEMENT EXECUTE FUNCTION m18_history_immutable();
 
+            -- A new incident starts at the beginning of the lifecycle with no closure or
+            -- recovery facts, whatever statement inserts it.
+            CREATE FUNCTION m18_incident_insert_guard() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog AS $insert_guard$
+            BEGIN
+                IF NEW.state <> 'New' OR NEW.version <> 1 OR NEW.assigned_to IS NOT NULL
+                   OR NEW.root_cause_code IS NOT NULL OR NEW.resolved_by IS NOT NULL
+                   OR NEW.closed_by IS NOT NULL OR NEW.resolved_at_utc IS NOT NULL
+                   OR NEW.closed_at_utc IS NOT NULL OR NEW.recovery_verified_at_utc IS NOT NULL
+                   OR NEW.recovery_verified OR NEW.integrity_verified OR NEW.actions_dispositioned THEN
+                    RAISE EXCEPTION 'A new incident cannot carry lifecycle facts' USING ERRCODE = '23514';
+                END IF;
+                NEW.peak_severity := NEW.severity;
+                RETURN NEW;
+            END $insert_guard$;
+            CREATE TRIGGER m18_incidents_insert_guard BEFORE INSERT ON it_incidents
+                FOR EACH ROW EXECUTE FUNCTION m18_incident_insert_guard();
+
             -- The current-state projection is mutable but only along the approved
             -- paths. This guard repeats the transition and closure rules inside the
             -- database so a direct statement from the API role cannot skip a state,
@@ -215,6 +240,12 @@ public sealed class M18IncidentLifecycle : Migration
                 IF NEW.version IS DISTINCT FROM OLD.version + 1 THEN
                     RAISE EXCEPTION 'Incident version must advance by exactly one'
                         USING ERRCODE = '23514';
+                END IF;
+                -- Derived here, never taken from the caller. 'SEV-1' sorts first.
+                NEW.peak_severity := LEAST(OLD.peak_severity, NEW.severity);
+                IF OLD.state = 'Closed' AND NEW.state = 'Closed'
+                   AND NEW.assigned_to IS DISTINCT FROM OLD.assigned_to THEN
+                    RAISE EXCEPTION 'A closed incident cannot be reassigned' USING ERRCODE = '23514';
                 END IF;
                 IF OLD.state IN ('Resolved','Closed')
                    AND NEW.severity IS DISTINCT FROM OLD.severity THEN
@@ -244,7 +275,7 @@ public sealed class M18IncidentLifecycle : Migration
                 IF NEW.state = 'Closed' AND OLD.state IS DISTINCT FROM 'Closed'
                    AND (NEW.closed_by IS NULL OR NEW.closed_at_utc IS NULL
                         OR NOT NEW.actions_dispositioned
-                        OR (NEW.severity IN ('SEV-1','SEV-2')
+                        OR (NEW.peak_severity IN ('SEV-1','SEV-2')
                             AND NEW.closed_by IS NOT DISTINCT FROM NEW.resolved_by)) THEN
                     RAISE EXCEPTION 'Closure requires an eligible confirmer' USING ERRCODE = '23514';
                 END IF;
@@ -257,7 +288,10 @@ public sealed class M18IncidentLifecycle : Migration
             ALTER TABLE it_incident_events ADD CONSTRAINT "CK_m18_event_kind" CHECK (kind IN
                 ('Created','Transitioned','Reopened','NoteAdded','Assigned','ActionCreated',
                  'ActionChanged','EvidenceAttached','M17SnapshotAdded','RecoveryVerified',
-                 'ImpactUpdated','SeverityChanged'));
+                 'ImpactUpdated','SeverityChanged','RootCauseRecorded'));
+            ALTER TABLE it_incident_events ADD CONSTRAINT "CK_m18_event_values"
+                CHECK (kind NOT IN ('Assigned','ImpactUpdated','SeverityChanged','RootCauseRecorded')
+                    OR new_value IS NOT NULL);
 
             -- Migration-owned M18 audit taxonomy. Each logical sensitive change appends
             -- exactly one fixed M16 event in the same transaction; the immutable event
@@ -286,7 +320,7 @@ public sealed class M18IncidentLifecycle : Migration
                         old_json := to_jsonb(OLD);
                         FOREACH field IN ARRAY ARRAY['state','severity','assigned_to','impact_code',
                             'root_cause_code','recovery_verified','integrity_verified',
-                            'actions_dispositioned'] LOOP
+                            'actions_dispositioned','recovery_verified_at_utc'] LOOP
                             IF old_json->field IS DISTINCT FROM row_json->field THEN
                                 changed := changed || field;
                             END IF;
@@ -298,9 +332,11 @@ public sealed class M18IncidentLifecycle : Migration
                         ELSIF 'severity' = ANY(changed) THEN audit_type := 'incident.severity_changed';
                         ELSIF 'assigned_to' = ANY(changed) THEN audit_type := 'incident.assigned';
                         ELSIF 'impact_code' = ANY(changed) THEN audit_type := 'incident.impact_changed';
-                        ELSIF 'recovery_verified' = ANY(changed) OR 'integrity_verified' = ANY(changed)
-                            OR 'root_cause_code' = ANY(changed) THEN
+                        ELSIF 'recovery_verified_at_utc' = ANY(changed)
+                            AND NEW.recovery_verified_at_utc IS NOT NULL THEN
                             audit_type := 'incident.recovery_verified';
+                        ELSIF 'root_cause_code' = ANY(changed) THEN
+                            audit_type := 'incident.root_cause_recorded';
                         ELSE
                             -- A version-only change is the parent bump of a child record that
                             -- carries its own audit event.
@@ -356,6 +392,7 @@ public sealed class M18IncidentLifecycle : Migration
             END $audit$;
             REVOKE ALL ON FUNCTION m18_audit_capture() FROM PUBLIC;
             REVOKE ALL ON FUNCTION m18_incident_guard() FROM PUBLIC;
+            REVOKE ALL ON FUNCTION m18_incident_insert_guard() FROM PUBLIC;
             CREATE TRIGGER m18_incidents_audit AFTER INSERT OR UPDATE ON it_incidents
                 FOR EACH ROW EXECUTE FUNCTION m18_audit_capture();
             CREATE TRIGGER m18_notes_audit AFTER INSERT ON it_incident_notes
@@ -402,6 +439,12 @@ public sealed class M18IncidentLifecycle : Migration
         migrationBuilder.Sql("""
             DO $m18_retention$
             BEGIN
+                -- The retention check must see every row. Without this a table owner that does
+                -- not bypass row security would see none and drop retained evidence. A refusal
+                -- rolls these statements back with the rest of the migration transaction.
+                ALTER TABLE it_incidents NO FORCE ROW LEVEL SECURITY;
+                ALTER TABLE it_incident_read_grants NO FORCE ROW LEVEL SECURITY;
+                ALTER TABLE it_incident_operation_ids NO FORCE ROW LEVEL SECURITY;
                 IF EXISTS (SELECT 1 FROM it_incidents LIMIT 1)
                     OR EXISTS (SELECT 1 FROM it_incident_read_grants LIMIT 1)
                     OR EXISTS (SELECT 1 FROM it_incident_operation_ids LIMIT 1) THEN
@@ -421,6 +464,7 @@ public sealed class M18IncidentLifecycle : Migration
             DROP FUNCTION IF EXISTS m18_history_immutable();
             DROP FUNCTION IF EXISTS m18_audit_capture();
             DROP FUNCTION IF EXISTS m18_incident_guard();
+            DROP FUNCTION IF EXISTS m18_incident_insert_guard();
             """);
     }
 }

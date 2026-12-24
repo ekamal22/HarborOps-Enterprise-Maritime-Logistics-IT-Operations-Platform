@@ -82,6 +82,32 @@ const mutants = [
   { id: "drop-database-severity-freeze", expected: "killed",
     patches: [[MIGRATION, "AND NEW.severity IS DISTINCT FROM OLD.severity THEN", "AND false THEN"]],
     filter: "FullyQualifiedName~M18ReviewTests" },
+  { id: "forget-peak-severity", expected: "killed",
+    patches: [[MIGRATION, "NEW.peak_severity := LEAST(OLD.peak_severity, NEW.severity);", "NEW.peak_severity := NEW.severity;"]],
+    filter: "FullyQualifiedName~M18RemediationTests" },
+  { id: "hide-root-cause", expected: "killed",
+    patches: [["src/HarborOps.Infrastructure/Incidents/IncidentStore.cs",
+      "reader.IsDBNull(9) ? null : reader.GetString(9));", "null);"]], filter: "FullyQualifiedName~M18RemediationTests" },
+  { id: "drop-root-cause-history", expected: "killed",
+    patches: [["src/HarborOps.Infrastructure/Incidents/IncidentStore.cs",
+      "priorValue:clear||next==IncidentState.Resolved?rootCause:null,", "priorValue:null,"]], filter: "FullyQualifiedName~M18RemediationTests" },
+  { id: "drop-assignment-values", expected: "killed",
+    patches: [["src/HarborOps.Infrastructure/Incidents/IncidentStore.cs",
+      'priorValue:current.AssignedTo?.ToString("D"),newValue:', "priorValue:null,newValue:"]], filter: "FullyQualifiedName~M18RemediationTests" },
+  { id: "drop-recovery-audit", expected: "killed",
+    patches: [[MIGRATION, "'actions_dispositioned','recovery_verified_at_utc'] LOOP", "'actions_dispositioned'] LOOP"]],
+    filter: "FullyQualifiedName~M18RemediationTests" },
+  { id: "accept-noop-assignment", expected: "killed",
+    patches: [["src/HarborOps.Infrastructure/Incidents/IncidentStore.cs",
+      "||\n                    current.AssignedTo==input.AssignedTo)throw Conflict();", ")throw Conflict();"]],
+    filter: "FullyQualifiedName~M18RemediationTests" },
+  { id: "ignore-contradictory-evidence", expected: "killed",
+    patches: [["src/HarborOps.Infrastructure/Incidents/IncidentStore.cs",
+      "AND source_status IN('degraded','unavailable')", "AND false"]], filter: "FullyQualifiedName~M18RemediationTests" },
+  { id: "raise-default-rate-limit", expected: "killed",
+    patches: [["src/HarborOps.Api/Authentication/AuthenticationSetup.cs",
+      'configuration.GetValue("M18:RequestsPerMinute", 30), 1, ceiling', 'configuration.GetValue("M18:RequestsPerMinute", 600), 1, ceiling']],
+    filter: "FullyQualifiedName~M18ResilienceTests.DefaultRateLimit" },
   { id: "skip-independent-closure", expected: "killed",
     patches: [[STORE, "independentlyConfirmed= !IncidentPolicy.IndependentClosureRequired(severity) ||\n                        (resolvedBy.HasValue && resolvedBy.Value!=actor.UserId);", "independentlyConfirmed= true;"]],
     filter: LIFECYCLE },
@@ -138,9 +164,10 @@ for (const mutant of mutants) {
       record.test_exit = test.status;
       const failed = [...log.matchAll(/^\s+Failed (\S+)/gm)].map(m => m[1]);
       record.failed_tests = [...new Set(failed)];
-      const environmental = /Requires HARBOROPS_G12_EXCLUSIVE|connection refused|Failed to connect|timeout expired/i.test(log) && !/Assert\.|Expected:|Actual:/.test(log);
+      // A kill needs a failed test with assertion output; a crash or setup error is not one.
+      const asserted = record.failed_tests.length > 0 && /Assert\.|Expected:|Actual:/.test(log);
       if (test.status === 0) record.status = "survived";
-      else if (environmental) { record.status = "inconclusive"; record.reason = "failure looks environmental, not an assertion"; }
+      else if (!asserted) { record.status = "inconclusive"; record.reason = "the run failed without a failed assertion"; }
       else record.status = "killed";
     }
   } catch (error) {

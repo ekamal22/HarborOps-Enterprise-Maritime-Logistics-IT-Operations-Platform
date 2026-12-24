@@ -23,7 +23,7 @@ public sealed partial class IncidentStore
                 var created=new List<DateTimeOffset>();
                 await using var command=Command(conn,tx,"""
                     SELECT id,title,service_code,severity,state,impact_code,version,
-                        updated_at_utc,assigned_to,created_at_utc
+                        updated_at_utc,assigned_to,root_cause_code,created_at_utc
                     FROM it_incidents
                     WHERE organization_id=@org AND created_at_utc<=@asof
                       AND (@hasafter=false OR created_at_utc<@after
@@ -36,7 +36,7 @@ public sealed partial class IncidentStore
                 while(await reader.ReadAsync(token))
                 {
                     rows.Add(Redact(role,Map(reader)));
-                    created.Add(reader.GetFieldValue<DateTimeOffset>(9));
+                    created.Add(reader.GetFieldValue<DateTimeOffset>(10));
                 }
                 if(rows.Count<=limit)return new IncidentPage(rows,null,null);
                 rows.RemoveAt(rows.Count-1);

@@ -89,7 +89,7 @@ public static class AuditRoleProvisioner
                         GRANT UPDATE (severity, state, impact_code, updated_at_utc,
                             assigned_to, root_cause_code, resolved_by, closed_by,
                             resolved_at_utc, closed_at_utc, version, recovery_verified,
-                            integrity_verified, actions_dispositioned)
+                            integrity_verified, actions_dispositioned, recovery_verified_at_utc)
                             ON it_incidents TO harborops_api;
                         GRANT UPDATE (state, version, updated_at_utc)
                             ON it_incident_actions TO harborops_api;

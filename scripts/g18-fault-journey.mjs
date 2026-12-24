@@ -140,6 +140,7 @@ try {
   record("mitigation-restoration-and-integrity-proof", readyAfter === 200 && recoveryRows.includes("database_readiness_healthy|healthy|") &&
     recoveryRows.includes("incident_history_integrity_verified|healthy|") && dataIntegrity === `${v}|${v}|Closed`,
     { faultStillActiveRecoveryRefused: 409, repairedAtUtc: repairedAt, readyAfterRepair: readyAfter, recoveryEvidence: recoveryRows, history: dataIntegrity });
+  await step("regression-observation", "POST", "/evidence", { observationCode: "readiness_failed_again" });
   const reopened = await support.incident("POST", `/${id}/reopen`, { expectedVersion: v, toState: "Investigating", reasonCode: "regression_observed" });
   assert.equal(reopened.status, 200);
   const rows = sql(`SELECT string_agg(kind||'|'||service_code||'|'||source_status||'|'||observed_at_utc||'|'||correlation_digest, '#' ORDER BY captured_at_utc) FROM it_incident_evidence WHERE incident_id='${id}' AND correlation_digest IS NOT NULL`).split("#");

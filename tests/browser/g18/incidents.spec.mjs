@@ -115,6 +115,7 @@ for (const [locale, label] of LOCALES) {
       await act(page, locale, () => detail.getByRole("button", { name: t("Verify action"), exact: true }).click());
       await expect(detail.getByText(`| ${t("Verified")}`)).toBeVisible();
       await act(page, locale, () => page.getByTestId("verify-recovery").click());
+      await expect(page.getByTestId("incident-root-cause")).toContainText("undetermined");
       await expect(detail.getByText(t("RecoveryProbe"), { exact: false }).first()).toBeVisible();
       await move(page, locale, "Resolved");
       // severity decides who may close, so it is no longer editable here
@@ -139,6 +140,9 @@ for (const [locale, label] of LOCALES) {
       await page.getByRole("button", { name: t("Refresh incidents"), exact: true }).click();
       await page.getByTestId("incident-list").getByRole("button", { name: new RegExp(title) }).click();
       await expectState(page, locale, "Closed");
+      // reopening needs an observation of the regression
+      const observed = page.getByTestId("incident-detail");
+      await act(page, locale, () => observed.getByRole("button", { name: t("Record observation"), exact: true }).click());
       await page.getByTestId("reopen").click();
       await expectState(page, locale, "Investigating");
       const history = page.getByTestId("incident-history");
@@ -147,6 +151,25 @@ for (const [locale, label] of LOCALES) {
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await supportCtx.close();
       await otherCtx.close();
+    });
+
+    test(`a service without a recovery probe tracks a root cause and is not offered resolution (${label})`, async ({ browser }) => {
+      const t = key => text(locale, key);
+      const title = "Notification backlog " + nonce();
+      const supportCtx = await context(browser, "support", locale);
+      const page = await openWorkspace(supportCtx, alpha);
+      await page.getByTestId("incident-create").getByLabel(t("Service code")).selectOption("notifications");
+      await createViaUi(page, locale, title, "SEV-3");
+      const detail = page.getByTestId("incident-detail");
+      await expect(page.getByTestId("recovery-limitation")).toContainText(
+        t("Recovery cannot be verified for this service, so the incident cannot be resolved"));
+      await expect(page.getByTestId("incident-root-cause")).toContainText(t("Not recorded"));
+      await detail.getByLabel(t("Root cause code")).fill("queue_stalled");
+      await act(page, locale, () => page.getByTestId("record-root-cause").click());
+      await expect(page.getByTestId("incident-root-cause")).toContainText("queue_stalled");
+      await expect(page.getByTestId("incident-history")).toContainText(t("RootCauseRecorded"));
+      await expect(page.getByTestId("verify-recovery")).toHaveCount(0);
+      await supportCtx.close();
     });
 
     test(`a stale version shows a conflict, keeps the draft and succeeds after review (${label})`, async ({ browser }) => {

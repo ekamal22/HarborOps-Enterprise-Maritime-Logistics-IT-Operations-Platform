@@ -19,7 +19,7 @@ public sealed class IncidentRequestException(int status, string code) : Exceptio
     public string Code { get; } = code;
 }
 public sealed record IncidentView(Guid Id, string Title, string ServiceCode, string Severity,
-    string State, string ImpactCode, long Version, DateTimeOffset UpdatedAtUtc, Guid? AssignedTo);
+    string State, string ImpactCode, long Version, DateTimeOffset UpdatedAtUtc, Guid? AssignedTo, string? RootCauseCode);
 public sealed record IncidentCreate(string Title, string ServiceCode, string Severity,
     string ImpactCode, DateTimeOffset DetectedAtUtc, string? PrefillToken = null);
 public sealed record IncidentTransition(long ExpectedVersion, string ToState, string ReasonCode);
@@ -98,14 +98,16 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
         reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
         reader.GetString(3), reader.GetString(4), reader.GetString(5),
         reader.GetInt64(6), reader.GetFieldValue<DateTimeOffset>(7),
-        reader.IsDBNull(8) ? null : reader.GetGuid(8));
+        reader.IsDBNull(8) ? null : reader.GetGuid(8),
+        reader.IsDBNull(9) ? null : reader.GetString(9));
 
     private static async Task<IncidentView> Read(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid organizationId, Guid incidentId, bool lockRow,
         CancellationToken ct)
     {
         await using var command = Command(connection, tx, $"""
-            SELECT id,title,service_code,severity,state,impact_code,version,updated_at_utc,assigned_to
+            SELECT id,title,service_code,severity,state,impact_code,version,updated_at_utc,assigned_to,
+                root_cause_code
             FROM it_incidents WHERE organization_id=@org AND id=@id
             {(lockRow ? "FOR UPDATE" : "")}
             """, ("org",organizationId),("id",incidentId));
@@ -113,10 +115,14 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
         return await reader.ReadAsync(ct) ? Map(reader) : throw Missing();
     }
 
-    // Manager and Auditor see a summary tier: responder identity is never part of it.
-    private static IncidentView Redact(OrganizationRole role, IncidentView view) =>
-        role is OrganizationRole.Manager or OrganizationRole.Auditor
-            ? view with { AssignedTo = null } : view;
+    // Manager and Auditor see a summary tier: responder identity is never part of it. The root
+    // cause is technical detail, so a Manager does not see it; a granted Auditor does.
+    private static IncidentView Redact(OrganizationRole role, IncidentView view) => role switch
+    {
+        OrganizationRole.Manager => view with { AssignedTo = null, RootCauseCode = null },
+        OrganizationRole.Auditor => view with { AssignedTo = null },
+        _ => view
+    };
 
     private static string Digest(string input) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input))).ToLowerInvariant();
@@ -163,15 +169,17 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
 
     private static async Task Event(NpgsqlConnection conn, NpgsqlTransaction tx,
         Guid org, Guid id, Guid actor, long version, string kind,
-        string? before, string? after, string reason, CancellationToken ct, Guid? relatedId = null)
+        string? before, string? after, string reason, CancellationToken ct, Guid? relatedId = null,
+        string? priorValue = null, string? newValue = null)
     {
         await using var command = Command(conn, tx, """
             INSERT INTO it_incident_events(organization_id,incident_id,sequence,kind,
-                from_state,to_state,reason_code,actor_user_id,incident_version,related_id)
-            VALUES(@org,@id,@seq,@kind,@before,@after,@reason,@actor,@version,@related)
+                from_state,to_state,reason_code,actor_user_id,incident_version,related_id,
+                prior_value,new_value)
+            VALUES(@org,@id,@seq,@kind,@before,@after,@reason,@actor,@version,@related,@prior,@new)
             """,("org",org),("id",id),("seq",version),("kind",kind),
             ("before",before),("after",after),("reason",reason),
-            ("actor",actor),("version",version),("related",relatedId));
+            ("actor",actor),("version",version),("related",relatedId),("prior",priorValue),("new",newValue));
         if (await command.ExecuteNonQueryAsync(ct)!=1) throw Conflict();
     }
 
@@ -184,7 +192,8 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
             {
                 var result = new List<IncidentView>();
                 await using var command = Command(conn,tx,"""
-                    SELECT id,title,service_code,severity,state,impact_code,version,updated_at_utc,assigned_to
+                    SELECT id,title,service_code,severity,state,impact_code,version,updated_at_utc,assigned_to,
+                        root_cause_code
                     FROM it_incidents WHERE organization_id=@org
                     ORDER BY updated_at_utc DESC,id DESC LIMIT @limit
                     """,("org",org),("limit",limit));
@@ -233,7 +242,8 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
         CreateAsync(actor, org, input, operationKey, null, ct);
 
     public Task<IncidentChangeResult> CreateAsync(CurrentSession actor, Guid org,
-        IncidentCreate input, Guid operationKey, IncidentPrefill? prefill, CancellationToken ct)
+        IncidentCreate input, Guid operationKey, IncidentPrefill? prefill, CancellationToken ct,
+        bool replayOnly = false)
     {
         var title=IncidentPolicy.Title(input.Title);
         var service=IncidentPolicy.ServiceCode(input.ServiceCode);
@@ -254,6 +264,9 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                 if (existing.HasValue)
                     return new IncidentChangeResult(
                         Redact(role,await Read(conn,tx,org,existing.Value,false,token)),true);
+                // An expired preview can only repeat a committed create. Throwing rolls the
+                // reservation back, so nothing is stored.
+                if (replayOnly) throw Invalid();
                 var id=Guid.NewGuid();
                 await using(var insert=Command(conn,tx,"""
                     INSERT INTO it_incidents(id,organization_id,title,service_code,severity,
@@ -284,6 +297,20 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
             },ct);
     }
 
+    private static async Task RequireEligibleAssignee(NpgsqlConnection conn, NpgsqlTransaction tx,
+        Guid org, Guid? owner, CancellationToken ct)
+    {
+        if (!owner.HasValue) throw Conflict();
+        await using var assignee = Command(conn, tx, """
+            SELECT 1 FROM organization_memberships m JOIN users u ON u.id=m.user_id
+            WHERE m.organization_id=@org AND m.user_id=@owner
+              AND m.status='Active' AND u.status='Active'
+              AND m.role IN ('Support','Administrator')
+            FOR SHARE OF m,u
+            """, ("org", org), ("owner", owner.Value));
+        if (await assignee.ExecuteScalarAsync(ct) is null) throw Conflict();
+    }
+
     public Task<IncidentChangeResult> TransitionAsync(CurrentSession actor, Guid org,
         Guid id, IncidentTransition input, Guid operationKey, bool reopen,
         CancellationToken ct)
@@ -303,16 +330,41 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                 if(current.Version!=input.ExpectedVersion||
                     !IncidentPolicy.ParseState(current.State,out var from))throw Conflict();
                 if(from==IncidentState.Triage && next==IncidentState.Investigating)
+                    await RequireEligibleAssignee(conn,tx,org,current.AssignedTo,token);
+                // P11: an owner who is no longer eligible blocks further progress until the
+                // incident is reassigned. Returning to investigation stays possible.
+                if(next is IncidentState.Mitigated or IncidentState.Monitoring or
+                    IncidentState.Resolved or IncidentState.Closed)
+                    await RequireEligibleAssignee(conn,tx,org,current.AssignedTo,token);
+                // A regression must be backed by an observation: since monitoring started, or
+                // since resolution when an incident is reopened.
+                if(next==IncidentState.Investigating && (reopen || from==IncidentState.Monitoring))
                 {
-                    if(!current.AssignedTo.HasValue)throw Conflict();
-                    await using var assignee=Command(conn,tx,"""
-                        SELECT 1 FROM organization_memberships m JOIN users u ON u.id=m.user_id
-                        WHERE m.organization_id=@org AND m.user_id=@owner
-                          AND m.status='Active' AND u.status='Active'
-                          AND m.role IN ('Support','Administrator')
-                        FOR SHARE OF m,u
-                        """,("org",org),("owner",current.AssignedTo.Value));
-                    if(await assignee.ExecuteScalarAsync(token) is null)throw Conflict();
+                    await using var regression=Command(conn,tx,"""
+                        SELECT EXISTS(SELECT 1 FROM it_incident_evidence
+                        WHERE organization_id=@org AND incident_id=@id
+                          AND kind IN('ManualObservation','M17Snapshot')
+                          AND captured_at_utc>=COALESCE((SELECT max(occurred_at_utc) FROM it_incident_events
+                              WHERE organization_id=@org AND incident_id=@id AND to_state=@since
+                                AND kind='Transitioned'),'-infinity'))
+                        """,("org",org),("id",id),("since",reopen?"Resolved":"Monitoring"));
+                    if(!Convert.ToBoolean(await regression.ExecuteScalarAsync(token)))
+                        throw Conflict();
+                }
+                // Contradictory evidence: a degraded or unavailable observation captured after the
+                // latest healthy probe prevents resolution and closure until recovery is verified again.
+                if(next is IncidentState.Resolved or IncidentState.Closed)
+                {
+                    await using var contradiction=Command(conn,tx,"""
+                        SELECT EXISTS(SELECT 1 FROM it_incident_evidence
+                        WHERE organization_id=@org AND incident_id=@id
+                          AND source_status IN('degraded','unavailable')
+                          AND captured_at_utc>=COALESCE((SELECT max(captured_at_utc) FROM it_incident_evidence
+                              WHERE organization_id=@org AND incident_id=@id
+                                AND kind='RecoveryProbe' AND source_status='healthy'),'-infinity'))
+                        """,("org",org),("id",id));
+                    if(Convert.ToBoolean(await contradiction.ExecuteScalarAsync(token)))
+                        throw Conflict();
                 }
                 // Gates look only at records written since the incident entered the current state, so
                 // an earlier cycle's note or observation cannot satisfy a later cycle.
@@ -364,9 +416,10 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                 bool recovery=false, integrity=false, actions=false, independentlyConfirmed=false;
                 string? rootCause=null;
                 Guid? resolvedBy=null;
+                var peakSeverity=current.Severity;
                 await using(var evidence=Command(conn,tx,"""
                     SELECT recovery_verified,integrity_verified,actions_dispositioned,
-                        resolved_by,root_cause_code
+                        resolved_by,root_cause_code,peak_severity
                     FROM it_incidents WHERE organization_id=@org AND id=@id
                     """,("org",org),("id",id)))
                 await using(var reader=await evidence.ExecuteReaderAsync(token))
@@ -377,6 +430,7 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                     actions=reader.GetBoolean(2);
                     resolvedBy=reader.IsDBNull(3)?null:reader.GetGuid(3);
                     rootCause=reader.IsDBNull(4)?null:reader.GetString(4);
+                    peakSeverity=reader.GetString(5);
                 }
                 // No caller-provided boolean may establish health or integrity.
                 if(next==IncidentState.Resolved)
@@ -401,7 +455,7 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                     actions=!Convert.ToBoolean(await pending.ExecuteScalarAsync(token));
                 if(next==IncidentState.Closed)
                 {
-                    if(!IncidentPolicy.ParseSeverity(current.Severity,out var severity))throw Conflict();
+                    if(!IncidentPolicy.ParseSeverity(peakSeverity,out var severity))throw Conflict();
                     independentlyConfirmed= !IncidentPolicy.IndependentClosureRequired(severity) ||
                         (resolvedBy.HasValue && resolvedBy.Value!=actor.UserId);
                 }
@@ -424,6 +478,7 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                            recovery_verified=CASE WHEN @clear THEN false ELSE recovery_verified END,
                            integrity_verified=CASE WHEN @clear THEN false ELSE integrity_verified END,
                            actions_dispositioned=@actions,
+                           recovery_verified_at_utc=CASE WHEN @clear THEN NULL ELSE recovery_verified_at_utc END,
                            root_cause_code=CASE WHEN @clear THEN NULL ELSE root_cause_code END
                     WHERE organization_id=@org AND id=@id AND version=@previous
                     """,("state",next.ToString()),("version",version),("org",org),("id",id),
@@ -431,7 +486,9 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                     ("clear",clear),("actions",actions)))
                     if(await update.ExecuteNonQueryAsync(token)!=1)throw Conflict();
                 await Event(conn,tx,org,id,actor.UserId,version,reopen?"Reopened":"Transitioned",
-                    current.State,next.ToString(),reason,token);
+                    current.State,next.ToString(),reason,token,
+                    priorValue:clear||next==IncidentState.Resolved?rootCause:null,
+                    newValue:next==IncidentState.Resolved?rootCause:null);
                 await FinalizeOperation(conn,tx,actor,org,operationKey,id,version,token);
                 return new IncidentChangeResult(await Read(conn,tx,org,id,false,token),false);
             },ct);
@@ -482,7 +539,9 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                 if(existing.HasValue)
                     return new IncidentChangeResult(await Read(conn,tx,org,existing.Value,false,token),true);
                 var current=await Read(conn,tx,org,id,true,token);
-                if(current.Version!=input.ExpectedVersion)throw Conflict();
+                // Reassigning the current owner changes nothing and a closed record is fixed.
+                if(current.Version!=input.ExpectedVersion||current.State=="Closed"||
+                    current.AssignedTo==input.AssignedTo)throw Conflict();
                 await using(var eligible=Command(conn,tx,"""
                     SELECT 1 FROM organization_memberships m
                     JOIN users u ON u.id=m.user_id
@@ -500,7 +559,8 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                     ("org",org),("id",id),("old",current.Version)))
                     if(await update.ExecuteNonQueryAsync(token)!=1)throw Conflict();
                 await Event(conn,tx,org,id,actor.UserId,version,"Assigned",
-                    current.State,current.State,reason,token);
+                    current.State,current.State,reason,token,
+                    priorValue:current.AssignedTo?.ToString("D"),newValue:input.AssignedTo.ToString("D"));
                 await FinalizeOperation(conn,tx,actor,org,operationKey,id,version,token);
                 return new IncidentChangeResult(await Read(conn,tx,org,id,false,token),false);
             },ct);

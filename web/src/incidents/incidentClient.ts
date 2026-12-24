@@ -6,19 +6,22 @@ export type Severity = "SEV-1" | "SEV-2" | "SEV-3" | "SEV-4";
 export type Incident = {
   id: string; title: string; serviceCode: string; severity: Severity;
   state: IncidentState; impactCode: string; version: number;
-  updatedAtUtc: string; assignedTo: string | null;
+  updatedAtUtc: string; assignedTo: string | null; rootCauseCode: string | null;
 };
 export type IncidentEvent = {
   id: string; sequence: number; kind: string; fromState: string | null;
   toState: string | null; reasonCode: string; actorUserId: string;
   occurredAtUtc: string; relatedId: string | null;
+  priorValue: string | null; newValue: string | null;
 };
 export type IncidentNote = { id: string; body: string; actorUserId: string; occurredAtUtc: string };
 export type IncidentAction = { id: string; title: string; state: string; ownerUserId: string; version: number };
 export type IncidentEvidence = { id: string; kind: string; observationCode: string;
   sourceStatus: string; observedAtUtc: string; capturedAtUtc: string; correlationDigest: string | null };
 export type IncidentHistory = { incident: Incident; events: IncidentEvent[];
-  notes: IncidentNote[]; actions: IncidentAction[]; evidence: IncidentEvidence[]; nextEventAfter: number | null };
+  notes: IncidentNote[]; actions: IncidentAction[]; evidence: IncidentEvidence[];
+  nextEventBefore: number | null; nextNoteBefore: string | null; nextEvidenceBefore: string | null };
+export type HistoryCursor = { beforeSeq?: number | null; notesBefore?: string | null; evidenceBefore?: string | null };
 export type IncidentPrefill = {
   serviceCode: string; observationCode: string; status: string; observedAtUtc: string;
   statusIsCurrent: boolean; suggestedTitle: string; prefillToken: string; expiresAtUtc: string;
@@ -35,9 +38,12 @@ export async function listIncidents(org: string, cursor?: string): Promise<{ inc
   return getJson<{ incidents: Incident[]; nextCursor: string | null }>(base(org) +
     "?limit=25" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
 }
-export async function getIncident(org: string, id: string, full = true, afterSeq?: number): Promise<IncidentHistory | Incident> {
+export async function getIncident(org: string, id: string, full = true,
+  older: HistoryCursor = {}): Promise<IncidentHistory | Incident> {
+  const query = Object.entries(older).filter(([, value]) => value)
+    .map(([key, value]) => key + "=" + encodeURIComponent(String(value))).join("&");
   return full ? getJson<IncidentHistory>(base(org) + "/" + encodeURIComponent(id) + "/history" +
-      (afterSeq ? "?afterSeq=" + encodeURIComponent(String(afterSeq)) : "")) :
+      (query ? "?" + query : "")) :
     getJson<Incident>(base(org) + "/" + encodeURIComponent(id) + "/summary");
 }
 export async function getPrefill(org: string): Promise<IncidentPrefill> {

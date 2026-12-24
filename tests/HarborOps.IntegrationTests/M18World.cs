@@ -49,7 +49,10 @@ internal sealed class M18World : IDisposable
             ["M18:RequestsPerMinute"] = "600"
         };
         if (extraSettings is not null)
-            foreach (var (key, value) in extraSettings) settings[key] = value;
+            foreach (var (key, value) in extraSettings)
+                // An empty value removes the harness setting so the product default applies.
+                if (value.Length == 0) settings.Remove(key);
+                else settings[key] = value;
         var world = new M18World
         {
             Roles = roles,

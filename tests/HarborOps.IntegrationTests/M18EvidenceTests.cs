@@ -152,6 +152,7 @@ public sealed class M18EvidenceTests
         var (id, v, action) = await M18LifecycleTests.ToMonitoring(w, support);
         v = await M18LifecycleTests.DispositionAction(w, support, id, v, action);
         v = await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "pool_exhaustion" });
+        v = await w.Post(support, id, "/evidence", new { expectedVersion = v, observationCode = "errors_returned" });
         v = await w.Post(support, id, "/transitions", M18LifecycleTests.Move(v, "Investigating", "regression_observed"));
         Assert.False(await w.Scalar<bool>("SELECT recovery_verified OR integrity_verified FROM it_incidents WHERE id=@i", ("i", id)));
         Assert.Null(await w.Scalar<string?>("SELECT root_cause_code FROM it_incidents WHERE id=@i", ("i", id)));

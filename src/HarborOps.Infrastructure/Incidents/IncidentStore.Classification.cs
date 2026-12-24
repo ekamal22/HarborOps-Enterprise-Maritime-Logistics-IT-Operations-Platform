@@ -26,7 +26,8 @@ public sealed partial class IncidentStore
                     return new IncidentChangeResult(Redact(role, seen), true);
                 }
                 var old=await Read(conn,tx,org,id,true,token);
-                if(old.Version!=input.ExpectedVersion || old.State=="Closed")throw Conflict();
+                if(old.Version!=input.ExpectedVersion || old.State=="Closed" ||
+                    old.ImpactCode==code)throw Conflict();
                 var version=old.Version+1;
                 await using(var cmd=Command(conn,tx,"""
                     UPDATE it_incidents SET impact_code=@impact,version=@next,updated_at_utc=now()
@@ -35,7 +36,7 @@ public sealed partial class IncidentStore
                     ("previous",old.Version)))
                     if(await cmd.ExecuteNonQueryAsync(token)!=1)throw Conflict();
                 await Event(conn,tx,org,id,actor.UserId,version,"ImpactUpdated",
-                    old.State,old.State,reason,token);
+                    old.State,old.State,reason,token,priorValue:old.ImpactCode,newValue:code);
                 await FinalizeOperation(conn,tx,actor,org,operationKey,id,version,token);
                 var updated=await Read(conn,tx,org,id,false,token);
                 return new IncidentChangeResult(Redact(role, updated), false);
@@ -74,7 +75,7 @@ public sealed partial class IncidentStore
                     ("org",org),("id",id),("previous",old.Version)))
                     if(await cmd.ExecuteNonQueryAsync(token)!=1)throw Conflict();
                 await Event(conn,tx,org,id,actor.UserId,version,"SeverityChanged",
-                    old.Severity,input.Severity,reason,token);
+                    old.State,old.State,reason,token,priorValue:old.Severity,newValue:input.Severity);
                 await FinalizeOperation(conn,tx,actor,org,operationKey,id,version,token);
                 return new IncidentChangeResult(await Read(conn,tx,org,id,false,token),false);
             },ct);

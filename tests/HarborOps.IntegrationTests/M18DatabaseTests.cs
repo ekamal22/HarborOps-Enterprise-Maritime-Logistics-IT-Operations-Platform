@@ -380,6 +380,7 @@ public sealed class M18DatabaseTests
             Assert.Equal("incident.state_changed", reader.GetString(0));
             Assert.False(await reader.ReadAsync());
         }
+        v = await Step("regression observation", ["incident.evidence_attached"], x => M18World.Send(support, HttpMethod.Post, R("/evidence"), new { expectedVersion = x, observationCode = "errors_returned" }));
         v = await Step("reopen", ["incident.reopened"], x => M18World.Send(support, HttpMethod.Post, R("/reopen"), M18LifecycleTests.Move(x, "Investigating", "regression")));
         // the audit tables and metadata never contain titles, note bodies or evidence content
         Assert.Equal(0L, await w.Scalar<long>("SELECT count(*) FROM audit_entries WHERE organization_id=@o AND (metadata::text LIKE '%CANARY%' OR event_type LIKE '%CANARY%')", ("o", w.A)));

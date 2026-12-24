@@ -6,7 +6,8 @@ using Npgsql;
 namespace HarborOps.Infrastructure.Incidents;
 
 public sealed record IncidentEventView(Guid Id, long Sequence, string Kind, string? FromState,
-    string? ToState, string ReasonCode, Guid ActorUserId, DateTimeOffset OccurredAtUtc, Guid? RelatedId);
+    string? ToState, string ReasonCode, Guid ActorUserId, DateTimeOffset OccurredAtUtc, Guid? RelatedId,
+    string? PriorValue, string? NewValue);
 public sealed record IncidentNoteView(Guid Id, string Body, Guid ActorUserId, DateTimeOffset OccurredAtUtc);
 public sealed record IncidentActionView(Guid Id, string Title, string State, Guid OwnerUserId, long Version);
 public sealed record IncidentEvidenceView(Guid Id, string Kind, string ObservationCode,
@@ -14,7 +15,8 @@ public sealed record IncidentEvidenceView(Guid Id, string Kind, string Observati
     string? CorrelationDigest);
 public sealed record IncidentHistory(IncidentView Incident, IReadOnlyList<IncidentEventView> Events,
     IReadOnlyList<IncidentNoteView> Notes, IReadOnlyList<IncidentActionView> Actions,
-    IReadOnlyList<IncidentEvidenceView> Evidence, long? NextEventAfter);
+    IReadOnlyList<IncidentEvidenceView> Evidence, long? NextEventBefore,
+    Guid? NextNoteBefore, Guid? NextEvidenceBefore);
 public sealed record IncidentActionCreate(long ExpectedVersion, string Title, Guid OwnerUserId);
 public sealed record IncidentActionUpdate(long ExpectedVersion, Guid ActionId, long ExpectedActionVersion,
     string ToState, string ReasonCode);
@@ -30,45 +32,61 @@ public sealed partial class IncidentStore
         OrganizationPermission permission, CancellationToken ct) =>
         Scoped(actor, org, permission, (conn, tx, role, token) => Task.FromResult(role), ct);
 
-    public Task<IncidentHistory> HistoryAsync(CurrentSession actor,Guid org,Guid id,CancellationToken ct,long afterSequence=0) =>
+    // The newest records come first: each list returns at most 100 entries in chronological
+    // order, with a cursor for the entries older than the first one returned.
+    public Task<IncidentHistory> HistoryAsync(CurrentSession actor,Guid org,Guid id,CancellationToken ct,
+        long? beforeSequence=null,Guid? notesBefore=null,Guid? evidenceBefore=null) =>
         Scoped(actor,org,OrganizationPermission.ViewIncidentDetail,
             async(conn,tx,role,token)=>
             {
-                if(afterSequence<0)throw Invalid();
+                if(beforeSequence<1)throw Invalid();
                 var incident=await Read(conn,tx,org,id,false,token);
+                var auditor=role==OrganizationRole.Auditor;
                 var events=new List<IncidentEventView>();
                 await using(var cmd=Command(conn,tx,"""
                     SELECT id,sequence,kind,from_state,to_state,reason_code,
-                        actor_user_id,occurred_at_utc,related_id
+                        actor_user_id,occurred_at_utc,related_id,prior_value,new_value
                     FROM it_incident_events
-                    WHERE organization_id=@org AND incident_id=@id AND sequence>@after
-                    ORDER BY sequence LIMIT 101
-                    """,("org",org),("id",id),("after",afterSequence)))
+                    WHERE organization_id=@org AND incident_id=@id AND sequence<@before
+                    ORDER BY sequence DESC LIMIT 101
+                    """,("org",org),("id",id),("before",beforeSequence??long.MaxValue)))
                 await using(var reader=await cmd.ExecuteReaderAsync(token))
                     while(await reader.ReadAsync(token))
-                        events.Add(new(reader.GetGuid(0),reader.GetInt64(1),reader.GetString(2),
+                    {
+                        var kind=reader.GetString(2);
+                        // Responder identities are technical detail an Auditor does not receive.
+                        var hidden=auditor && kind=="Assigned";
+                        events.Add(new(reader.GetGuid(0),reader.GetInt64(1),kind,
                             reader.IsDBNull(3)?null:reader.GetString(3),
                             reader.IsDBNull(4)?null:reader.GetString(4),
-                            reader.GetString(5),role==OrganizationRole.Auditor ? Guid.Empty : reader.GetGuid(6),
+                            reader.GetString(5),auditor ? Guid.Empty : reader.GetGuid(6),
                             reader.GetFieldValue<DateTimeOffset>(7),
-                            reader.IsDBNull(8)?null:reader.GetGuid(8)));
-                var nextEventAfter=events.Count>100 ? events[99].Sequence : (long?)null;
-                if(events.Count>100)events.RemoveAt(events.Count-1);
+                            reader.IsDBNull(8)?null:reader.GetGuid(8),
+                            hidden||reader.IsDBNull(9)?null:reader.GetString(9),
+                            hidden||reader.IsDBNull(10)?null:reader.GetString(10)));
+                    }
+                var olderEvents=events.Count>100;
+                if(olderEvents)events.RemoveAt(events.Count-1);
+                events.Reverse();
                 var notes=new List<IncidentNoteView>();
-                if(role!=OrganizationRole.Auditor)
+                if(!auditor)
                 {
-                await using(var cmd=Command(conn,tx,"""
-                    SELECT id,body,actor_user_id,occurred_at_utc FROM (
+                    await using var cmd=Command(conn,tx,"""
                         SELECT id,body,actor_user_id,occurred_at_utc FROM it_incident_notes
                         WHERE organization_id=@org AND incident_id=@id
-                        ORDER BY occurred_at_utc DESC,id DESC LIMIT 100) newest
-                    ORDER BY occurred_at_utc,id
-                    """,("org",org),("id",id)))
-                await using(var reader=await cmd.ExecuteReaderAsync(token))
+                          AND (@cursor::uuid IS NULL OR (occurred_at_utc,id) <
+                              (SELECT c.occurred_at_utc,c.id FROM it_incident_notes c
+                               WHERE c.organization_id=@org AND c.incident_id=@id AND c.id=@cursor::uuid))
+                        ORDER BY occurred_at_utc DESC,id DESC LIMIT 101
+                        """,("org",org),("id",id),("cursor",notesBefore));
+                    await using var reader=await cmd.ExecuteReaderAsync(token);
                     while(await reader.ReadAsync(token))
                         notes.Add(new(reader.GetGuid(0),reader.GetString(1),reader.GetGuid(2),
                             reader.GetFieldValue<DateTimeOffset>(3)));
                 }
+                var olderNotes=notes.Count>100;
+                if(olderNotes)notes.RemoveAt(notes.Count-1);
+                notes.Reverse();
                 var actions=new List<IncidentActionView>();
                 await using(var cmd=Command(conn,tx,"""
                     SELECT id,title,state,owner_user_id,version FROM (
@@ -86,23 +104,27 @@ public sealed partial class IncidentStore
                 var evidence=new List<IncidentEvidenceView>();
                 await using(var cmd=Command(conn,tx,"""
                     SELECT id,kind,observation_code,source_status,observed_at_utc,captured_at_utc,correlation_digest
-                    FROM (
-                        SELECT id,kind,observation_code,source_status,observed_at_utc,captured_at_utc,correlation_digest
-                        FROM it_incident_evidence
-                        WHERE organization_id=@org AND incident_id=@id
-                        ORDER BY captured_at_utc DESC,id DESC LIMIT 100) newest
-                    ORDER BY captured_at_utc,id
-                    """,("org",org),("id",id)))
+                    FROM it_incident_evidence
+                    WHERE organization_id=@org AND incident_id=@id
+                      AND (@cursor::uuid IS NULL OR (captured_at_utc,id) <
+                          (SELECT c.captured_at_utc,c.id FROM it_incident_evidence c
+                           WHERE c.organization_id=@org AND c.incident_id=@id AND c.id=@cursor::uuid))
+                    ORDER BY captured_at_utc DESC,id DESC LIMIT 101
+                    """,("org",org),("id",id),("cursor",evidenceBefore)))
                 await using(var reader=await cmd.ExecuteReaderAsync(token))
                     while(await reader.ReadAsync(token))
                         evidence.Add(new(reader.GetGuid(0),reader.GetString(1),reader.GetString(2),
                             reader.GetString(3),reader.GetFieldValue<DateTimeOffset>(4),
                             reader.GetFieldValue<DateTimeOffset>(5),
                             reader.IsDBNull(6)?null:reader.GetString(6)));
-                return new IncidentHistory(role==OrganizationRole.Auditor
-                    ? incident with { AssignedTo=null } : incident,
-                    events,notes,role==OrganizationRole.Auditor ? [] : actions,
-                    evidence,nextEventAfter);
+                var olderEvidence=evidence.Count>100;
+                if(olderEvidence)evidence.RemoveAt(evidence.Count-1);
+                evidence.Reverse();
+                return new IncidentHistory(Redact(role,incident),
+                    events,notes,auditor ? [] : actions,evidence,
+                    olderEvents ? events[0].Sequence : null,
+                    olderNotes ? notes[0].Id : null,
+                    olderEvidence ? evidence[0].Id : null);
             },ct);
 
     public Task<IncidentChangeResult> AddActionAsync(CurrentSession actor,Guid org,Guid id,
@@ -118,7 +140,14 @@ public sealed partial class IncidentStore
                 if(existing.HasValue)
                     return new IncidentChangeResult(await Read(conn,tx,org,existing.Value,false,token),true);
                 var current=await Read(conn,tx,org,id,true,token);
-                if(current.Version!=input.ExpectedVersion)throw Conflict();
+                // A closed record takes no new actions. The register is bounded so that the
+                // history view can always show all of it.
+                if(current.Version!=input.ExpectedVersion||current.State=="Closed")throw Conflict();
+                await using(var bound=Command(conn,tx,"""
+                    SELECT count(*) FROM it_incident_actions
+                    WHERE organization_id=@org AND incident_id=@id
+                    """,("org",org),("id",id)))
+                    if(Convert.ToInt64(await bound.ExecuteScalarAsync(token))>=100)throw Conflict();
                 await using(var check=Command(conn,tx,"""
                     SELECT 1 FROM organization_memberships m JOIN users u ON m.user_id=u.id
                     WHERE m.organization_id=@org AND m.user_id=@owner

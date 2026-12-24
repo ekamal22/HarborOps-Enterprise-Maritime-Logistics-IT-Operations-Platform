@@ -186,14 +186,22 @@ public static class IncidentEndpoints
                 var input=await Body<IncidentCreate>(ctx);
                 if(input is null)return Failure(ctx,400,"invalid_request","Invalid incident request");
                 IncidentPrefill? prefill=null;
+                var expired=false;
                 if(input.PrefillToken is not null)
                 {
                     var actor=Session(ctx);
                     if(!codec.TryDecode(input.PrefillToken,org,actor.UserId,actor.SessionId,
                         DateTimeOffset.UtcNow,out prefill))
-                        return Failure(ctx,400,"invalid_request","Invalid incident request");
+                    {
+                        // A retry after the preview expired must still find its committed
+                        // create. The store refuses to create anything new from it.
+                        if(!codec.TryDecode(input.PrefillToken,org,actor.UserId,actor.SessionId,
+                            DateTimeOffset.UtcNow,out prefill,allowExpired:true))
+                            return Failure(ctx,400,"invalid_request","Invalid incident request");
+                        expired=true;
+                    }
                 }
-                var value=await store.CreateAsync(Session(ctx),org,input,operation,prefill,ctx.RequestAborted);
+                var value=await store.CreateAsync(Session(ctx),org,input,operation,prefill,ctx.RequestAborted,expired);
                 return Results.Json(value.Incident,
                     statusCode:value.Replayed?200:201);
             }));
@@ -275,15 +283,32 @@ public static class IncidentEndpoints
             {
                 if(!Id(organizationId,out var org)||!Id(incidentId,out var id))
                     return Failure(ctx,400,"invalid_request","Invalid incident request");
-                if(ctx.Request.Query.Keys.Any(k=>k!="afterSeq")||
-                    ctx.Request.Query.Any(x=>x.Value.Count!=1))
+                var query=ctx.Request.Query;
+                if(query.Keys.Any(k=>k is not ("beforeSeq" or "notesBefore" or "evidenceBefore"))||
+                    query.Any(x=>x.Value.Count!=1))
                     return Failure(ctx,400,"invalid_request","Invalid incident history cursor");
-                var after=0L;
-                if(ctx.Request.Query.ContainsKey("afterSeq") &&
-                    (!long.TryParse(ctx.Request.Query["afterSeq"],out after)||after<0))
-                    return Failure(ctx,400,"invalid_request","Invalid incident history cursor");
+                long? before=null;
+                if(query.ContainsKey("beforeSeq"))
+                {
+                    if(!long.TryParse(query["beforeSeq"],out var sequence)||sequence<1)
+                        return Failure(ctx,400,"invalid_request","Invalid incident history cursor");
+                    before=sequence;
+                }
+                Guid? notesBefore=null,evidenceBefore=null;
+                if(query.ContainsKey("notesBefore"))
+                {
+                    if(!Id(query["notesBefore"].ToString(),out var note))
+                        return Failure(ctx,400,"invalid_request","Invalid incident history cursor");
+                    notesBefore=note;
+                }
+                if(query.ContainsKey("evidenceBefore"))
+                {
+                    if(!Id(query["evidenceBefore"].ToString(),out var evidence))
+                        return Failure(ctx,400,"invalid_request","Invalid incident history cursor");
+                    evidenceBefore=evidence;
+                }
                 return Results.Ok(await store.HistoryAsync(Session(ctx),org,id,
-                    ctx.RequestAborted,after));
+                    ctx.RequestAborted,before,notesBefore,evidenceBefore));
             }));
 
         root.MapPost("/{incidentId}/actions",(string organizationId,string incidentId,
@@ -346,6 +371,21 @@ public static class IncidentEndpoints
                 var signal=M17Telemetry.CurrentDatabaseSignal();
                 return Results.Ok((await store.CaptureSafeSnapshotAsync(Session(ctx),org,id,
                     input,operation,signal.Status,signal.ObservedAtUtc,ctx.RequestAborted)).Incident);
+            }));
+
+        root.MapPost("/{incidentId}/root-cause",(string organizationId,string incidentId,
+            HttpContext ctx,IAntiforgery anti,IncidentStore store)=>
+            Guarded(ctx,async()=>
+            {
+                if(!await MutationAllowed(ctx,anti))
+                    return Failure(ctx,403,"csrf_invalid","Request validation failed");
+                if(!Id(organizationId,out var org)||!Id(incidentId,out var id)||
+                    !OperationId(ctx,out var operation))
+                    return Failure(ctx,400,"invalid_request","Invalid incident request");
+                var input=await Body<IncidentRootCauseInput>(ctx);
+                if(input is null)return Failure(ctx,400,"invalid_request","Invalid incident request");
+                return Results.Ok((await store.RecordRootCauseAsync(Session(ctx),org,id,
+                    input,operation,ctx.RequestAborted)).Incident);
             }));
 
         root.MapPost("/{incidentId}/recovery",(string organizationId,string incidentId,

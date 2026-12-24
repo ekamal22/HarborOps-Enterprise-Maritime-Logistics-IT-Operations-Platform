@@ -29,7 +29,7 @@ public sealed class IncidentPrefillCodec(IDataProtectionProvider provider)
     }
 
     public bool TryDecode(string? input, Guid org, Guid actor, Guid session, DateTimeOffset now,
-        out IncidentPrefill? prefill)
+        out IncidentPrefill? prefill, bool allowExpired = false)
     {
         prefill = null;
         if (string.IsNullOrEmpty(input) || input.Length is < 10 or > 2048) return false;
@@ -38,7 +38,7 @@ public sealed class IncidentPrefillCodec(IDataProtectionProvider provider)
             var json = protector.Unprotect(Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(input)));
             var value = JsonSerializer.Deserialize<IncidentPrefillToken>(json);
             if (value is null || value.OrganizationId != org || value.ActorId != actor ||
-                value.SessionId != session || value.ExpiresAtUtc <= now ||
+                value.SessionId != session || (!allowExpired && value.ExpiresAtUtc <= now) ||
                 value.ServiceCode is not ("api" or "database") ||
                 value.Status is not ("healthy" or "degraded" or "unknown") ||
                 value.ObservedAtUtc > now.AddSeconds(30)) return false;

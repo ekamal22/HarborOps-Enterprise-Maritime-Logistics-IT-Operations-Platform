@@ -80,7 +80,8 @@ public static class IncidentPolicy
     public static string Title(string? text)
     {
         var value = (text ?? "").Trim();
-        if (value.Length is < 1 or > 160 || value.Any(char.IsControl))
+        // Titles are visible in Manager and Auditor lists, so they get the same secret markers as notes.
+        if (value.Length is < 1 or > 160 || value.Any(char.IsControl) || KnownSecrets.IsMatch(value))
             throw new ArgumentException("Invalid incident title");
         return value;
     }

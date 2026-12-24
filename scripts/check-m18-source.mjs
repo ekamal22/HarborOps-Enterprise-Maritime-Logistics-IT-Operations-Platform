@@ -102,7 +102,7 @@ check("incident-route-inventory-matches-the-contract", () => {
 check("every-incident-write-requires-csrf-origin-and-operation-id", () => {
   const source = read("src/HarborOps.Api/Incidents/IncidentEndpoints.cs");
   const writes = source.split(/root\.Map(?:Post|Put|Patch|Delete)\(/).slice(1);
-  ensure(writes.length === 14, "expected 14 write routes, found " + writes.length);
+  ensure(writes.length === 15, "expected 15 write routes, found " + writes.length);
   for (const body of writes) {
     const block = body.split(/root\.Map(?:Get|Post|Put|Patch|Delete)\(/)[0];
     ensure(/MutationAllowed\(ctx,anti\)/.test(block), "a write route lacks CSRF and Origin validation");
@@ -115,7 +115,7 @@ check("every-store-write-uses-the-scoped-transaction-and-an-operation-key", () =
   const files = ["IncidentStore.cs", "IncidentStore.More.cs", "IncidentStore.Recovery.cs", "IncidentStore.Classification.cs", "IncidentStore.Paging.cs"];
   const source = files.map(f => read("src/HarborOps.Infrastructure/Incidents/" + f)).join("\n");
   const writes = (source.match(/Reserve\(conn,tx,actor,org,operationKey,/g) ?? []).length;
-  ensure(writes === 11, "11 keyed commands expected, found " + writes);
+  ensure(writes === 12, "12 keyed commands expected, found " + writes);
   ensure(!/db\.(Add|Update|Remove|SaveChanges)/.test(source), "an incident write bypasses the scoped transaction");
   ensure(/FOR SHARE OF s,u,m,o/.test(source), "session and membership revalidation lock is missing");
   ensure(/AuditActorContext\.SetHumanAsync\(db, actor\.UserId, actor\.SessionId, correlation\.Value/.test(source), "actor and correlation context missing");

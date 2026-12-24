@@ -227,6 +227,7 @@ public sealed class M18LifecycleTests
         v = await w.Post(support, id, "/transitions", Move(v, "Resolved", "recovery_confirmed"));
         v = await w.Post(other, id, "/transitions", Move(v, "Closed", "independently_confirmed"));
         var closedAt = await w.Scalar<DateTime>("SELECT closed_at_utc FROM it_incidents WHERE id=@i", ("i", id));
+        v = await w.Post(support, id, "/evidence", new { expectedVersion = v, observationCode = "errors_returned" });
         var versionBeforeReopen = v;
         v = await w.Post(support, id, "/reopen", Move(v, "Investigating", "regression_observed"));
         Assert.Equal(versionBeforeReopen + 1, v);

@@ -209,7 +209,10 @@
       "witnesses": [
         "test:M18DatabaseTests.EachSensitiveMutationAppendsExactlyItsApprovedAuditEventsWithCorrelationAndNoContent",
         "test:M18DatabaseTests.ReadGrantChangesAreAuditedAsGrantedAndRevoked",
-        "mutation:remove-required-audit"
+        "mutation:remove-required-audit",
+        "test:M18RemediationTests.EverySuccessfulRecoveryRecordingWritesItsOwnAuditEntry",
+        "mutation:drop-recovery-audit",
+        "test:M18RemediationTests.ClosedIncidentsTakeNoNewActionsOrAssignmentAndInsertsCannotCarryLifecycleFacts"
       ]
     },
     "G18-S11-A02": {
@@ -238,7 +241,8 @@
     },
     "G18-S12-A03": {
       "witnesses": [
-        "stage:regress-a", "stage:regression-accounting",
+        "stage:regress-a",
+        "stage:regression-accounting",
         "check:historical-evidence-and-other-accepted-records-not-rewritten"
       ]
     },
@@ -250,7 +254,10 @@
     "G18-S13-A02": {
       "witnesses": [
         "test:M18WorkflowTests.AssignmentIsLimitedToActiveSameOrganizationTechnicalResponders",
-        "test:M18WorkflowTests.SeverityReassessmentAndImpactReportsAreAuditedVersionedAndBounded"
+        "test:M18WorkflowTests.SeverityReassessmentAndImpactReportsAreAuditedVersionedAndBounded",
+        "test:M18RemediationTests.AssignmentImpactAndSeverityChangesKeepPriorAndNewValuesAndRejectNoOps",
+        "mutation:drop-assignment-values",
+        "mutation:accept-noop-assignment"
       ]
     },
     "G18-S13-A03": {
@@ -300,7 +307,11 @@
     "G18-S16-A01": {
       "witnesses": [
         "test:M18EvidenceTests.RecoveryIsAServerWitnessedServiceSpecificProbeAndNeverACallerClaim",
-        "test:M18WorkflowTests.CorrectiveActionsHaveVersionedImmutableHistoryAndRejectInvalidMoves"
+        "test:M18WorkflowTests.CorrectiveActionsHaveVersionedImmutableHistoryAndRejectInvalidMoves",
+        "test:M18RemediationTests.RootCauseIsReadableAndItsHistorySurvivesReopening",
+        "test:M18RemediationTests.RootCauseIsTrackedForAServiceThatCannotVerifyRecovery",
+        "mutation:hide-root-cause",
+        "browser:tracks a root cause and is not offered resolution"
       ]
     },
     "G18-S16-A02": {
@@ -336,7 +347,9 @@
       "witnesses": [
         "test:M18EvidenceTests.ForgedFlagsAndAnOldHealthySnapshotCannotResolveAnIncident",
         "test:M18EvidenceTests.RecoveryEvidenceExpiresBeforeResolutionAndMustBeRecordedAgain",
-        "test:M18ContractTests.ClosureHasNoExceptionPathSoAnUnauthorizedExceptionChangesNothing"
+        "test:M18ContractTests.ClosureHasNoExceptionPathSoAnUnauthorizedExceptionChangesNothing",
+        "test:M18RemediationTests.ContradictoryEvidenceAfterRecoveryBlocksResolutionUntilVerifiedAgain",
+        "mutation:ignore-contradictory-evidence"
       ]
     },
     "G18-S18-A01": {
@@ -347,7 +360,12 @@
     },
     "G18-S18-A02": {
       "witnesses": [
-        "test:M18LifecycleTests.ReopenFromResolvedAndClosedKeepsEarlierFactsAndRejectsReplayedVersion"
+        "test:M18LifecycleTests.ReopenFromResolvedAndClosedKeepsEarlierFactsAndRejectsReplayedVersion",
+        "test:M18RemediationTests.RootCauseIsReadableAndItsHistorySurvivesReopening",
+        "mutation:drop-root-cause-history",
+        "test:M18RemediationTests.RegressionNeedsAnObservationMadeSinceMonitoringOrResolution",
+        "test:M18RemediationTests.LoweringSeverityDoesNotRemoveTheIndependentConfirmer",
+        "mutation:forget-peak-severity"
       ]
     },
     "G18-S18-A03": {
@@ -389,7 +407,8 @@
     },
     "G18-S20-A03": {
       "witnesses": [
-        "stage:regress-a", "stage:regression-accounting",
+        "stage:regress-a",
+        "stage:regression-accounting",
         "check:hosted-workflows-and-compose-defaults-unchanged",
         "check:incident-feature-is-default-off-in-api-and-web",
         "test:M18ResilienceTests.FeatureIsOffByDefaultAndExposesNoRoutes"

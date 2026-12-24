@@ -55,7 +55,7 @@ public sealed class M18WorkflowTests
         Assert.Equal(2L, await w.Scalar<long>("SELECT count(*) FROM it_incident_events WHERE incident_id=@i AND kind='Assigned' AND reason_code='assign_owner'", ("i", id)));
         Assert.Equal(HttpStatusCode.Conflict, await Try(w.Users["support"].Id, v - 1)); // stale
 
-        // the owner must still be eligible when work resumes
+        // the assignee must still be eligible when work resumes
         Assert.Equal(HttpStatusCode.OK, await Try(w.Users["support2"].Id, v));
         v += 1;
         await SetMembership(w, "support2", "Support", "Suspended", 1);
@@ -90,7 +90,7 @@ public sealed class M18WorkflowTests
         Assert.Equal("SEV-3", await w.Scalar<string>("SELECT severity FROM it_incidents WHERE id=@i", ("i", id)));
         Assert.Equal(HttpStatusCode.OK, await Reassess(support, new { expectedVersion = v, severity = "SEV-1", reasonCode = "wider_scope" }));
         v += 1;
-        Assert.Equal(1L, await w.Scalar<long>("SELECT count(*) FROM it_incident_events WHERE incident_id=@i AND kind='SeverityChanged' AND from_state='SEV-3' AND to_state='SEV-1' AND reason_code='wider_scope' AND incident_version=@v", ("i", id), ("v", v)));
+        Assert.Equal(1L, await w.Scalar<long>("SELECT count(*) FROM it_incident_events WHERE incident_id=@i AND kind='SeverityChanged' AND prior_value='SEV-3' AND new_value='SEV-1' AND reason_code='wider_scope' AND incident_version=@v", ("i", id), ("v", v)));
         // a Manager may report impact only
         using (var impact = await M18World.Send(manager, HttpMethod.Patch, w.Route(null, "/" + id + "/impact"),
             new { expectedVersion = v, impactCode = "customer_visible", reasonCode = "customer_report" }))
@@ -231,13 +231,13 @@ public sealed class M18WorkflowTests
             v = await w.Post(support, id, "/notes", new { expectedVersion = v, body = "bulk " + i });
         var first = await M18LifecycleTests.History(w, support, id);
         Assert.Equal(100, first.GetProperty("events").GetArrayLength());
-        var next = first.GetProperty("nextEventAfter").GetInt64();
-        Assert.Equal(100, next);
-        using var tailResponse = await support.GetAsync(w.Route(null, "/" + id + "/history?afterSeq=" + next));
+        var before = first.GetProperty("nextEventBefore").GetInt64();
+        Assert.Equal(v - 99, before);
+        using var tailResponse = await support.GetAsync(w.Route(null, "/" + id + "/history?beforeSeq=" + before));
         var tail = await M18World.Json(tailResponse);
         var tailSeq = tail.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("sequence").GetInt64()).ToList();
-        Assert.Equal(Enumerable.Range(101, (int)v - 100).Select(i => (long)i), tailSeq);
-        Assert.Equal(JsonValueKind.Null, tail.GetProperty("nextEventAfter").ValueKind);
+        Assert.Equal(Enumerable.Range(1, (int)v - 100).Select(i => (long)i), tailSeq);
+        Assert.Equal(JsonValueKind.Null, tail.GetProperty("nextEventBefore").ValueKind);
         Assert.Equal(100, first.GetProperty("notes").GetArrayLength()); // notes are bounded too
     }
 

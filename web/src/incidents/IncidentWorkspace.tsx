@@ -21,6 +21,11 @@ const states: Record<IncidentState, IncidentState[]> = {
   Resolved: ["Closed"], Closed: []
 };
 const severities: Severity[] = ["SEV-1", "SEV-2", "SEV-3", "SEV-4"];
+// Only these services have a server-side recovery probe.
+const recoverable = (service: string) => service === "api" || service === "database";
+// Recorded prior and new values of a change, shown as stored codes.
+const change = (e: { priorValue: string | null; newValue: string | null }) =>
+  e.priorValue || e.newValue ? " | " + (e.priorValue ?? "-") + " → " + (e.newValue ?? "-") : "";
 const inputClass = "block mt-1 w-full rounded border border-slate-600 bg-slate-950 px-3 py-2";
 const buttonClass = "rounded border border-cyan-600 px-3 py-2 text-sm disabled:opacity-50";
 
@@ -49,6 +54,14 @@ function incidentError(cause: unknown): string {
 function definitive(cause: unknown): boolean {
   return cause instanceof OrganizationRequestError && cause.status >= 400 && cause.status < 500 &&
     cause.status !== 408 && cause.status !== 429;
+}
+
+function prepend<T extends { id: string }>(older: T[], current: T[]): T[] {
+  const seen=new Set(current.map(x=>x.id));
+  return [...older.filter(x=>!seen.has(x.id)),...current];
+}
+function hasOlder(history: IncidentHistory): boolean {
+  return Boolean(history.nextEventBefore || history.nextNoteBefore || history.nextEvidenceBefore);
 }
 
 export default function IncidentWorkspace({
@@ -164,15 +177,24 @@ export default function IncidentWorkspace({
   }
 
   async function loadHistory() {
-    if(!summary || !selected?.nextEventAfter || busy)return;
+    if(!summary || !selected || !hasOlder(selected) || busy)return;
     const currentId=summary.id;
+    const older={beforeSeq:selected.nextEventBefore,notesBefore:selected.nextNoteBefore,
+      evidenceBefore:selected.nextEvidenceBefore};
     setBusy(true);
     try{
-      const page=await getIncident(organizationId,currentId,true,selected.nextEventAfter);
+      const page=await getIncident(organizationId,currentId,true,older);
       if(!active.current || !("events" in page))return;
+      // A list without a cursor returns its newest entries again, so merge by identifier and
+      // only advance the cursors that were sent.
       setSelected(previous=>previous && previous.incident.id===currentId
-        ? {...previous,events:[...previous.events,...page.events],
-          nextEventAfter:page.nextEventAfter}
+        ? {...previous,
+          events:prepend(page.events,previous.events),
+          notes:prepend(page.notes,previous.notes),
+          evidence:prepend(page.evidence,previous.evidence),
+          nextEventBefore:older.beforeSeq ? page.nextEventBefore : null,
+          nextNoteBefore:older.notesBefore ? page.nextNoteBefore : null,
+          nextEvidenceBefore:older.evidenceBefore ? page.nextEvidenceBefore : null}
         : previous);
     }catch(cause){if(active.current)report(cause);}
     finally{if(active.current)setBusy(false);}
@@ -389,6 +411,7 @@ export default function IncidentWorkspace({
                 {" "}{t("Version")}: {summary.version}</p>
               <p className="mt-2 text-sm">{t("Service code")}: {summary.serviceCode}</p>
               <p className="text-sm">{t("Impact code")}: {summary.impactCode}</p>
+              {canRead&&<p className="text-sm" data-testid="incident-root-cause">{t("Root cause code")}: {summary.rootCauseCode ?? t("Not recorded")}</p>}
               {(role==="Manager"||technical)&&summary.state!=="Closed"&&
                 <form onSubmit={e=>void updateImpact(e)} className="mt-3">
                   <label className="block text-sm">{t("Update impact")}
@@ -412,24 +435,27 @@ export default function IncidentWorkspace({
                   <input className={inputClass} value={reason} maxLength={80} pattern="[a-z0-9_-]+"
                     onChange={e=>setReason(e.target.value)}/></label>
                 <div className="flex flex-wrap gap-2">
-                  {states[selected.incident.state].map(state=>
+                  {states[selected.incident.state]
+                    .filter(state=>state!=="Resolved"||recoverable(summary.serviceCode)).map(state=>
                     <button key={state} className={buttonClass} disabled={busy}
                       data-testid={"move-"+state}
                       onClick={()=>advance(state)}>{t("Move to")} {t(state)}</button>)}
                   {(summary.state==="Resolved"||summary.state==="Closed")&&
                     <button className={buttonClass} disabled={busy} data-testid="reopen"
                       onClick={reopen}>{t("Reopen incident")}</button>}
-                  {(summary.serviceCode==="api"||summary.serviceCode==="database")&&<button className={buttonClass} disabled={busy}
+                  {recoverable(summary.serviceCode)&&<button className={buttonClass} disabled={busy}
                     onClick={()=>{const body={expectedVersion:currentVersion()};
                       void execute("m17-snapshot",body,key=>updateIncident(organizationId,summary.id,"m17-snapshot",body,key));}}
                     >{t("Capture safe service status")}</button>}
                 </div>
-                <form onSubmit={e=>void assign(e)}>
+                {!recoverable(summary.serviceCode)&&<p className="text-sm text-amber-300" data-testid="recovery-limitation">
+                  {t("Recovery cannot be verified for this service, so the incident cannot be resolved")}</p>}
+                {summary.state!=="Closed"&&<form onSubmit={e=>void assign(e)}>
                   <label className="text-sm">{t("Assign responder UUID")}
                     <input className={inputClass} required value={assignee}
                       onChange={e=>setAssignee(e.target.value)}/></label>
                   <button className={buttonClass+" mt-2"} disabled={busy}>{t("Assign")}</button>
-                </form>
+                </form>}
                 <form onSubmit={e=>void addNote(e)}>
                   <label className="text-sm">{t("Investigation note")}
                     <textarea className={inputClass} required maxLength={4096} value={note}
@@ -437,20 +463,24 @@ export default function IncidentWorkspace({
                   <p className="mt-1 text-xs text-amber-300">{t("Do not paste credentials or customer data into notes")}</p>
                   <button className={buttonClass+" mt-2"} disabled={busy}>{t("Add note")}</button>
                 </form>
-                <form onSubmit={e=>void recordAction(e)}>
+                {summary.state!=="Closed"&&<form onSubmit={e=>void recordAction(e)}>
                   <label className="text-sm">{t("Corrective action")}
                     <input className={inputClass} required maxLength={160} value={actionTitle}
                       onChange={e=>setActionTitle(e.target.value)}/></label>
                   <button className={buttonClass+" mt-2"} disabled={busy}>{t("Record action")}</button>
-                </form>
-                {summary.state==="Monitoring"&&<div>
+                </form>}
+                {summary.state!=="Resolved"&&summary.state!=="Closed"&&<div>
                   <label className="text-sm">{t("Root cause code")}
                     <input className={inputClass} maxLength={80} pattern="[a-z0-9_-]+"
                       value={rootCause} onChange={e=>setRootCause(e.target.value)}/></label>
-                  <button className={buttonClass+" mt-2"} disabled={busy} data-testid="verify-recovery"
+                  <button className={buttonClass+" mt-2 mr-2"} disabled={busy} data-testid="record-root-cause"
+                    onClick={()=>{const body={expectedVersion:currentVersion(),rootCauseCode:rootCause};
+                      void execute("root-cause",body,key=>updateIncident(organizationId,summary.id,"root-cause",body,key));}}
+                    >{t("Record root cause")}</button>
+                  {summary.state==="Monitoring"&&recoverable(summary.serviceCode)&&<button className={buttonClass+" mt-2"} disabled={busy} data-testid="verify-recovery"
                     onClick={()=>{const body={expectedVersion:currentVersion(),rootCauseCode:rootCause};
                       void execute("recovery",body,key=>updateIncident(organizationId,summary.id,"recovery",body,key));}}
-                    >{t("Verify recovery")}</button>
+                    >{t("Verify recovery")}</button>}
                 </div>}
                 <form onSubmit={e=>void recordObservation(e)}>
                   <label className="text-sm">{t("Manual observation code")}
@@ -485,17 +515,17 @@ export default function IncidentWorkspace({
                 <h6 className="font-semibold">{t("Incident history")}</h6>
                 <ol className="space-y-2" data-testid="incident-history">{selected.events.map(e=>
                   <li key={e.id} className="border-l border-slate-600 pl-2 text-sm">
-                    {e.sequence}. {t(e.kind)} | {e.reasonCode}
+                    {e.sequence}. {t(e.kind)} | {e.reasonCode}{change(e)}
                     <span className="block text-xs text-slate-400">{date(e.occurredAtUtc)}</span>
                   </li>)}</ol>
-                {selected.nextEventAfter&&<button className={buttonClass+" mt-2"}
+                {hasOlder(selected)&&<button className={buttonClass+" mt-2"}
                   disabled={busy} onClick={()=>void loadHistory()}>{t("Load older history")}</button>}
               </div>}
               {role==="Auditor"&&selected&&<>
                 <h6 className="mt-4 font-semibold">{t("Incident history")}</h6>
                 <ol className="mt-2 space-y-1 text-sm">{selected.events.map(e=>
-                  <li key={e.id}>{e.sequence}. {t(e.kind)} | {date(e.occurredAtUtc)}</li>)}</ol>
-                {selected.nextEventAfter&&<button className={buttonClass+" mt-2"}
+                  <li key={e.id}>{e.sequence}. {t(e.kind)}{change(e)} | {date(e.occurredAtUtc)}</li>)}</ol>
+                {hasOlder(selected)&&<button className={buttonClass+" mt-2"}
                   disabled={busy} onClick={()=>void loadHistory()}>{t("Load older history")}</button>}
               </>}
             </div>

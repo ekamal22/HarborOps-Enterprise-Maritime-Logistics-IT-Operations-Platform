@@ -6,6 +6,7 @@ namespace HarborOps.Infrastructure.Incidents;
 
 public sealed record IncidentRecoveryInput(long ExpectedVersion, string RootCauseCode);
 public sealed record IncidentSnapshotInput(long ExpectedVersion);
+public sealed record IncidentRootCauseInput(long ExpectedVersion, string RootCauseCode);
 
 public sealed partial class IncidentStore
 {
@@ -27,6 +28,7 @@ public sealed partial class IncidentStore
                 if(current.ServiceCode is not ("api" or "database"))
                     throw new IncidentRequestException(409,"recovery_unsupported");
                 if(current.Version!=input.ExpectedVersion||current.State!="Monitoring")throw Conflict();
+                await RequireEligibleAssignee(conn,tx,org,current.AssignedTo,token);
 
                 // These are verifiable conditions, not flags supplied by the browser.
                 long count, first, last;
@@ -80,13 +82,46 @@ public sealed partial class IncidentStore
                 await using(var update=Command(conn,tx,"""
                     UPDATE it_incidents SET root_cause_code=@cause,recovery_verified=true,
                         integrity_verified=true,actions_dispositioned=@actions,
+                        recovery_verified_at_utc=clock_timestamp(),
                         version=@new,updated_at_utc=now()
                     WHERE organization_id=@org AND id=@id AND version=@old
                     """,("cause",cause),("actions",actions),("new",version),
                     ("org",org),("id",id),("old",current.Version)))
                     if(await update.ExecuteNonQueryAsync(token)!=1)throw Conflict();
                 await Event(conn,tx,org,id,actor.UserId,version,"RecoveryVerified",
-                    current.State,current.State,"verified_recovery",token,firstEvidence);
+                    current.State,current.State,"verified_recovery",token,firstEvidence,
+                    current.RootCauseCode,cause);
+                await FinalizeOperation(conn,tx,actor,org,operationKey,id,version,token);
+                return new IncidentChangeResult(await Read(conn,tx,org,id,false,token),false);
+            },ct);
+    }
+
+    // FR-020: the root cause is tracked for every service, including those without a recovery
+    // probe. Recording it never marks anything recovered.
+    public Task<IncidentChangeResult> RecordRootCauseAsync(CurrentSession actor,Guid org,
+        Guid id,IncidentRootCauseInput input,Guid operationKey,CancellationToken ct)
+    {
+        if(id==Guid.Empty||input.ExpectedVersion<1)throw Invalid();
+        var cause=IncidentPolicy.Reason(input.RootCauseCode);
+        var hash=Digest($"{id:D}|{input.ExpectedVersion}|{cause}");
+        return Scoped(actor,org,OrganizationPermission.ManageIncidentLifecycle,
+            async(conn,tx,role,token)=>
+            {
+                var existing=await Reserve(conn,tx,actor,org,operationKey,"RootCause",hash,token);
+                if(existing.HasValue)
+                    return new IncidentChangeResult(await Read(conn,tx,org,existing.Value,false,token),true);
+                var current=await Read(conn,tx,org,id,true,token);
+                if(current.Version!=input.ExpectedVersion||current.State is "Resolved" or "Closed"||
+                    current.RootCauseCode==cause)throw Conflict();
+                var version=current.Version+1;
+                await using(var update=Command(conn,tx,"""
+                    UPDATE it_incidents SET root_cause_code=@cause,version=@new,updated_at_utc=now()
+                    WHERE organization_id=@org AND id=@id AND version=@old
+                    """,("cause",cause),("new",version),("org",org),("id",id),("old",current.Version)))
+                    if(await update.ExecuteNonQueryAsync(token)!=1)throw Conflict();
+                await Event(conn,tx,org,id,actor.UserId,version,"RootCauseRecorded",
+                    current.State,current.State,"root_cause_classified",token,
+                    priorValue:current.RootCauseCode,newValue:cause);
                 await FinalizeOperation(conn,tx,actor,org,operationKey,id,version,token);
                 return new IncidentChangeResult(await Read(conn,tx,org,id,false,token),false);
             },ct);

@@ -374,7 +374,7 @@ public sealed class M18SecurityTests
             using var r = await support.GetAsync(w.Route() + query);
             Assert.True(r.StatusCode == HttpStatusCode.BadRequest, $"{query} returned {(int)r.StatusCode}");
         }
-        foreach (var path in new[] { "/not-a-guid", "/" + Guid.Empty, "/not-a-guid/history", "/" + Guid.NewGuid() + "/history?afterSeq=-1", "/" + Guid.NewGuid() + "/history?other=1" })
+        foreach (var path in new[] { "/not-a-guid", "/" + Guid.Empty, "/not-a-guid/history", "/" + Guid.NewGuid() + "/history?beforeSeq=-1", "/" + Guid.NewGuid() + "/history?other=1" })
         {
             using var r = await support.GetAsync(w.Route(null, path));
             Assert.True(r.StatusCode == HttpStatusCode.BadRequest, $"{path} returned {(int)r.StatusCode}");

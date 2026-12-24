@@ -146,11 +146,7 @@ public static class AuthenticationSetup
                         QueueLimit = 0, AutoReplenishment = true
                     }));
         });
-        // The default of 30 requests per user per minute is the approved limit. The
-        // setting exists so disposable verification can exercise many operations
-        // without a separate rate-limit test being affected; it is clamped.
-        var incidentRequestsPerMinute = Math.Clamp(
-            configuration.GetValue("M18:RequestsPerMinute", 30), 1, 600);
+        var incidentRequestsPerMinute = IncidentRequestsPerMinute(configuration);
         services.AddRateLimiter(options => options.AddPolicy("m18-incidents", context =>
             RateLimitPartition.GetFixedWindowLimiter(
                 context.User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -182,6 +178,15 @@ public static class AuthenticationSetup
     private static bool LocalHost(HttpContext context) =>
         context.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
         context.Request.Host.Host == "127.0.0.1" || context.Request.Host.Host == "[::1]";
+
+    // The default of 30 requests per user per minute is the approved limit. Only a Development
+    // profile, such as disposable verification, may raise it.
+    public static int IncidentRequestsPerMinute(IConfiguration configuration)
+    {
+        var ceiling = string.Equals(configuration["environment"], "Development",
+            StringComparison.OrdinalIgnoreCase) ? 600 : 30;
+        return Math.Clamp(configuration.GetValue("M18:RequestsPerMinute", 30), 1, ceiling);
+    }
 
     public static bool IsLoopback(HttpContext context) =>
         context.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote);

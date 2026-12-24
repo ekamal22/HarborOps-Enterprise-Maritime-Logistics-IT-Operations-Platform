@@ -99,7 +99,7 @@ const mutants = [
     filter: "FullyQualifiedName~M18RemediationTests" },
   { id: "accept-noop-assignment", expected: "killed",
     patches: [["src/HarborOps.Infrastructure/Incidents/IncidentStore.cs",
-      "||\n                    current.AssignedTo==input.AssignedTo)throw Conflict();", ")throw Conflict();"]],
+      "if(current.AssignedTo==input.AssignedTo)throw Conflict();", ""]],
     filter: "FullyQualifiedName~M18RemediationTests" },
   { id: "ignore-contradictory-evidence", expected: "killed",
     patches: [["src/HarborOps.Infrastructure/Incidents/IncidentStore.cs",

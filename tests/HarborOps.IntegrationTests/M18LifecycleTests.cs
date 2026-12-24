@@ -242,7 +242,8 @@ public sealed class M18LifecycleTests
         var events = (await History(w, support, id)).GetProperty("events").EnumerateArray().ToList();
         Assert.Equal(1, events.Count(e => e.GetProperty("kind").GetString() == "Reopened"));
         // the original closing event stays visible and unchanged
-        var closing = Assert.Single(events, e => e.GetProperty("toState").GetString() == "Closed");
+        var closing = Assert.Single(events, e => e.GetProperty("kind").GetString() == "Transitioned" &&
+            e.GetProperty("toState").GetString() == "Closed");
         Assert.Equal(w.Users["support2"].Id, closing.GetProperty("actorUserId").GetGuid());
         Assert.True(closedAt > DateTime.UtcNow.AddHours(-1));
     }

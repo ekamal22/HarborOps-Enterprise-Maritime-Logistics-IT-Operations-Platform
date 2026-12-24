@@ -539,9 +539,8 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                 if(existing.HasValue)
                     return new IncidentChangeResult(await Read(conn,tx,org,existing.Value,false,token),true);
                 var current=await Read(conn,tx,org,id,true,token);
-                // Reassigning the current owner changes nothing and a closed record is fixed.
-                if(current.Version!=input.ExpectedVersion||current.State=="Closed"||
-                    current.AssignedTo==input.AssignedTo)throw Conflict();
+                // A closed record is fixed.
+                if(current.Version!=input.ExpectedVersion||current.State=="Closed")throw Conflict();
                 await using(var eligible=Command(conn,tx,"""
                     SELECT 1 FROM organization_memberships m
                     JOIN users u ON u.id=m.user_id
@@ -551,6 +550,8 @@ public sealed partial class IncidentStore(HarborOpsDbContext db, ShipmentExcepti
                     FOR SHARE OF m,u
                     """,("org",org),("assignee",input.AssignedTo)))
                     if(await eligible.ExecuteScalarAsync(token) is null)throw Deny();
+                // Reassigning the current owner changes nothing.
+                if(current.AssignedTo==input.AssignedTo)throw Conflict();
                 var version=current.Version+1;
                 await using(var update=Command(conn,tx,"""
                     UPDATE it_incidents SET assigned_to=@assignee,version=@version,updated_at_utc=now()

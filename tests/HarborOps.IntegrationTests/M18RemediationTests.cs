@@ -183,9 +183,9 @@ public sealed class M18RemediationTests
         v = await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "pool_exhaustion" });
         // the observation a degraded dependency snapshot would have stored
         await w.Exec("""
-            INSERT INTO it_incident_evidence(organization_id,incident_id,kind,observation_code,
+            INSERT INTO it_incident_evidence(organization_id,incident_id,kind,service_code,observation_code,
                 source_status,observed_at_utc,actor_user_id,captured_at_utc)
-            VALUES(@o,@i,'M17Snapshot','database',@s,now(),@a,clock_timestamp())
+            VALUES(@o,@i,'M17Snapshot','database','database_readiness',@s,now(),@a,clock_timestamp())
             """, ("o", w.A), ("i", id), ("s", status), ("a", w.Users["support"].Id));
         await Conflict(w, support, id, "/transitions", Move(v, "Resolved", "recovery_confirmed"));
         v = await w.Post(support, id, "/recovery", new { expectedVersion = v, rootCauseCode = "pool_exhaustion" });
@@ -309,11 +309,11 @@ public sealed class M18RemediationTests
         using var w = await M18World.CreateAsync();
         using var support = await w.Client("support");
         using var refused = await M18World.Send(support, HttpMethod.Post, w.Route(),
-            M18World.NewIncident("Login fails with password=hunter2"));
+            M18World.NewIncident("Login fails with password=hunter2hunter2"));
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         var (id, v) = await ToInvestigating(w, support);
         await w.Post(support, id, "/actions",
-            new { expectedVersion = v, title = "rotate password=hunter2", ownerUserId = w.Users["support"].Id },
+            new { expectedVersion = v, title = "rotate password=hunter2hunter2", ownerUserId = w.Users["support"].Id },
             expected: HttpStatusCode.BadRequest);
         Assert.Equal(1L, await w.Scalar<long>("SELECT count(*) FROM it_incidents WHERE organization_id=@o", ("o", w.A)));
     }

@@ -20,6 +20,10 @@ done
 [[ -n "$container" && -n "$out" ]] || die "--container and --out are required"
 [[ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" == true ]] ||
   die "source container $container is not running"
+# Some tables force row level security, which hides rows from an ordinary owner.
+[[ "$(psql_in "$container" "$user" "$database" -c \
+  "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname=current_user")" == t ]] ||
+  die "backup user $user must bypass row level security"
 
 mkdir -p "$out"
 : > "$out/.harborops-backup-store"

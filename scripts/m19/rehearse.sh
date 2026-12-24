@@ -86,7 +86,8 @@ finish() {
   echo "evidence: $(cygpath -m "$RUN")"
 }
 
-q() { psql_in "$SRC" harborops "$1" -c "$2"; }                     # database sql
+# Standard input is detached so that a call inside a read loop cannot consume it.
+q() { psql_in "$SRC" harborops "$1" -c "$2" < /dev/null; }          # database sql
 createdb() { q postgres "CREATE DATABASE $1 TEMPLATE ${2:-template1}" ; }
 step() { # database target-migration
   STEPPER_DB="Host=$SRC;Database=$1;Username=harborops;Password=$RESTORE_DB_PASSWORD" \
@@ -148,6 +149,28 @@ mapfile -t IDS < "$RUN/migrations.txt"
 N=${#IDS[@]}
 echo "migrations: $N, head ${IDS[N-1]}"
 
+# Every compiled migration needs its own data seed, so that a migration added on
+# another branch cannot reach a pass without populated coverage.
+seed_files_cover() { # migrations-file seed-directory
+  local id file gaps=0
+  while IFS= read -r id; do
+    file="$2/$id.sql"
+    if [[ ! -f "$file" ]] || ! grep -qiE '^[[:space:]]*(INSERT|UPDATE|DELETE|SELECT)' "$file"; then
+      echo "migration without seed data: $id"; gaps=1
+    fi
+  done < "$1"
+  for file in "$2"/*.sql; do
+    id="$(basename "$file" .sql)"
+    grep -qx -- "$id" "$1" || { echo "seed for an unknown migration: $id"; gaps=1; }
+  done
+  ((gaps == 0))
+}
+require C01 "every compiled migration has a data seed and every seed has a migration" \
+  seed_files_cover "$RUN/migrations.txt" "$SEEDS"
+position_of() { grep -n -- "_$1\$" "$RUN/migrations.txt" | cut -d: -f1; }
+M18_AT="$(position_of M18IncidentLifecycle)" M14_AT="$(position_of M14PortCoordinates)"
+[[ -n "$M18_AT" && -n "$M14_AT" ]] || die "M18 and M14 migrations are expected in this source"
+
 # ---------------------------------------------------------------- fresh and idempotent
 fresh_init() {
   createdb fresh
@@ -172,18 +195,42 @@ idempotent() {
 }
 require F01 "fresh initialization through the product migrator" fresh_init
 check F02 "migrator re-run twice changes no schema, grants or data" idempotent
+check F03 "fresh installation privileges equal the declared role matrix" \
+  bash "$M19_DIR/db-verify-roles.sh" --target "$SRC" --database fresh
 
 # ---------------------------------------------------------------- stepwise population
-populate() {
-  local i id
-  for ((i = 0; i < N; i++)); do
-    id="${IDS[i]}"
-    step harborops "$id"
-    if [[ -f "$SEEDS/$id.sql" ]]; then
-      psql_in "$SRC" harborops harborops < "$SEEDS/$id.sql" > /dev/null
-    else
-      echo "no seed for $id"
+# Lists tables and columns that a migration added and its seed left without data.
+stage_gaps() { # database column-list-before-the-migration
+  local table list old column gaps=0
+  while IFS='|' read -r table list; do
+    [[ -n "$table" && "$table" != *'"__EFMigrationsHistory"' ]] || continue
+    old="$(awk -F'|' -v t="$table" '$1 == t {print $2}' "$2")"
+    if [[ -z "$old" ]]; then
+      [[ "$(q "$1" "SELECT count(*) > 0 FROM $table")" == t ]] ||
+        { echo "new table without seed data: $table"; gaps=1; }
+      continue
     fi
+    for column in ${list//,/ }; do
+      [[ ",$old," == *",$column,"* ]] && continue
+      [[ "$(q "$1" "SELECT count($column) > 0 FROM $table")" == t ]] ||
+        { echo "new column without seed data: $table.$column"; gaps=1; }
+    done
+  done < <(data_spec "$SRC" harborops "$1")
+  ((gaps == 0))
+}
+apply_stage() { # database migration-id seed-directory
+  local before spec="$RUN/stage-$1.spec"
+  data_spec "$SRC" harborops "$1" > "$spec"
+  step "$1" "$2"
+  before="$(spec_hash "$1")"
+  psql_in "$SRC" harborops "$1" < "$3/$2.sql" > /dev/null
+  if [[ "$before" == "$(spec_hash "$1")" ]]; then echo "seed changed no data: $2"; return 1; fi
+  stage_gaps "$1" "$spec"
+}
+populate() {
+  local i
+  for ((i = 0; i < N; i++)); do
+    apply_stage harborops "${IDS[i]}" "$SEEDS"
     createdb "tpl_$((i + 1))" harborops
   done
   diff "$RUN/migrations.txt" <(history harborops)
@@ -208,6 +255,10 @@ upgrade_from() { # index
   preserved "$db" "$RUN/upgrade-$i.before.tsv"
   schema_is_fresh "$db"
   integrity "$db"
+  # Ports that existed before the coordinate migration stay unknown; nothing is derived.
+  if ((i < M14_AT)); then
+    [[ "$(q "$db" 'SELECT count(*) FROM ports WHERE latitude IS NOT NULL OR longitude IS NOT NULL')" == 0 ]]
+  fi
   awk -F'|' -v p="$i" '{t++; r+=$3} END {printf "point=%s tables=%d rows=%d\n", p, t, r}' "$RUN/upgrade-$i.before.tsv"
   q postgres "DROP DATABASE $db"
 }
@@ -236,13 +287,12 @@ check D01 "record down-migration behaviour per migration on populated copies (su
 
 # ---------------------------------------------------------------- interrupted migration
 # Holds an exclusive lock so a later migration blocks at a known place.
-INTERRUPT_POINT=11
-interrupt() { # database mode
-  local db="$1" mode="$2" i applied holder
-  createdb "$db" "tpl_$INTERRUPT_POINT"
+interrupt() { # database mode start-point locked-table expected-blocked-statement
+  local db="$1" mode="$2" point="$3" i applied holder blocked
+  createdb "$db" "tpl_$point"
   spec_hash "$db" > "$RUN/$db.before.tsv"
   docker exec -d "$SRC" psql -X -U harborops -d "$db" \
-    -c "BEGIN; LOCK TABLE audit_entries IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(600);"
+    -c "BEGIN; LOCK TABLE $4 IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(600);"
   for i in $(seq 1 60); do
     holder="$(q postgres "SELECT pid FROM pg_stat_activity WHERE datname='$db' AND wait_event='PgSleep'")"
     [[ -n "$holder" ]] && break; sleep 0.5
@@ -253,7 +303,9 @@ interrupt() { # database mode
     [[ "$(q postgres "SELECT count(*) FROM pg_stat_activity WHERE datname='$db' AND wait_event_type='Lock'")" != 0 ]] && break
     sleep 0.5
   done
-  q postgres "SELECT 'blocked statement: ' || left(regexp_replace(query,'\s+',' ','g'),160) FROM pg_stat_activity WHERE datname='$db' AND wait_event_type='Lock'" | grep .
+  blocked="$(q postgres "SELECT regexp_replace(query,'\s+',' ','g') FROM pg_stat_activity WHERE datname='$db' AND wait_event_type='Lock'")"
+  echo "blocked statement: ${blocked:0:240}"
+  grep -q -- "$5" <<<"$blocked"
   if [[ "$mode" == migrator ]]; then
     docker kill ho-m19-migrator-int
     q postgres "SELECT pg_terminate_backend($holder)"
@@ -268,8 +320,8 @@ interrupt() { # database mode
     [[ "$(q postgres "SELECT count(*) FROM pg_stat_activity WHERE datname='$db'")" == 0 ]] && break; sleep 0.5
   done
   applied="$(history "$db" | wc -l | tr -d ' ')"
-  echo "migrations recorded after interruption: $applied of $N (started at $INTERRUPT_POINT)"
-  ((applied >= INTERRUPT_POINT && applied < N))
+  echo "migrations recorded after interruption: $applied of $N (started at $point)"
+  ((applied >= point && applied < N))
   diff <(head -n "$applied" "$RUN/migrations.txt") <(history "$db")
   preserved "$db" "$RUN/$db.before.tsv"
   integrity "$db"
@@ -283,10 +335,12 @@ interrupt() { # database mode
   schema_is_fresh "$db"
   integrity "$db"
 }
-if ((N > INTERRUPT_POINT)); then
-  check I01 "migrator killed mid-upgrade: consistent history, rerun completes with data intact" interrupt int_migrator migrator
-  check I02 "database killed mid-upgrade: crash recovery, rerun completes with data intact" interrupt int_database database
-fi
+check I01 "migrator killed mid-upgrade: consistent history, rerun completes with data intact" \
+  interrupt int_migrator migrator 11 audit_entries uq_m12_export_prepared_correlation
+check I02 "database killed mid-upgrade: crash recovery, rerun completes with data intact" \
+  interrupt int_database database 11 audit_entries uq_m12_export_prepared_correlation
+check I03 "migrator killed during the coordinate migration after the incident migration" \
+  interrupt int_head migrator "$((M18_AT - 1))" ports "ADD COLUMN latitude"
 
 # ---------------------------------------------------------------- source preparation and backup
 prepare_source() {
@@ -334,8 +388,11 @@ check X02 "runtime roles and privilege boundaries verified on the restored targe
 verifier_keys() {
   [[ "$(t 'SELECT count(*) FROM m10_correction_proof_keys')" == 1 ]]
   [[ "$(t 'SELECT count(*) FROM m12_export_proof_keys')" == 1 ]]
-  local table expected
-  for table in m10_correction_proof_keys m12_export_proof_keys; do
+  local table expected tables
+  tables="$(t "SELECT relname FROM pg_class WHERE relkind='r' AND relname LIKE '%\\_proof\\_keys' ORDER BY relname")"
+  # A further key table needs its own configured source before it can pass here.
+  [[ "$tables" == $'m10_correction_proof_keys\nm12_export_proof_keys' ]]
+  for table in $tables; do
     expected="$(key_hex "$HARBOROPS_M10_CORRECTION_PROOF_KEY")"
     [[ "$table" == m10_* ]] || expected="$(key_hex "$HARBOROPS_M12_EXPORT_PROOF_KEY")"
     [[ ${#expected} == 64 ]]
@@ -344,17 +401,25 @@ verifier_keys() {
 }
 check X03 "verifier keys are re-provisioned from configuration, not from the backup" verifier_keys
 immutability() {
-  local table out
-  for table in audit_entries tracking_inbox_receipts tracking_accepted_events tracking_receipt_conflicts \
-    tracking_work_attempt_events tracking_processing_effects shipment_status_changes \
-    shipment_tracking_timeline_entries shipment_tracking_corrections shipment_tracking_operation_replays \
-    m10_correction_proof_nonces shipment_exception_history shipment_exception_replays; do
+  local table out code
+  local tables="audit_entries tracking_inbox_receipts tracking_accepted_events tracking_receipt_conflicts
+    tracking_work_attempt_events tracking_processing_effects shipment_status_changes
+    shipment_tracking_timeline_entries shipment_tracking_corrections shipment_tracking_operation_replays
+    m10_correction_proof_nonces shipment_exception_history shipment_exception_replays
+    it_incident_events it_incident_notes it_incident_action_events it_incident_evidence"
+  # The list must match the catalog, so a new append-only table has to be added here.
+  diff <(printf '%s\n' $tables | LC_ALL=C sort) <(t "SELECT DISTINCT c.relname FROM pg_trigger g
+    JOIN pg_class c ON c.oid=g.tgrelid JOIN pg_proc p ON p.oid=g.tgfoid
+    WHERE NOT g.tgisinternal AND (g.tgtype & 24) <> 0 AND p.proname IN ('m8_guard_append_only',
+      'm16_audit_guard','m10_append_only','m18_history_immutable','harborops_shipment_history_guard')" | LC_ALL=C sort)
+  for table in $tables; do
     [[ "$(t "SELECT count(*) > 0 FROM $table")" == t ]]
+    code=23514; [[ "$table" != it_incident_* ]] || code=P0001
     for statement in "UPDATE $table SET organization_id=organization_id WHERE ctid=(SELECT ctid FROM $table LIMIT 1)" \
                      "DELETE FROM $table WHERE ctid=(SELECT ctid FROM $table LIMIT 1)"; do
       out="$(docker exec -i ho-m19-r1 psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -U harborops -d harborops \
         -c "BEGIN; $statement; ROLLBACK" 2>&1)" && { echo "mutable: $statement"; return 1; }
-      grep -q 23514 <<<"$out" || { echo "unexpected: $statement :: $out"; return 1; }
+      grep -q "$code" <<<"$out" || { echo "unexpected: $statement :: $out"; return 1; }
     done
     echo "immutable: $table"
   done
@@ -379,8 +444,59 @@ representative() {
   t "SELECT string_agg(state||'='||n, ',' ORDER BY state) FROM (SELECT state,count(*) n FROM tracking_inbox_work_items GROUP BY state) s" | grep -x 'Leased=1,NeedsReconciliation=1,Pending=2,Processed=4,RetryWaiting=1'
   t "SELECT from_status||'>'||to_status FROM shipment_status_changes WHERE shipment_id='00000000-0000-4000-8000-000000000071' ORDER BY version DESC LIMIT 1" | grep -x 'Booked>InTransit'
   [[ "$(t 'SELECT count(*) FROM audit_entries')" -gt 10 ]]
+  t "SELECT string_agg(state||'/'||peak_severity, ',' ORDER BY id) FROM it_incidents" |
+    grep -x 'Closed/SEV-2,Investigating/SEV-3,New/SEV-4'
 }
 check X06 "representative projection, inbox, history and audit queries return the seeded facts" representative
+ORG_A=00000000-0000-4000-8000-000000000041
+as_api() { # SQL on stdin, on the restored target over TCP with the restricted login
+  PGPASSWORD="$HARBOROPS_API_DB_PASSWORD" docker exec -i -e PGPASSWORD ho-m19-r1 \
+    psql -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -h ho-m19-r1 -U harborops_api -d harborops 2>&1
+}
+# Signed read scope of the seeded live session, built as the application builds it.
+signed_scope() { # organization key-hex
+  local actor=00000000-0000-4000-8000-000000000011 session=00000000-0000-4000-8000-000000000023
+  local expires message signature
+  expires=$(($(t 'SELECT floor(extract(epoch FROM clock_timestamp()))::bigint') + 40))
+  message="m11-read-v1|${1//-/}|${actor//-/}|${session//-/}|$expires"
+  signature="$(printf '%s' "$message" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:$2" | awk '{print $NF}')"
+  echo "SELECT set_config('harborops.m11_read_scope','$1|$actor|$session|$expires|$signature',true);"
+}
+scoped() { # key-hex statement
+  local scope; scope="$(signed_scope "$ORG_A" "$1")"
+  printf '%s\n' 'BEGIN;' "$scope" "$2;" 'ROLLBACK;' | as_api
+}
+scoped_expect() { # wanted-text statement
+  local out
+  out="$(scoped "$(key_hex "$HARBOROPS_M10_CORRECTION_PROOF_KEY")" "$2" || true)"
+  grep -q -- "$1" <<<"$out" || { echo "wanted $1 from: $2 :: $out"; return 1; }
+}
+incident_scope() {
+  local key inc=00000000-0000-4000-8000-000000001802 count
+  key="$(key_hex "$HARBOROPS_M10_CORRECTION_PROOF_KEY")"
+  count="SELECT 'visible=' || count(*) || ' foreign=' || count(*) FILTER (WHERE organization_id <> '$ORG_A') FROM it_incidents"
+  [[ "$(echo 'SELECT count(*) FROM it_incidents' | as_api)" == 0 ]]
+  scoped "$key" "$count" | grep -x 'visible=2 foreign=0'
+  scoped "$(printf '%064d' 0)" "$count" | grep -x 'visible=0 foreign=0'
+  scoped_expect '^notes=1$' "SELECT 'notes=' || count(*) FROM it_incident_notes"
+  scoped_expect '^events=7$' "SELECT 'events=' || count(*) FROM it_incident_events"
+  scoped_expect '^moved=Mitigated$' "UPDATE it_incidents SET state='Mitigated', version=version+1, updated_at_utc=clock_timestamp() WHERE id='$inc' RETURNING 'moved=' || state"
+  scoped_expect 23514 "UPDATE it_incidents SET state='Closed', version=version+1 WHERE id='$inc'"
+  scoped_expect 'permission denied' "UPDATE it_incidents SET title='changed' WHERE id='$inc'"
+  scoped_expect '^noted$' "INSERT INTO it_incident_notes (organization_id,incident_id,body,actor_user_id) VALUES ('$ORG_A','$inc','probe','00000000-0000-4000-8000-000000000011') RETURNING 'noted'"
+  scoped_expect 'row-level security' "INSERT INTO it_incident_notes (organization_id,incident_id,body,actor_user_id) VALUES ('00000000-0000-4000-8000-000000000042','00000000-0000-4000-8000-000000001803','probe','00000000-0000-4000-8000-000000000011')"
+}
+check X10 "restored incident row security accepts only a scope signed with the re-provisioned key" incident_scope
+coordinates() {
+  [[ "$(t "SELECT string_agg(reference_code || '=' || latitude || ',' || longitude, ';' ORDER BY id) FROM ports WHERE latitude IS NOT NULL")" == 'PORT-A=51.922500,4.479170;PORT-B=-90.000000,180.000000' ]]
+  [[ "$(t 'SELECT count(*) FROM ports WHERE latitude IS NULL AND longitude IS NULL')" == 2 ]]
+  [[ "$(t "SELECT count(*) FROM audit_entries WHERE resource_type='ports' AND metadata->'changedFields' ?& array['latitude','longitude']")" == 2 ]]
+  [[ "$(t "SELECT count(*) FROM audit_entries WHERE metadata::text ~ '51[.]92|4[.]479'")" == 0 ]]
+  tx_expect 23514 "UPDATE ports SET latitude=NULL WHERE latitude IS NOT NULL"
+  tx_expect 23514 "UPDATE ports SET latitude=90.000001 WHERE latitude IS NOT NULL"
+}
+check X11 "restored port coordinates, their pair and range rule, and names-only audit" coordinates
+
 api_smoke() {
   local i
   ConnectionStrings__HarborOps="Host=ho-m19-r1;Database=harborops;Username=harborops_api;Password=$HARBOROPS_API_DB_PASSWORD" \
@@ -465,6 +581,8 @@ refusals() {
     -v ho-m19-unowned-data:/var/lib/postgresql/data "$PG_IMAGE" >/dev/null
   expect_fail "not owned by a restore" restore "$BACKUP" ho-m19-unowned
   docker rm -f ho-m19-unowned >/dev/null; docker volume rm ho-m19-unowned-data >/dev/null
+  expect_fail "must bypass row level security" bash "$M19_DIR/db-backup.sh" --container "$SRC" \
+    --out "$RUN/negative/no-bypass" --user harborops_api
 }
 check N01 "corrupted dump is rejected before any target is created" corrupt
 check N02 "truncated dump with recomputed checksums fails and leaves the target empty" truncated
@@ -490,7 +608,7 @@ orphan_row() {
 extra_grant() {
   t "GRANT DELETE ON audit_entries TO harborops_api"
   expect_fail "grants MISMATCH" verify_now
-  expect_fail "should be denied: DELETE FROM audit_entries" bash "$M19_DIR/db-verify-roles.sh" --target ho-m19-r1
+  expect_fail 'should be denied: DELETE FROM public."audit_entries"' bash "$M19_DIR/db-verify-roles.sh" --target ho-m19-r1
   t "REVOKE DELETE ON audit_entries FROM harborops_api"
   verify_now
 }
@@ -500,6 +618,47 @@ disabled_trigger() {
   t "ALTER TABLE audit_entries ENABLE TRIGGER m16_audit_no_change"
   verify_now
 }
+roles_now() { bash "$M19_DIR/db-verify-roles.sh" --target ho-m19-r1; }
+undeclared_table() {
+  t "CREATE TABLE public.m19_uncovered (id int)"
+  expect_fail "table|m19_uncovered" roles_now
+  t "DROP TABLE public.m19_uncovered"
+  roles_now
+}
+undeclared_function() {
+  t "CREATE FUNCTION public.m19_uncovered_fn() RETURNS int LANGUAGE sql AS 'SELECT 1'"
+  expect_fail "function|m19_uncovered_fn" roles_now
+  t "DROP FUNCTION public.m19_uncovered_fn()"
+  roles_now
+}
+uncovered_migration() {
+  local list="$RUN/negative/migrations-plus-one.txt" seeds="$RUN/negative/seeds" next=20990101000000_FutureMigration
+  mkdir -p "$seeds"; cp "$SEEDS"/*.sql "$seeds/"
+  cp "$RUN/migrations.txt" "$list"; echo "$next" >> "$list"
+  expect_fail "migration without seed data: $next" seed_files_cover "$list" "$seeds"
+  echo "-- no data" > "$seeds/$next.sql"
+  expect_fail "migration without seed data: $next" seed_files_cover "$list" "$seeds"
+  expect_fail "seed for an unknown migration: $next" seed_files_cover "$RUN/migrations.txt" "$seeds"
+}
+weak_seed() { # database start-point migration-id seed-sql expected-text
+  local seeds="$RUN/negative/$1"
+  mkdir -p "$seeds"; printf '%s\n' "$4" > "$seeds/$3.sql"
+  createdb "$1" "tpl_$2"
+  expect_fail "$5" apply_stage "$1" "$3" "$seeds"
+}
+idle_seed() {
+  weak_seed neg_idle $((M14_AT - 1)) "${IDS[M14_AT-1]}" 'SELECT 1;' "seed changed no data"
+}
+unfilled_additions() {
+  local other="UPDATE organizations SET display_name=display_name || ' x', version=version+1;"
+  weak_seed neg_column $((M14_AT - 1)) "${IDS[M14_AT-1]}" "$other" 'new column without seed data: public.ports.latitude'
+  weak_seed neg_table $((M18_AT - 1)) "${IDS[M18_AT-1]}" "$other" 'new table without seed data: public.it_incidents'
+}
+check N11 "a table that the role matrix does not declare fails the role verification" undeclared_table
+check N12 "a function that the role matrix does not declare fails the role verification" undeclared_function
+check N13 "a migration without a data seed, or a seed without a migration, fails" uncovered_migration
+check N14 "a seed that changes no data fails" idle_seed
+check N15 "a new table or column left without data fails" unfilled_additions
 role_gone() {
   t "ALTER ROLE harborops_worker RENAME TO harborops_gone"
   expect_fail "missing role harborops_worker" bash "$M19_DIR/db-verify-roles.sh" --target ho-m19-r1

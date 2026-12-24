@@ -7,7 +7,7 @@ ARG VITE_API_BASE_URL=http://localhost:8080
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
 
-FROM nginx:1.30.6-alpine
+FROM nginx:1.30.7-alpine
 ARG SOURCE_REVISION=unverified
 LABEL org.opencontainers.image.revision=$SOURCE_REVISION
 RUN apk upgrade --no-cache

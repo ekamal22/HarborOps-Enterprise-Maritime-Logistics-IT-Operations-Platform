@@ -24,8 +24,8 @@ test("M5 Analyst creates and advances a scoped shipment", async ({ page }) => {
   const code = "M5-" + suffix;
   await s.getByLabel("Shipment reference code").fill(code);
   await s.getByLabel("Shipment display name").fill("Synthetic M5 " + suffix);
-  await s.getByLabel("Origin port").selectOption({ index: 1 });
-  await s.getByLabel("Destination port").selectOption({ index: 2 });
+  await s.getByLabel("Origin port", { exact: true }).selectOption({ index: 1 });
+  await s.getByLabel("Destination port", { exact: true }).selectOption({ index: 2 });
   await s.getByRole("button", { name: "Save new shipment" }).click();
   await expect(s.getByRole("button",{name:"Close detail"})).toHaveCount(0);
   await s.getByLabel("Search shipments").fill(code);
@@ -36,7 +36,7 @@ test("M5 Analyst creates and advances a scoped shipment", async ({ page }) => {
   await s.getByRole("button", { name: "Save shipment changes" }).click();
   await expect(s.getByRole("button",{name:"Close detail"})).toHaveCount(0);
   await s.getByLabel("Search shipments").fill(code);
-  await expect(s.getByText("Booked", { exact: false })).toBeVisible();
+  await expect(s.getByText("Booked | Active | v2")).toBeVisible();
   page.once("dialog", dialog => dialog.accept());
   await s.getByRole("button", { name: "Archive shipment" }).first().click();
   await expect(s.getByText(code, { exact: true })).toHaveCount(0);
@@ -85,8 +85,8 @@ test("M5 Manager advances terminal workflows and retains manual history", async 
   await expect(s.getByRole("button",{name:"Create shipment"})).toBeEnabled();
   await s.getByRole("button",{name:"Create shipment"}).click();
   await s.getByLabel("Shipment reference code").fill(code);
-  await s.getByLabel("Origin port").selectOption({index:1});
-  await s.getByLabel("Destination port").selectOption({index:2});
+  await s.getByLabel("Origin port", { exact: true }).selectOption({index:1});
+  await s.getByLabel("Destination port", { exact: true }).selectOption({index:2});
   await s.getByRole("button",{name:"Save new shipment"}).click();
   await expect(s.getByRole("button",{name:"Close detail"})).toHaveCount(0);
   await s.getByLabel("Search shipments").fill(code);
@@ -100,13 +100,13 @@ test("M5 Manager advances terminal workflows and retains manual history", async 
   await s.getByRole("button",{name:"View shipment"}).first().click();
   await expect(s.getByRole("button",{name:"Save shipment changes"})).toBeVisible();
   await expect(s.getByLabel("Shipment workflow").locator("option")).toHaveCount(1);
-  await expect(s.getByText(/v5: Arrived to Completed/)).toBeVisible();
+  await expect(s.getByText(/v5: Status changed from Arrived to Completed/)).toBeVisible();
   await s.getByRole("button",{name:"Close detail"}).click();
   const cancelCode="M5-CAN-"+randomUUID().slice(0,8).toUpperCase();
   await s.getByRole("button",{name:"Create shipment"}).click();
   await s.getByLabel("Shipment reference code").fill(cancelCode);
-  await s.getByLabel("Origin port").selectOption({index:1});
-  await s.getByLabel("Destination port").selectOption({index:2});
+  await s.getByLabel("Origin port", { exact: true }).selectOption({index:1});
+  await s.getByLabel("Destination port", { exact: true }).selectOption({index:2});
   await s.getByRole("button",{name:"Save new shipment"}).click();
   await expect(s.getByRole("button",{name:"Close detail"})).toHaveCount(0);
   await s.getByLabel("Search shipments").fill(cancelCode);
@@ -150,8 +150,8 @@ test("M5 stale edit displays conflict and retains entered values",async ({page,c
   await expect(first.getByRole("button",{name:"Create shipment"})).toBeEnabled();
   await first.getByRole("button",{name:"Create shipment"}).click();
   await first.getByLabel("Shipment reference code").fill(code);
-  await first.getByLabel("Origin port").selectOption({index:1});
-  await first.getByLabel("Destination port").selectOption({index:2});
+  await first.getByLabel("Origin port", { exact: true }).selectOption({index:1});
+  await first.getByLabel("Destination port", { exact: true }).selectOption({index:2});
   await first.getByRole("button",{name:"Save new shipment"}).click();
   await expect(first.getByRole("button",{name:"Close detail"})).toHaveCount(0);
   await first.getByLabel("Search shipments").fill(code);

@@ -24,6 +24,7 @@ public sealed class G15HttpOutageAcceptanceTests
         using var originalAnalyst=setup.Fixture.Analyst;
         var shipment = await M11ExceptionRuntimeTests.ScheduledShipment(setup);
         await M11ExceptionRuntimeTests.EvaluateAndFind(setup, shipment);
+        await M15NotificationRuntimeTests.DeferUnrelatedIntents(setup, shipment);
         await using (var scope=setup.Runtime.Services.CreateAsyncScope())
         {
             var store=scope.ServiceProvider.GetRequiredService<NotificationStore>();

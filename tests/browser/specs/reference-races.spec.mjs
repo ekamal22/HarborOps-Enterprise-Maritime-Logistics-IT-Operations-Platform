@@ -3,6 +3,13 @@ import { expect, test } from "@playwright/test";
 const enabled = process.env.HARBOROPS_M3_FIXTURES === "1" &&
   Boolean(process.env.HARBOROPS_TEST_USER_PASSWORD);
 
+// The operational KPI dashboard shares the page and reports its own errors, so
+// reference assertions read alerts from the reference section only.
+function references(page) {
+  return page.getByRole("heading", { name: "Reference data", exact: true })
+    .locator("xpath=ancestor::section[1]");
+}
+
 async function login(page) {
   await page.goto("/");
   await page.getByLabel("Email").fill("m3-manager@example.test");
@@ -72,7 +79,7 @@ test("reference list clears on dependency failure, then recovers without cached 
     })
   }));
   await page.getByRole("button", { name: "Refresh references" }).click();
-  await expect(page.getByRole("alert")).toContainText("temporarily unavailable");
+  await expect(references(page).getByRole("alert")).toContainText("temporarily unavailable");
   await expect(page.getByText("Synthetic Primary Port North")).toHaveCount(0);
   await page.unrouteAll();
   await page.getByRole("button", { name: "Refresh references" }).click();

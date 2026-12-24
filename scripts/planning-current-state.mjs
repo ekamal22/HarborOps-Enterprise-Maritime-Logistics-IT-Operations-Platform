@@ -29,16 +29,31 @@ export const CURRENT_STATE_RULES = [
     message: "CONTRIBUTING must state the current accepted gate set"}
 ];
 
-// G17 and every later gate must never be stated as accepted in a current statement. Prerequisite lists ("G17
-// accepted, G16 accepted" under an entry condition) and quoted "NOT ACCEPTED" statements are not claims, so only
-// affirmative forms are rejected: an upper-case ACCEPTED in a status position, an acceptance date, a granted or
-// recorded acceptance, or a milestone stated as accepted.
+// G14, G17 and every gate after G18 must never be stated as accepted in a current statement. G18 was accepted on
+// 2026-12-24 with disclosed deviations; its required wording is in G18_CURRENT_STATEMENTS. Prerequisite lists ("G17
+// accepted, G16 accepted" under an entry condition), conditions ("once G17 is accepted"), "accepted for integration"
+// and quoted "NOT ACCEPTED" statements are not claims, so only affirmative forms are rejected: ACCEPTED or Accepted
+// in a status position, "is/was/has been accepted", an acceptance date, or a granted or recorded acceptance.
 export const FORBIDDEN_ACCEPTANCE_CLAIMS = [
-  /\bG(?:1[7-9]|2[0-4])(?:-S25)? ACCEPTED\b/,
-  /\bG(?:1[7-9]|2[0-4])(?:-S25)? accepted (?:on )?20\d\d/,
-  /\bG(?:1[7-9]|2[0-4]) acceptance (?:was |is |has been )?(?:granted|recorded|given)\b/i,
-  /\bM(?:1[7-9]|2[0-4]) (?:is |was |has been )?accepted\b/
+  /\b[Gg](?:14|17|19|2[0-4])(?:-[Ss]25)? (?:ACCEPTED|Accepted)\b/,
+  /(?<!\b(?:once|until|after|when|if|unless|before) )\b(?:G(?:14|17|19|2[0-4])(?:-S25)?|M(?:14|17|19|2[0-4])) (?:is |was |has been )accepted\b(?! for integration)/i,
+  /\bG(?:14|17|19|2[0-4])(?:-S25)? accepted (?:on )?20\d\d/i,
+  /\bG(?:14|17|19|2[0-4]) acceptance (?:was |is |has been )?(?:granted|recorded|given)\b/i,
+  /\bM(?:14|17|19|2[0-4]) accepted\b/i
 ];
+
+// The accepted G18 state, with its deviation, must stay stated wherever the current state is summarised.
+const g18Accepted = /G18 accepted(?: on \d{4}-\d\d-\d\d)? with disclosed deviations[;,] (?:and )?integrated/i;
+const g18Stale = /G18[^.\n]*not yet integrated/i;
+const g18Deviation = /G18-S01-A01 (?:stays |is )?NOT MET/i;
+export const G18_CURRENT_STATEMENTS = ["status", "roadmap", "readme", "acceptance"].flatMap(doc => [
+  {id: "g18-accepted-" + doc, doc, test: t => g18Accepted.test(t) && !g18Stale.test(t)},
+  {id: "g18-deviation-" + doc, doc, test: t => g18Deviation.test(t)}
+]);
+
+export function g18StatementProblems(documents) {
+  return G18_CURRENT_STATEMENTS.filter(s => typeof documents[s.doc] !== "string" || !s.test(documents[s.doc])).map(s => `${s.id} is missing`);
+}
 
 export function currentStateProblems(documents) {
   const problems = [];

@@ -81,7 +81,7 @@ Completed convergence: M9 `TrackingWorkRead` and `TrackingWorkRedrive` coexist w
 - When parallel branches converge, run their combined tests on the merged candidate, including auth/tenant boundary races and migration rehearsals. Earlier per-branch PASS results alone do not establish integration correctness.
 - G19 recovery can be implemented early, but any later migration requires appropriate upgrade/recovery testing. G20 assurance similarly does not waive security checks on later modules.
 - G24 requires all G0-G23 gates explicitly accepted and a fresh complete-system verification on the final code and images. M24-04 remains the **only formal dedicated accessibility audit**; M6, M12, M18, and M24-03 retain historical-volume compatibility checkpoints. These milestone-bound checks remain required even if streams finish out of numeric order.
-- No release or production deployment follows from G10 acceptance. The November 2026 current-state register supersedes this historical G10-era snapshot: G0-G12, G15, G16 and G17 are merged, G13 remains conditional, and G14 and G18-G24 remain unaccepted. The M9 unresolved-work cap and parked transport restrictions remain mandatory. [G10 gate closure](M10_G10_GATE_CLOSURE_20261107.md).
+- No release or production deployment follows from G10 acceptance. The November 2026 current-state register supersedes this historical G10-era snapshot: G0-G12, G15, G16 and G17 are merged, G13 remains conditional, G18 is accepted with disclosed deviations and merged, and G14 and G19-G24 remain unaccepted. The M9 unresolved-work cap and parked transport restrictions remain mandatory. [G10 gate closure](M10_G10_GATE_CLOSURE_20261107.md).
 
 ## Graph maintenance
 

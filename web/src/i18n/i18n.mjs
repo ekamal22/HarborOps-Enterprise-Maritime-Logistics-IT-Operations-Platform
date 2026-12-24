@@ -75,8 +75,8 @@ export function syncDocumentLanguage() {
 
 export function translate(message, locale = getLocale(), parameters = {}) {
   if (typeof message !== "string") return message;
-  const resolved = locale === "tr-TR" && Object.hasOwn(TURKISH, message)
-    ? TURKISH[message] : message;
+  const catalog = locale === "tr-TR" ? TURKISH : ENGLISH;
+  const resolved = Object.hasOwn(catalog, message) ? catalog[message] : message;
   return resolved.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,
     (match, key) => Object.hasOwn(parameters, key) ? String(parameters[key]) : match);
 }
@@ -128,4 +128,4 @@ export function formatRelative(value, locale = getLocale(), now = Date.now()) {
     .format(Math.round(delta / divisor), unit);
 }
 
-import { TURKISH } from "./messages.mjs";
+import { ENGLISH, TURKISH } from "./messages.mjs";

@@ -51,8 +51,8 @@ test("G6 Analyst attaches container and voyage and retains the shipment draft", 
   await s.getByRole("button", { name: "Create shipment" }).click();
   const code = "G6-" + randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase();
   await s.getByLabel("Shipment reference code").fill(code);
-  await s.getByLabel("Origin port").selectOption(voyage.originPortId);
-  await s.getByLabel("Destination port").selectOption(voyage.destinationPortId);
+  await s.getByLabel("Origin port", { exact: true }).selectOption(voyage.originPortId);
+  await s.getByLabel("Destination port", { exact: true }).selectOption(voyage.destinationPortId);
   await s.getByRole("button", { name: "Save new shipment" }).click();
   await expect(s.getByRole("button", { name: "Close detail" })).toHaveCount(0);
   await s.getByLabel("Search shipments").fill(code);
@@ -64,39 +64,39 @@ test("G6 Analyst attaches container and voyage and retains the shipment draft", 
   await boxes.getByLabel("Assign container").selectOption(container.id);
   await boxes.getByLabel("Start Container assignment UTC").fill("2035-01-01T10:00:00Z");
   await boxes.getByRole("button", { name: "Attach container" }).click();
-  await expect(boxes.getByText(/From 2035-01-01T10:00:00/)).toBeVisible();
+  await expect(boxes.getByText(/From Jan 01, 2035, 10:00\sAM UTC/)).toBeVisible();
 
   const voyages = assignment(page, "Voyage");
   await voyages.getByLabel("Assign voyage").selectOption(voyage.id);
   await voyages.getByLabel("Start Voyage assignment UTC").fill("2035-01-01T10:00:00Z");
   await voyages.getByRole("button", { name: "Attach voyage" }).click();
-  await expect(voyages.getByText(/From 2035-01-01T10:00:00/)).toBeVisible();
+  await expect(voyages.getByText(/From Jan 01, 2035, 10:00\sAM UTC/)).toBeVisible();
 
   await s.getByLabel("Shipment display name").fill("Unsaved G6 edit");
   await boxes.getByRole("button", { name: "Refresh assignments" }).click();
   await expect(s.getByLabel("Shipment display name")).toHaveValue("Unsaved G6 edit");
 
   await boxes.getByRole("button", { name: "Close assignment" }).click();
-  await boxes.getByLabel("End Container assignment UTC", { exact: true }).fill("2035-01-01T11:00:00Z");
+  await boxes.getByLabel("End container assignment UTC", { exact: true }).fill("2035-01-01T11:00:00Z");
   await boxes.getByRole("button", { name: "Confirm closure" }).click();
-  await expect(boxes.getByText(/to 2035-01-01T11:00:00/)).toBeVisible();
+  await expect(boxes.getByText(/to Jan 01, 2035, 11:00\sAM UTC/)).toBeVisible();
 
   await voyages.getByRole("button", { name: "Close assignment" }).click();
-  await voyages.getByLabel("End Voyage assignment UTC", { exact: true }).fill("2035-01-01T11:00:00Z");
+  await voyages.getByLabel("End voyage assignment UTC", { exact: true }).fill("2035-01-01T11:00:00Z");
   await voyages.getByRole("button", { name: "Confirm closure" }).click();
-  await expect(voyages.getByText(/to 2035-01-01T11:00:00/)).toBeVisible();
+  await expect(voyages.getByText(/to Jan 01, 2035, 11:00\sAM UTC/)).toBeVisible();
 
   // Half-open adjacency permits a new durable allocation immediately after closure.
   await boxes.getByLabel("Assign container").selectOption(container.id);
   await boxes.getByLabel("Start Container assignment UTC").fill("2035-01-01T11:00:00Z");
   await boxes.getByLabel("Optional end Container assignment UTC").fill("2035-01-01T12:00:00Z");
   await boxes.getByRole("button",{name:"Attach container"}).click();
-  await expect(boxes.getByText(/From 2035-01-01T11:00:00/)).toBeVisible();
+  await expect(boxes.getByText(/From Jan 01, 2035, 11:00\sAM UTC/)).toBeVisible();
   await voyages.getByLabel("Assign voyage").selectOption(voyage.id);
   await voyages.getByLabel("Start Voyage assignment UTC").fill("2035-01-01T11:00:00Z");
   await voyages.getByLabel("Optional end Voyage assignment UTC").fill("2035-01-01T12:00:00Z");
   await voyages.getByRole("button",{name:"Attach voyage"}).click();
-  await expect(voyages.getByText(/From 2035-01-01T11:00:00/)).toBeVisible();
+  await expect(voyages.getByText(/From Jan 01, 2035, 11:00\sAM UTC/)).toBeVisible();
   await expect(s.getByLabel("Shipment display name")).toHaveValue("Unsaved G6 edit");
 });
 
@@ -207,8 +207,8 @@ test("G6 conflicting container allocation shows an actionable error and preserve
   const code="G6-CONF-"+randomUUID().slice(0,8).toUpperCase();
   await s.getByRole("button",{name:"Create shipment"}).click();
   await s.getByLabel("Shipment reference code").fill(code);
-  await s.getByLabel("Origin port").selectOption({index:1});
-  await s.getByLabel("Destination port").selectOption({index:2});
+  await s.getByLabel("Origin port", { exact: true }).selectOption({index:1});
+  await s.getByLabel("Destination port", { exact: true }).selectOption({index:2});
   await s.getByRole("button",{name:"Save new shipment"}).click();
   await s.getByLabel("Search shipments").fill(code);
   await expect(s.getByText(code,{exact:true})).toBeVisible();
@@ -224,7 +224,7 @@ test("G6 conflicting container allocation shows an actionable error and preserve
   await boxes.getByLabel("Assign container").selectOption(target.id);
   await boxes.getByLabel("Start Container assignment UTC").fill("2035-01-01T12:00:00Z");
   await boxes.getByRole("button",{name:"Attach container"}).click();
-  await expect(boxes.getByText(/From 2035-01-01T12:00:00/)).toBeVisible();
+  await expect(boxes.getByText(/From Jan 01, 2035, 12:00\sPM UTC/)).toBeVisible();
   await boxes.getByLabel("Assign container").selectOption(target.id);
   await boxes.getByLabel("Start Container assignment UTC").fill("2035-01-01T12:30:00Z");
   await boxes.getByRole("button",{name:"Attach container"}).click();
@@ -344,8 +344,8 @@ test("G6 shipment switch discards prior contextual links and late responses",
   async function createShipment(code) {
     await s.getByRole("button",{name:"Create shipment"}).click();
     await s.getByLabel("Shipment reference code").fill(code);
-    await s.getByLabel("Origin port").selectOption(voyage.originPortId);
-    await s.getByLabel("Destination port").selectOption(voyage.destinationPortId);
+    await s.getByLabel("Origin port", { exact: true }).selectOption(voyage.originPortId);
+    await s.getByLabel("Destination port", { exact: true }).selectOption(voyage.destinationPortId);
     await s.getByRole("button",{name:"Save new shipment"}).click();
     await s.getByLabel("Search shipments").fill(code);
     await expect(s.getByText(code,{exact:true})).toBeVisible();
@@ -361,7 +361,7 @@ test("G6 shipment switch discards prior contextual links and late responses",
   await container.getByLabel("Assign container").selectOption(isolated.id);
   await container.getByLabel("Start Container assignment UTC").fill("2040-01-01T10:00:00Z");
   await container.getByRole("button",{name:"Attach container"}).click();
-  await expect(container.getByText(/From 2040-01-01T10:00:00/)).toBeVisible();
+  await expect(container.getByText(/From Jan 01, 2040, 10:00\sAM UTC/)).toBeVisible();
   const voyagePanel=assignment(page,"Voyage");
   await voyagePanel.getByLabel("Assign voyage").selectOption(voyage.id);
   await voyagePanel.getByLabel("Start Voyage assignment UTC").fill("2040-01-01T10:00:00Z");

@@ -1,7 +1,7 @@
 # M18 Security, Persistence and Transaction Contract Refinement
 
 **Prepared:** 2026-11-18  
-**Disposition:** Approved P01-P20 boundary; unverified feature source exists. The design still requires compiled and source-locked evidence.  
+**Disposition:** P01-P20 boundary as resolved by the delegated decision of 2026-12-24 recorded in the policy register; this document is the historical design. See the verification record for what was executed.  
 **Policy dependencies:** [M18-P01 through P20](M18_POLICY_PROPOSAL_20261118.md).  
 **Source basis:** protected `main` `72251f5310f24fb98322b7eb403a5e9e66e040ef`; revalidate before implementing.
 

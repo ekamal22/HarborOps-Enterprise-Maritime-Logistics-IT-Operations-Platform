@@ -577,6 +577,152 @@ public sealed class M13AdmissionControlAcceptanceTests
         await PlannerGuard.AssertDefaultAsync(api.Services);
     }
 
+    // D-005 item 8. A builder may wait up to 15 seconds for the tenant admission lock.
+    // The figures combine predicates evaluated at the report's evaluation instant
+    // (which voyage assignment is open) with rows read from the statement snapshot
+    // (the workflow status). Both must describe the same moment: a shipment that left
+    // the voyage and was cancelled while the builder waited must not be reported as a
+    // cancelled shipment on that voyage, a state that never existed.
+    [ExclusiveM13PostgresFact]
+    public async Task EvaluationInstantFollowsTheAdmissionWaitSoNoReportMixesTwoMoments()
+    {
+        var roles = await M10RuntimeIdentityTests.ProvisionAsync();
+        using var seedFactory = new ReferenceDataHttpTests.ApiFactory(roles.Admin);
+        var f = await ReferenceDataHttpTests.Setup(seedFactory);
+        using var administrator = f.Admin;
+        using var originalManager = f.Manager;
+        using var originalAnalyst = f.Analyst;
+        var seed = await AssignmentHttpTests.Seed(f);
+        await using var admin = new NpgsqlConnection(roles.Admin);
+        await admin.OpenAsync();
+        await using (var assign = new NpgsqlCommand("""
+            INSERT INTO shipment_voyage_assignments
+                (id,organization_id,shipment_id,voyage_id,starts_at_utc,ends_at_utc,version,
+                 created_at_utc,updated_at_utc,created_by_user_id,closed_by_user_id)
+            SELECT gen_random_uuid(),s.organization_id,s.id,@voyage,
+                clock_timestamp()-interval '1 hour',NULL,1,
+                clock_timestamp(),clock_timestamp(),s.changed_by_user_id,NULL
+            FROM shipments s WHERE s.id=@shipment
+            """, admin))
+        {
+            assign.Parameters.AddWithValue("voyage", seed.Voyage);
+            assign.Parameters.AddWithValue("shipment", seed.Shipment);
+            Assert.Equal(1, await assign.ExecuteNonQueryAsync());
+        }
+        using var api = new ReferenceDataHttpTests.ApiFactory(roles.Api);
+        using var client = await ClientFor(api, f.AnalystEmail, f.A);
+        var url = OverviewUrl(f.A) + "?voyageId=" + seed.Voyage;
+
+        static long Count(JsonElement report, string code, string dimension = "") =>
+            report.GetProperty("counts").EnumerateArray()
+                .Where(x => x.GetProperty("metricCode").GetString() == code &&
+                            x.GetProperty("dimension").GetString() == dimension)
+                .Sum(x => x.GetProperty("count").GetInt64());
+
+        // Control: before the change the shipment is on the voyage and is a draft.
+        using (var before = await client.GetAsync(url))
+        {
+            Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+            var body = await before.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(1L, Count(body, "D01"));
+            Assert.Equal(1L, Count(body, "K02", "Draft"));
+        }
+
+        await Lock(admin, QuotaScope(f.A));
+        Task<HttpResponseMessage> pending;
+        DateTimeOffset changedAt;
+        try
+        {
+            pending = client.GetAsync(url);
+            var waiting = false;
+            for (var attempt = 0; attempt < 100 && !waiting; attempt++)
+            {
+                Assert.False(pending.IsCompleted, "The build did not wait for admission");
+                await using var probe = new NpgsqlCommand("""
+                    SELECT EXISTS(SELECT 1 FROM pg_locks l
+                        JOIN pg_stat_activity a ON a.pid=l.pid
+                        WHERE l.locktype='advisory' AND NOT l.granted
+                          AND a.usename='harborops_api')
+                    """, admin);
+                waiting = await probe.ExecuteScalarAsync() is true;
+                if (!waiting) await Task.Delay(100);
+            }
+            Assert.True(waiting, "The build never reached the tenant admission lock");
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            await using (var close = new NpgsqlCommand("""
+                UPDATE shipment_voyage_assignments SET ends_at_utc=clock_timestamp(),
+                    version=version+1,updated_at_utc=clock_timestamp(),
+                    closed_by_user_id=created_by_user_id
+                WHERE organization_id=@org AND shipment_id=@shipment AND ends_at_utc IS NULL
+                """, admin))
+            {
+                close.Parameters.AddWithValue("org", f.A);
+                close.Parameters.AddWithValue("shipment", seed.Shipment);
+                Assert.Equal(1, await close.ExecuteNonQueryAsync());
+            }
+            await using (var cancel = new NpgsqlCommand("""
+                UPDATE shipments SET workflow_status='Cancelled',version=version+1,
+                    updated_at_utc=clock_timestamp()
+                WHERE organization_id=@org AND id=@shipment
+                """, admin))
+            {
+                cancel.Parameters.AddWithValue("org", f.A);
+                cancel.Parameters.AddWithValue("shipment", seed.Shipment);
+                Assert.Equal(1, await cancel.ExecuteNonQueryAsync());
+            }
+            await using (var instant = new NpgsqlCommand("SELECT clock_timestamp()", admin))
+            await using (var row = await instant.ExecuteReaderAsync())
+            {
+                Assert.True(await row.ReadAsync());
+                changedAt = row.GetFieldValue<DateTimeOffset>(0);
+            }
+        }
+        finally { await Unlock(admin); }
+
+        using var response = await pending;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var report = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var evaluatedAt = report.GetProperty("evaluatedAtUtc").GetDateTimeOffset();
+        Console.WriteLine($"G13_EVALUATION_INSTANT after_change_ms=" +
+            $"{(evaluatedAt - changedAt).TotalMilliseconds:F0} " +
+            $"cancelled_on_voyage={Count(report, "K02", "Cancelled")}");
+        // The shipment left the voyage before it was cancelled.
+        Assert.Equal(0L, Count(report, "K02", "Cancelled"));
+        Assert.Equal(0L, Count(report, "D01"));
+        // The stated evaluation instant is not older than data the report could read.
+        Assert.True(evaluatedAt >= changedAt,
+            $"Evaluated at {evaluatedAt:O}, but the snapshot includes changes made by {changedAt:O}");
+    }
+
+    // READ COMMITTED gives the report one consistent snapshot only while every figure
+    // comes from one statement and the two set-returning readers run on the snapshot of
+    // the calling statement. PostgreSQL gives a VOLATILE function a fresh snapshot per
+    // inner query, which would let exception counts disagree with shipment counts.
+    [ExclusiveM13PostgresFact]
+    public async Task MemberFiguresComeFromOneStatementAndReadersUseItsSnapshot()
+    {
+        var roles = await M10RuntimeIdentityTests.ProvisionAsync();
+        var statement = Assert.IsType<string>(
+            typeof(HarborOps.Infrastructure.Reporting.OperationalKpiStore)
+                .GetField("MemberSql", System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Static)?.GetValue(null));
+        Assert.DoesNotContain(";", statement);
+        Assert.Equal(2, statement.Split("INSERT INTO").Length);
+        var readers = System.Text.RegularExpressions.Regex
+            .Matches(statement, @"\bm13_\w+(?=\()").Select(x => x.Value)
+            .Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { "m13_scoped_evaluations", "m13_scoped_exceptions" }, readers);
+        await using var admin = new NpgsqlConnection(roles.Admin);
+        await admin.OpenAsync();
+        foreach (var reader in readers)
+        {
+            await using var volatility = new NpgsqlCommand(
+                "SELECT provolatile::text FROM pg_proc WHERE oid=(@name || '(uuid)')::regprocedure", admin);
+            volatility.Parameters.AddWithValue("name", reader);
+            Assert.Equal("s", await volatility.ExecuteScalarAsync());
+        }
+    }
+
     // The planner and time limit changes must be transaction-local. Npgsql normally
     // resets a connection when it returns to the pool, which would hide a session
     // level SET, and the shared test logins do not pool at all. This host pools its

@@ -100,6 +100,7 @@ MUTANTS = {
                       "d05-plan-predicate-removed",
                       "voyage-assignment-end-ignored",
                       "planner-setting-made-session-wide",
+                      "evaluation-instant-taken-before-the-admission-wait",
                       "correction-generation-stale-accepted",
                       "origin-member-filter-ignored",
                       "malformed-kpi-member-cursor-admitted",

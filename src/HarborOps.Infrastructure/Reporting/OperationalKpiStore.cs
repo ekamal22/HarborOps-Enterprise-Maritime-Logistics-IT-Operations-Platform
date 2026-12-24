@@ -202,9 +202,11 @@ public sealed class OperationalKpiStore(
         CurrentSession session, Guid org, OperationalKpiFilters f,
         NpgsqlConnection admission, CancellationToken ct)
     {
-        // READ COMMITTED: the member set is materialized by one INSERT ... SELECT,
-        // which reads a single consistent snapshot, and the quota check below must
-        // see snapshots committed by other builders while this one was running.
+        // READ COMMITTED (D-005 item 8, amendment 1): every figure comes from one
+        // INSERT ... SELECT, which reads a single consistent snapshot, and totals and
+        // drill pages both read the stored members. The later quota decision must see
+        // snapshots committed by other builders while this one was running, which a
+        // transaction-wide REPEATABLE READ snapshot would hide.
         var requestClock = System.Diagnostics.Stopwatch.StartNew();
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await db.Database.ExecuteSqlRawAsync("SET LOCAL statement_timeout = '15s'", ct);
@@ -218,9 +220,8 @@ public sealed class OperationalKpiStore(
             if (await guard.ExecuteScalarAsync(ct) is not true)
                 return new(null, OrganizationAccessError.Forbidden);
 
-        // Session advisory locks were acquired before opening this transaction.
-        // The entire materialization and tenant quota check share one stable
-        // MVCC snapshot. All early returns roll back the report transaction.
+        // The actor advisory lock was acquired before opening this transaction.
+        // All early returns roll back the report transaction.
 
         // Bound expired-report maintenance to this selected organization.
         // No cross-tenant sweep or unbounded cleanup is exposed to runtime.
@@ -238,52 +239,10 @@ public sealed class OperationalKpiStore(
             U("session", session.SessionId)))
             await cleanup.ExecuteNonQueryAsync(ct);
 
-        DateTimeOffset now;
-        await using (var current = Command(Connection, sqlTx, "SELECT clock_timestamp()"))
-        await using (var reader = await current.ExecuteReaderAsync(ct))
-        {
-            if (!await reader.ReadAsync(ct))
-                throw new InvalidOperationException("Database clock unavailable");
-            now = reader.GetFieldValue<DateTimeOffset>(0);
-        }
-        var expires = now + OperationalKpiPolicy.ProvisionalReportLifetime;
-        var report = Guid.NewGuid();
-        var canonical = string.Join("|", OperationalKpiPolicy.Version,
-            f.FromUtc.ToString("O"), f.BeforeUtc.ToString("O"), f.Bucket,
-            f.OriginPortId?.ToString("N") ?? "", f.DestinationPortId?.ToString("N") ?? "",
-            f.VoyageId?.ToString("N") ?? "", f.SourceKind ?? "");
-        var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))
-            .ToLowerInvariant();
-        await using (var create = Command(Connection, sqlTx, """
-            INSERT INTO operational_kpi_reports
-                (id,organization_id,actor_user_id,actor_session_id,
-                 policy_version,filters_sha256,from_utc,before_utc,
-                 evaluated_at_utc,expires_at_utc)
-            VALUES (@id,@org,@actor,@session,'m13-kpi-v1',@sha,@from,@before,@now,@expires)
-            """, U("id", report), U("org", org), U("actor", session.UserId),
-            U("session", session.SessionId), S("sha", sha), T("from", f.FromUtc),
-            T("before", f.BeforeUtc), T("now", now), T("expires", expires)))
-            await create.ExecuteNonQueryAsync(ct);
-
-        // This statement-local claim is not an authority on its own. SQL RLS
-        // verifies the signed M11 session, selected tenant, report ownership,
-        // active membership and expiry once, and checks the org/report
-        // equality for every inserted member row.
-        await using (var claim = Command(Connection, sqlTx, """
-            SELECT set_config('harborops.m13_materialize_org',@org::text,true),
-                   set_config('harborops.m13_materialize_report',@report::text,true)
-            """, U("org", org), U("report", report)))
-            await claim.ExecuteNonQueryAsync(ct);
-
         // Serialize admission against report commits. A live snapshot and a
         // still-running build both consume one tenant capacity slot. Checking
         // committed reports separately from held build slots would permit a
         // wasted expensive build when other builders commit in the meantime.
-        await using (var early = Command(Connection, sqlTx,
-            "SELECT m13_user_quota(@org)", U("org", org)))
-            if (await early.ExecuteScalarAsync(ct) is not true)
-                return new(null, OrganizationAccessError.Conflict,
-                    "report_user_capacity_exceeded");
         int? reservedSlot;
         await using (var gate = new NpgsqlCommand(
             "SELECT pg_advisory_lock(hashtextextended(@scope,0))",
@@ -293,8 +252,54 @@ public sealed class OperationalKpiStore(
                 "m13-report-quota:" + org.ToString("N"));
             await gate.ExecuteScalarAsync(ct);
         }
+        // The evaluation instant is taken after the admission wait, which can last many
+        // seconds, and directly before the statement that reads the data. Taken earlier,
+        // a predicate such as "assignment still open at that instant" could be combined
+        // with rows changed during the wait, a state that never existed.
+        DateTimeOffset now, expires;
+        string sha;
+        var report = Guid.NewGuid();
         try
         {
+            await using (var current = Command(Connection, sqlTx, "SELECT clock_timestamp()"))
+            await using (var reader = await current.ExecuteReaderAsync(ct))
+            {
+                if (!await reader.ReadAsync(ct))
+                    throw new InvalidOperationException("Database clock unavailable");
+                now = reader.GetFieldValue<DateTimeOffset>(0);
+            }
+            expires = now + OperationalKpiPolicy.ProvisionalReportLifetime;
+            var canonical = string.Join("|", OperationalKpiPolicy.Version,
+                f.FromUtc.ToString("O"), f.BeforeUtc.ToString("O"), f.Bucket,
+                f.OriginPortId?.ToString("N") ?? "", f.DestinationPortId?.ToString("N") ?? "",
+                f.VoyageId?.ToString("N") ?? "", f.SourceKind ?? "");
+            sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))
+                .ToLowerInvariant();
+            await using (var create = Command(Connection, sqlTx, """
+                INSERT INTO operational_kpi_reports
+                    (id,organization_id,actor_user_id,actor_session_id,
+                     policy_version,filters_sha256,from_utc,before_utc,
+                     evaluated_at_utc,expires_at_utc)
+                VALUES (@id,@org,@actor,@session,'m13-kpi-v1',@sha,@from,@before,@now,@expires)
+                """, U("id", report), U("org", org), U("actor", session.UserId),
+                U("session", session.SessionId), S("sha", sha), T("from", f.FromUtc),
+                T("before", f.BeforeUtc), T("now", now), T("expires", expires)))
+                await create.ExecuteNonQueryAsync(ct);
+
+            // This statement-local claim is not an authority on its own. SQL RLS
+            // verifies the signed M11 session, selected tenant, report ownership,
+            // active membership and expiry once, and checks the org/report
+            // equality for every inserted member row.
+            await using (var claim = Command(Connection, sqlTx, """
+                SELECT set_config('harborops.m13_materialize_org',@org::text,true),
+                       set_config('harborops.m13_materialize_report',@report::text,true)
+                """, U("org", org), U("report", report)))
+                await claim.ExecuteNonQueryAsync(ct);
+            await using (var early = Command(Connection, sqlTx,
+                "SELECT m13_user_quota(@org)", U("org", org)))
+                if (await early.ExecuteScalarAsync(ct) is not true)
+                    return new(null, OrganizationAccessError.Conflict,
+                        "report_user_capacity_exceeded");
             int liveReports;
             await using (var live = Command(Connection, sqlTx,
                 "SELECT m13_tenant_live_reports(@org,@report)",

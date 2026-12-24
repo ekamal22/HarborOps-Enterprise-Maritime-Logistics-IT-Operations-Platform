@@ -276,9 +276,10 @@ public static class AuditRoleProvisioner
                         -- The API identity holds table-level UPDATE on work items and INSERT on
                         -- attempt history only so the Manager redrive can run in one transaction.
                         -- These guards confine that identity to exactly that transition and to
-                        -- the attributed Redriven record, so a compromised HTTP runtime cannot
-                        -- claim leases, finish work or forge worker attempt history. Other roles
-                        -- (migrator, worker) are unaffected.
+                        -- the attributed Redriven record, plus the operator closure of parked work
+                        -- and its attributed ReconciliationClosed record, so a compromised HTTP
+                        -- runtime cannot claim leases, finish work or forge worker attempt history.
+                        -- Other roles (migrator, worker) are unaffected.
                         -- These functions also run nested inside the SECURITY DEFINER M9 transition
                         -- trigger (search_path=pg_catalog), so every relation is schema-qualified
                         -- through TG_TABLE_SCHEMA and no unqualified name is parsed.
@@ -288,8 +289,11 @@ public static class AuditRoleProvisioner
                             IF session_user = 'harborops_api' AND NOT COALESCE(
                                 OLD.state IN ('NeedsReconciliation','DeadLetter')
                                 AND NEW.state = 'Pending'
-                                AND NEW.redrive_generation = OLD.redrive_generation + 1, false) THEN
-                                RAISE EXCEPTION 'API role is limited to manual redrive'
+                                AND NEW.redrive_generation = OLD.redrive_generation + 1
+                                OR OLD.state = 'NeedsReconciliation'
+                                AND NEW.state = 'DeadLetter'
+                                AND NEW.last_error_code = 'reconciliation_closed', false) THEN
+                                RAISE EXCEPTION 'API role is limited to manual redrive and reconciliation closure'
                                     USING ERRCODE='23514';
                             END IF;
                             RETURN NEW;
@@ -304,19 +308,28 @@ public static class AuditRoleProvisioner
                                 -- would let this runtime role forge immutable attempt history.
                                 -- The M9 redrive path increments generation and resets the
                                 -- attempt counter before inserting its attributed record.
+                                -- A closure record must match work that this role has just moved
+                                -- to the reserved closed code; its unique index admits one record
+                                -- per generation, so an existing closure cannot be restated.
                                 valid := COALESCE(
-                                    NEW.event_kind = 'Redriven'
-                                    AND NEW.actor_user_id IS NOT NULL
-                                    AND NEW.generation BETWEEN 1 AND 3
-                                    AND NEW.attempt_count = 0
-                                    AND NEW.reason_code = 'manual_redrive', false);
+                                    NEW.actor_user_id IS NOT NULL
+                                    AND (NEW.event_kind = 'Redriven'
+                                         AND NEW.generation BETWEEN 1 AND 3
+                                         AND NEW.attempt_count = 0
+                                         AND NEW.reason_code = 'manual_redrive'
+                                      OR NEW.event_kind = 'ReconciliationClosed'
+                                         AND NEW.reason_code = 'reconciliation_closed'), false);
                                 IF valid THEN
                                     EXECUTE format(
                                         'SELECT EXISTS (
                                             SELECT 1 FROM %1$I.tracking_inbox_work_items w
                                              WHERE w.receipt_id = $1 AND w.organization_id = $2
-                                               AND w.source_id = $3 AND w.state = ''Pending''
-                                               AND w.redrive_generation = $4 AND w.lease_epoch = $5)
+                                               AND w.source_id = $3
+                                               AND w.redrive_generation = $4 AND w.lease_epoch = $5
+                                               AND ($7 = ''Redriven'' AND w.state = ''Pending''
+                                                 OR $7 = ''ReconciliationClosed'' AND w.state = ''DeadLetter''
+                                                    AND w.last_error_code = ''reconciliation_closed''
+                                                    AND w.attempt_count = $8))
                                           AND EXISTS (
                                             SELECT 1 FROM %1$I.organization_memberships m
                                              WHERE m.organization_id = $2 AND m.user_id = $6
@@ -324,10 +337,11 @@ public static class AuditRoleProvisioner
                                         TG_TABLE_SCHEMA)
                                     INTO valid
                                     USING NEW.receipt_id, NEW.organization_id, NEW.source_id,
-                                          NEW.generation, NEW.lease_epoch, NEW.actor_user_id;
+                                          NEW.generation, NEW.lease_epoch, NEW.actor_user_id,
+                                          NEW.event_kind, NEW.attempt_count;
                                 END IF;
                                 IF NOT valid THEN
-                                    RAISE EXCEPTION 'API role may only record an attributed manual redrive'
+                                    RAISE EXCEPTION 'API role may only record an attributed manual redrive or closure'
                                         USING ERRCODE='23514';
                                 END IF;
                             END IF;
@@ -458,9 +472,22 @@ public static class AuditRoleProvisioner
         var passwordLiteral = (string)(await quote.ExecuteScalarAsync(ct)
             ?? throw new InvalidOperationException("Database credential quoting failed"));
         var command = found
-            ? $"ALTER ROLE {role} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD {passwordLiteral}"
-            : $"CREATE ROLE {role} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD {passwordLiteral}";
+            ? $"ALTER ROLE {role} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {passwordLiteral}"
+            : $"CREATE ROLE {role} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {passwordLiteral}";
         await ExecuteAsync(connection, command, ct);
+
+        // An inherited role or an owned object would let a runtime login step around the append-only
+        // guards (an owner may disable its own triggers). Refuse instead of repairing it silently.
+        await using var elevated = new NpgsqlCommand("""
+            SELECT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = r.oid)
+                OR EXISTS (SELECT 1 FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass
+                           AND refobjid = r.oid AND deptype = 'o')
+            FROM pg_roles r WHERE r.rolname = @name
+            """, connection);
+        elevated.Parameters.AddWithValue("name", role);
+        if (await elevated.ExecuteScalarAsync(ct) is not false)
+            throw new InvalidOperationException(
+                $"Runtime database role {role} must not own objects or belong to another role");
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection,

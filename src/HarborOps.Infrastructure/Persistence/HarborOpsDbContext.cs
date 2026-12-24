@@ -250,11 +250,11 @@ public sealed class HarborOpsDbContext(DbContextOptions<HarborOpsDbContext> opti
             entity.ToTable("tracking_work_attempt_events", t =>
             {
                 t.HasCheckConstraint("CK_m9_attempt_kind",
-                    "event_kind IN ('Claimed','LeaseRecovered','Retried','ReconciliationRequired','DeadLettered','Processed','Redriven','LeaseBudgetExhausted')");
+                    "event_kind IN ('Claimed','LeaseRecovered','Retried','ReconciliationRequired','DeadLettered','Processed','Redriven','LeaseBudgetExhausted','ReconciliationClosed')");
                 t.HasCheckConstraint("CK_m9_attempt_counter",
                     "generation BETWEEN 0 AND 3 AND attempt_count BETWEEN 0 AND 5 AND lease_epoch >= 0");
                 t.HasCheckConstraint("CK_m9_attempt_reason",
-                    "(reason_code IS NULL OR length(reason_code) BETWEEN 1 AND 40) AND ((event_kind='Redriven' AND actor_user_id IS NOT NULL AND redrive_reason IS NOT NULL AND length(btrim(redrive_reason)) BETWEEN 8 AND 240) OR (event_kind<>'Redriven' AND actor_user_id IS NULL AND redrive_reason IS NULL))");
+                    "(reason_code IS NULL OR length(reason_code) BETWEEN 1 AND 40) AND ((event_kind IN ('Redriven','ReconciliationClosed') AND actor_user_id IS NOT NULL AND redrive_reason IS NOT NULL AND length(btrim(redrive_reason)) BETWEEN 8 AND 240) OR (event_kind NOT IN ('Redriven','ReconciliationClosed') AND actor_user_id IS NULL AND redrive_reason IS NULL))");
             });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
@@ -281,6 +281,8 @@ public sealed class HarborOpsDbContext(DbContextOptions<HarborOpsDbContext> opti
             entity.HasIndex(x => new { x.ReceiptId, x.Generation })
                 .IsUnique().HasFilter("event_kind='Redriven'")
                 .HasDatabaseName("UQ_m9_redrive_generation");
+            entity.HasIndex(x => new { x.ReceiptId, x.Generation }, "UQ_m9_closure_generation")
+                .IsUnique().HasFilter("event_kind='ReconciliationClosed'");
             entity.HasIndex(x => x.ActorUserId).HasDatabaseName("IX_m9_attempt_actor");
             entity.HasIndex(x => new { x.OrganizationId, x.SourceId, x.ReceiptId })
                 .HasDatabaseName("IX_m9_attempt_receipt_scope");

@@ -15,6 +15,9 @@ public static class TrackingWorkPolicy
     public const int DefaultRetryBaseSeconds = 5;
     public const int DefaultRetryMaxSeconds = 900;
     public const string ResolutionVersion = "m9-reference-v1";
+    /// <summary>Reserved DeadLetter code of an operator closure; no worker outcome may use it.</summary>
+    public const string ReconciliationClosedCode = "reconciliation_closed";
+    public const int MaxClosureBatch = 100;
 
     public static bool IsUnresolved(string state) =>
         state is "Pending" or "Leased" or "RetryWaiting" or "NeedsReconciliation";
@@ -22,6 +25,9 @@ public static class TrackingWorkPolicy
     public static bool CanRedrive(string state, int generation, int ceiling) =>
         (state is "DeadLetter" or "NeedsReconciliation") &&
         generation >= 0 && generation < ceiling;
+
+    public static bool IsState(string state) =>
+        IsUnresolved(state) || state is "Processed" or "DeadLetter";
 
     public static bool IsRetryableSqlState(string? state) =>
         state is "40001" or "40P01" or "55P03" or "57014" or "53300" or "53400" or "08000" or "08001" or "08003" or "08006";

@@ -87,13 +87,14 @@ public sealed class M18MigrationTests
     }
 
     [Fact]
-    public async Task MigrationOrderIsUnchangedBeforeM18AndM18IsTheOnlyNewMigration()
+    public async Task MigrationOrderIsUnchangedBeforeM18AndOnlyKnownMigrationsFollowIt()
     {
         await using var scratch = await Scratch.Create();
         await using var db = scratch.Context();
         var all = db.Database.GetMigrations().ToList();
-        Assert.Equal(Head, all[^1]);
-        Assert.Equal(Previous, all[^2]);
+        Assert.Equal("20261225120000_M9ReconciliationClosure", all[^1]);
+        Assert.Equal(Head, all[^2]);
+        Assert.Equal(Previous, all[^3]);
         Assert.Equal(all.Count, all.Distinct().Count());
         Assert.Equal(all.OrderBy(x => x, StringComparer.Ordinal), all);
     }

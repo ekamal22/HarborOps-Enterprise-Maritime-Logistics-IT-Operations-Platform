@@ -69,6 +69,26 @@ public sealed class TrackingWorkPolicyTests
     public void UnresolvedBacklogCountsEveryActiveState(string state, bool expected) =>
         Assert.Equal(expected, TrackingWorkPolicy.IsUnresolved(state));
 
+    [Theory]
+    [InlineData("NeedsReconciliation", true)]
+    [InlineData("DeadLetter", true)]
+    [InlineData("Processed", true)]
+    [InlineData("needsreconciliation", false)]
+    [InlineData("ReconciliationClosed", false)]
+    [InlineData("", false)]
+    public void OnlyExactWorkStatesAreAcceptedAsAFilter(string state, bool expected) =>
+        Assert.Equal(expected, TrackingWorkPolicy.IsState(state));
+
+    [Fact]
+    public void OperatorClosureUsesADeadLetterCodeThatFreesCapacityAndStaysRedrivable()
+    {
+        Assert.Equal("reconciliation_closed", TrackingWorkPolicy.ReconciliationClosedCode);
+        Assert.True(TrackingWorkPolicy.ReconciliationClosedCode.Length <= 40);
+        Assert.Equal(100, TrackingWorkPolicy.MaxClosureBatch);
+        Assert.False(TrackingWorkPolicy.IsUnresolved("DeadLetter"));
+        Assert.True(TrackingWorkPolicy.CanRedrive("DeadLetter", 0, TrackingWorkPolicy.DefaultMaxRedrives));
+    }
+
     [Fact]
     public void RedriveAndRolesFailClosed()
     {

@@ -80,7 +80,7 @@ Test and harness defects found and fixed during the work (all logs retained): lo
 
 ## 4. Observations outside M18
 
-- At 375 px width the account page above the incident workspace overflowed by three pixels in WebKit with or without M18. See the current verification record for the disposition.
+- At 375 px width the account page above the incident workspace overflowed by three pixels in WebKit with or without M18. Fixed in `e50b71a4` by wrapping the signed-in account name and email; the browser specification requires no page overflow at 375 px and passed in three engines in the current campaign.
 - `scripts/check-planning-docs.mjs` passes on this source.
 
 ## 5. Release limitation

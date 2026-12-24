@@ -123,15 +123,45 @@ test("every approved M17 policy has a concrete source-side verification control"
   assert.match(read("scripts/check-g17-export-privacy.mjs"),/tempo-trace/);
 });
 
+// Accepted migrations are immutable. A later milestone may add migrations, and regenerate the model snapshot
+// while doing so, but may not modify, delete or rename one. Renames are reported as a deletion plus an addition.
+function boundaryProblems(entries){
+  const problems=[];
+  const added=entries.some(e=>e.status==="A"&&/Migrations\//i.test(e.name)&&!/ModelSnapshot\.cs$/.test(e.name));
+  for(const {status,name} of entries){
+    if(name==="compose.yaml")problems.push("default Compose configuration changed: "+name);
+    else if(name.startsWith("docker/postgres/"))problems.push("accepted PostgreSQL image changed: "+name);
+    else if(/Migrations\//i.test(name)&&status!=="A"&&!(status==="M"&&added&&/ModelSnapshot\.cs$/.test(name)))
+      problems.push(`accepted database migration changed (${status}): ${name}`);
+  }
+  return problems;
+}
+const nameStatus=text=>text.trim().split(/\r?\n/).filter(Boolean).map(line=>{
+  const [status,name]=line.split("\t");
+  return {status,name};
+});
+
 test("source diff does not change the accepted default Compose or database migrations",()=>{
-  const changed=execFileSync("git",["diff","--name-only",base+"...HEAD"],{
+  const changed=nameStatus(execFileSync("git",["diff","--name-status","--no-renames",base+"...HEAD"],{
     cwd:root,encoding:"utf8"
-  }).trim().split(/\r?\n/).filter(Boolean);
+  }));
   assert.ok(changed.length>0);
-  assert.equal(changed.includes("compose.yaml"),false,
-    "The accepted default Compose configuration was unexpectedly modified");
-  assert.ok(!changed.some(name=>/Migrations\//i.test(name)),
-    "The M17 candidate changed an accepted database migration");
-  assert.ok(!changed.some(name=>name.startsWith("docker/postgres/")),
-    "The accepted PostgreSQL image was unexpectedly modified");
+  assert.deepEqual(boundaryProblems(changed),[]);
+});
+
+test("an edited, deleted or renamed accepted migration still fails while a purely added one passes",()=>{
+  const folder="src/HarborOps.Infrastructure/Persistence/Migrations/";
+  const accepted=execFileSync("git",["ls-tree","-r","--name-only",base,"--",folder],{cwd:root,encoding:"utf8"})
+    .trim().split(/\r?\n/).find(name=>/\/\d{14}_[^/]+\.cs$/.test(name));
+  assert.ok(accepted,"the base has an accepted migration to protect");
+  const later={status:"A",name:folder+"20991231000000_Later.cs"};
+  const snapshot={status:"M",name:folder+"HarborOpsDbContextModelSnapshot.cs"};
+  assert.deepEqual(boundaryProblems([later]),[]);
+  assert.deepEqual(boundaryProblems([later,snapshot]),[]);
+  assert.equal(boundaryProblems([snapshot]).length,1,"a snapshot change needs an added migration");
+  for(const status of ["M","D","T"])
+    assert.equal(boundaryProblems([later,{status,name:accepted}]).length,1,status);
+  assert.equal(boundaryProblems(nameStatus(`D\t${accepted}\nA\t${folder}20991231000000_Renamed.cs`)).length,1,"rename");
+  assert.equal(boundaryProblems([{status:"M",name:"compose.yaml"}]).length,1);
+  assert.equal(boundaryProblems([{status:"A",name:"docker/postgres/Dockerfile"}]).length,1);
 });

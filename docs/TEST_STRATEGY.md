@@ -1,3 +1,5 @@
+**M18 verification checkpoint, 2026-11-18:** The G18 campaign was executed locally on frozen source with real PostgreSQL under the restricted API role, authenticated HTTP, three real browser engines in English and Turkish, a real-process fault journey and 15 controlled faults (14 killed, 1 equivalent survivor). 71 of 75 assertions PASS, G18-S24-A01 is NOT_APPLICABLE and the three S25 assertions are pending independent review. Neighbour regressions passed with two baseline-identical failures and 19 tests not executed, all disclosed. [Verification record](M18_G18_LOCAL_VERIFICATION_20261118.md), [ledger](M18_G18_ASSERTION_LEDGER_20261118.json). G18 is NOT ACCEPTED.
+
 # Test and Verification Strategy
 
 **G17 current status (2026-11-17):** M17 observability is accepted for integration and merged through [PR #53](https://github.com/ekamal22/HarborOps-Enterprise-Maritime-Logistics-IT-Operations-Platform/pull/53) into protected `main` at `1a35838acf2d96d561c6d0288e972c33f3a5d2c5`. Authenticated Campaign 01 passed 51/51 stages with 72/72 technical assertions supported across 25 scenarios. The independent technical recommendation is PASS with qualifications; separate signed S25-A03/F06 reviewer documentation remains outstanding despite formal integration sign-off. P09 is QUALIFIED PASS with unchanged 10% and 15% budgets and mandatory pre-G24 remeasurement. Historical f6/m3 failures and default-off/private telemetry safeguards remain binding; no production deployment is authorized. Earlier dated checkpoints below are retained as history. [Acceptance decision](M17_G17_S25_ACCEPTANCE_DECISION_20261117.md).
@@ -14,6 +16,12 @@
 
 
 
+
+M18 trust, approval and test mapping refinements: [transaction and security](M18_SECURITY_AND_TRANSACTION_CONTRACT.md), [decision-to-evidence crosswalk](M18_DECISION_TO_EVIDENCE_CROSSWALK.md), [API and UI examples](M18_API_AND_UI_CONTRACT_EXAMPLES.md). All planned controls remain unexecuted.
+
+## M18 planned source-locked incident verification, 2026-11-18
+
+The [G18 verification plan](M18_VERIFICATION_PLAN.md) and [machine inventory](M18_G18_ASSERTION_INVENTORY_20261118.json) define 25 scenarios and 75 atomic assertions, with 72 technical and 3 independent-review assertions. All cases are NOT_EXECUTED. Candidate M18 source and initial unit tests exist, but have not been compiled or executed. Source identity, approved P01-P20 policies, M16 atomic audit, M17 safe context, real PostgreSQL/HTTP concurrency and privacy, English/Turkish three-browser journeys, Q3 disposable historic snapshot or documented NOT_APPLICABLE, affected accepted regressions, effective negative controls and a separately signed S25/G18 decision are mandatory. No G18 workflow may be dispatched from this planning packet. [Implementation plan](M18_IMPLEMENTATION_PLAN.md) | [disposable runbook](M18_OPERATIONS_RUNBOOK.md).
 
 ## M17 source-locked assurance plan, 2026-11-12
 

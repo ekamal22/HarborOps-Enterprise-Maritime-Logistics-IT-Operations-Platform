@@ -12,6 +12,23 @@ namespace HarborOps.IntegrationTests;
 // Tests are committed as regression source, not claimed to have been executed.
 public sealed class M15NotificationRuntimeTests
 {
+    // The dispatcher takes a bounded batch of the oldest due intents from the whole
+    // database, and earlier cases leave intents pending. A case that asserts on one
+    // batch defers everything that does not belong to its own shipment.
+    internal static async Task DeferUnrelatedIntents(
+        M11ExceptionRuntimeTests.Setup s, Guid shipment)
+    {
+        await using var sql = new NpgsqlConnection(s.Roles.Admin);
+        await sql.OpenAsync();
+        await using var defer = new NpgsqlCommand("""
+            UPDATE m15_notification_outbox SET next_attempt_at_utc=clock_timestamp()+interval '1 hour'
+            WHERE completed_at_utc IS NULL AND quarantined_at_utc IS NULL
+              AND shipment_id<>@shipment
+            """, sql);
+        defer.Parameters.AddWithValue("shipment", shipment);
+        await defer.ExecuteNonQueryAsync();
+    }
+
     internal static async Task EnsureShipmentDelivered(
         M11ExceptionRuntimeTests.Setup s, Guid shipment)
     {

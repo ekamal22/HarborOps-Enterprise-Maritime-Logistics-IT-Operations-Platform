@@ -26,6 +26,7 @@ public sealed class M15NotificationBoundaryTests
         var setup = await M11ExceptionRuntimeTests.Prepare();
         var shipment = await M11ExceptionRuntimeTests.ScheduledShipment(setup);
         var exceptionId = await M11ExceptionRuntimeTests.EvaluateAndFind(setup,shipment);
+        await M15NotificationRuntimeTests.DeferUnrelatedIntents(setup,shipment);
         return (setup,shipment,exceptionId);
     }
 

@@ -93,8 +93,8 @@ export default function AuthPanel() {
       <h2 className="text-xl font-semibold">{t("Secure access")}</h2>
       {checking ? <p className="mt-4 text-sm text-slate-300">{t("Checking session...")}</p>
         : current ? <>
-          <p className="mt-4 text-slate-300">{t("Signed in as")} <strong>{current.user.displayName}</strong></p>
-          <p className="mt-1 text-sm text-slate-400">{current.user.email}</p>
+          <p className="mt-4 break-words text-slate-300">{t("Signed in as")} <strong>{current.user.displayName}</strong></p>
+          <p className="mt-1 break-all text-sm text-slate-400">{current.user.email}</p>
           <p className="mt-1 break-all text-xs text-slate-500">{t("Account ID:")} {current.user.id}</p>
           <p className="mt-2 text-xs text-slate-400">{t("Session expiration (local time):")} {localDate(current.session.expiresAtUtc)}</p>
           <div className="mt-5 flex flex-wrap gap-3">

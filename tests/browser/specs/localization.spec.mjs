@@ -55,6 +55,7 @@ test("authenticated language changes preserve scoped operational workspaces and 
     await page.getByLabel("Password", { exact: true })
       .fill(process.env.HARBOROPS_TEST_USER_PASSWORD);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Organization workspace" })).toBeVisible();
   }
   await page.goto("/");
   await expect(page.getByText("Signed in as")).toBeVisible();

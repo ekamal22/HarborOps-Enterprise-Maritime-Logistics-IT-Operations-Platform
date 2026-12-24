@@ -1,0 +1,23 @@
+{
+  "decision": "D-007",
+  "reviewed": "2026-12-25",
+  "enabled": false,
+  "monthlyBudgetCeiling": 0,
+  "authorization": null,
+  "allowedShape": {
+    "content": "static",
+    "data": "synthetic",
+    "liveApi": false,
+    "signIn": false
+  },
+  "authorizationMustRecord": {
+    "approval": "Written approval that names this demonstration and its public address",
+    "provider": "Provider, plan and account holder",
+    "termsReviewed": "Date and source of the provider terms, quotas and egress limits checked for this demonstration",
+    "noPaymentMethod": "Confirmation that the account has no payment method and that the plan stops service at its limits instead of charging",
+    "syntheticLabel": "Confirmation that every page states that the data is synthetic and the site is a demonstration",
+    "securityReview": "Reference to a security review of the exact published build",
+    "expiry": "Date on which the demonstration is removed",
+    "teardown": "Person responsible and the steps that remove the site and prove it is gone"
+  }
+}

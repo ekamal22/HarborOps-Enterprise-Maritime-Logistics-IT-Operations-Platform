@@ -33,6 +33,7 @@ browser_image=mcr.microsoft.com/playwright:v1.64.1-noble
 isolated_cases=(
   M13ConcurrentAcceptanceTests.RealisticSkewed170kShipmentTenantIsRefusedAsOverCapacityWithoutTimeouts
   M11ResidualRuntimeTests.MissedCheckpointIsRecoveredAfterRestartAndDatabaseOutageWithoutDuplicates
+  M11ClosureRuntimeTests.CheckpointCrossedInRealTimeWhileTheHostIsDownIsRecoveredOnRestart
 )
 have_lock=0
 

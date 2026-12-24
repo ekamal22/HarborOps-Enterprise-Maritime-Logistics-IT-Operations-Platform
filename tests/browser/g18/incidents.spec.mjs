@@ -303,12 +303,12 @@ for (const [locale, label] of LOCALES) {
       const measure = await page.evaluate(() => {
         const box = document.querySelector('[data-testid="incident-workspace"]');
         const offenders = [...document.querySelectorAll("body *")]
-          .filter(e => e.getBoundingClientRect().right > window.innerWidth + 0.5)
+          .filter(e => e.getBoundingClientRect().right + window.scrollX > document.documentElement.clientWidth + 0.5)
           .slice(0, 12)
-          .map(e => `${e.tagName.toLowerCase()} ${Math.round(e.getBoundingClientRect().right)} [${e.getAttribute("class") ?? ""}] ${(e.textContent ?? "").slice(0, 40)}`);
+          .map(e => `${e.tagName.toLowerCase()} ${Math.round(e.getBoundingClientRect().right + window.scrollX)} [${e.getAttribute("class") ?? ""}] ${(e.textContent ?? "").slice(0, 40)}`);
         return { page: document.documentElement.scrollWidth - window.innerWidth,
           right: box.getBoundingClientRect().right, inner: window.innerWidth,
-          own: box.scrollWidth - box.clientWidth, offenders };
+          own: box.scrollWidth - box.clientWidth, offenders: [`scrollX=${window.scrollX} client=${document.documentElement.clientWidth} inner=${window.innerWidth} body=${document.body.scrollWidth}`, ...offenders] };
       });
       expect(measure.right).toBeLessThanOrEqual(measure.inner);
       expect(measure.own).toBeLessThanOrEqual(1);

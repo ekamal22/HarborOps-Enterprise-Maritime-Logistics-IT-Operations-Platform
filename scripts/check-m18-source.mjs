@@ -93,7 +93,7 @@ check("incident-route-inventory-matches-the-contract", () => {
     "POST ", "POST /{incidentId}/transitions", "POST /{incidentId}/reopen", "POST /{incidentId}/notes", "POST /{incidentId}/actions",
     "POST /{incidentId}/evidence", "POST /{incidentId}/m17-snapshot", "POST /{incidentId}/recovery",
     "PATCH /{incidentId}/impact", "PATCH /{incidentId}/severity", "PATCH /{incidentId}/assignment", "PATCH /{incidentId}/actions/{actionId}",
-    "PUT /read-grants/{recipientId}", "DELETE /read-grants/{recipientId}"
+    "POST /{incidentId}/root-cause", "PUT /read-grants/{recipientId}", "DELETE /read-grants/{recipientId}"
   ].sort();
   ensure(JSON.stringify(routes) === JSON.stringify(expected), "route set differs:\n" + routes.join("\n"));
   return routes.length + " routes";
@@ -108,7 +108,7 @@ check("every-incident-write-requires-csrf-origin-and-operation-id", () => {
     ensure(/MutationAllowed\(ctx,anti\)/.test(block), "a write route lacks CSRF and Origin validation");
   }
   const operationRoutes = writes.filter(block => /OperationId\(ctx,out var operation\)/.test(block)).length;
-  ensure(operationRoutes === 12, "12 incident commands require an operation id, found " + operationRoutes);
+  ensure(operationRoutes === 13, "13 incident commands require an operation id, found " + operationRoutes);
 });
 
 check("every-store-write-uses-the-scoped-transaction-and-an-operation-key", () => {

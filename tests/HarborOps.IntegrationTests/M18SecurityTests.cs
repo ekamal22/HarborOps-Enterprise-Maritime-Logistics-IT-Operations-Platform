@@ -32,10 +32,12 @@ public sealed class M18SecurityTests
         new("evidence", HttpMethod.Post, (w, i, v) => ("/" + i + "/evidence",
             new { expectedVersion = v, observationCode = "matrix_observation" })),
         new("snapshot", HttpMethod.Post, (w, i, v) => ("/" + i + "/m17-snapshot", new { expectedVersion = v })),
+        new("rootcause", HttpMethod.Post, (w, i, v) => ("/" + i + "/root-cause",
+            new { expectedVersion = v, rootCauseCode = "matrix_cause" })),
     ];
 
     private static readonly string[] SupportLike = ["list", "detail", "summary", "history", "create", "note",
-        "transition", "assign", "impact", "severity", "action", "evidence", "snapshot"];
+        "transition", "assign", "impact", "severity", "action", "evidence", "snapshot", "rootcause"];
     private static readonly string[] ManagerOps = ["list", "summary", "create", "impact"];
 
     private static async Task<(Guid Id, long Version)> Fresh(M18World w, HttpClient support)
@@ -239,6 +241,7 @@ public sealed class M18SecurityTests
             (HttpMethod.Patch, "/assignment", new { expectedVersion = v, assignedTo = w.Users["supportb"].Id, reasonCode = "x" }),
             (HttpMethod.Post, "/actions", new { expectedVersion = v, title = "x", ownerUserId = w.Users["supportb"].Id }),
             (HttpMethod.Post, "/evidence", new { expectedVersion = v, observationCode = "x" }),
+            (HttpMethod.Post, "/root-cause", new { expectedVersion = v, rootCauseCode = "x" }),
         };
         foreach (var (method, tail, body) in foreignWrites)
         {

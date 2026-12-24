@@ -85,6 +85,7 @@ public sealed class M18ContractTests
             ("/transitions", HttpMethod.Post, new { expectedVersion = v, toState = "Triage", reasonCode = "x", actorUserId = Guid.NewGuid() }),
             ("/transitions", HttpMethod.Post, new { expectedVersion = v, toState = "Triage", reasonCode = "x", version = 50 }),
             ("/transitions", HttpMethod.Post, new { expectedVersion = v, toState = "Triage", reasonCode = "x", closedBy = Guid.NewGuid() }),
+            ("/root-cause", HttpMethod.Post, new { expectedVersion = v, rootCauseCode = "x", state = "Resolved" }),
             ("/notes", HttpMethod.Post, new { expectedVersion = v, body = "x", actorUserId = Guid.NewGuid() }),
             ("/assignment", HttpMethod.Patch, new { expectedVersion = v, assignedTo = w.Users["admin"].Id, reasonCode = "x", organizationId = w.B }),
             ("/severity", HttpMethod.Patch, new { expectedVersion = v, severity = "SEV-1", reasonCode = "x", state = "Resolved" }),

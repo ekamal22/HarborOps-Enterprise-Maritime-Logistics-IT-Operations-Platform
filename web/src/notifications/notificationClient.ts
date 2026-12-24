@@ -1,4 +1,5 @@
 import { mutate, OrganizationRequestError } from "../auth/organizationClient";
+import { apiFetch } from "../lib/connection.mjs";
 
 export type NotificationItem = {
   id: string;
@@ -26,7 +27,7 @@ const base = (org: string) =>
   "/api/v1/organizations/" + encodeURIComponent(org) + "/notifications";
 
 async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     credentials: "same-origin", cache: "no-store", signal
   });
   if (!response.ok) {

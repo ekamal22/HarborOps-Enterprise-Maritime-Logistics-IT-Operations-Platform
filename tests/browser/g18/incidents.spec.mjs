@@ -308,7 +308,9 @@ for (const [locale, label] of LOCALES) {
           .map(e => `${e.tagName.toLowerCase()} ${Math.round(e.getBoundingClientRect().right + window.scrollX)} [${e.getAttribute("class") ?? ""}] ${(e.textContent ?? "").slice(0, 40)}`);
         return { page: document.documentElement.scrollWidth - window.innerWidth,
           right: box.getBoundingClientRect().right, inner: window.innerWidth,
-          own: box.scrollWidth - box.clientWidth, offenders: [`scrollX=${window.scrollX} client=${document.documentElement.clientWidth} inner=${window.innerWidth} body=${document.body.scrollWidth}`, ...offenders] };
+          own: box.scrollWidth - box.clientWidth, offenders: [`scrollX=${window.scrollX} client=${document.documentElement.clientWidth} inner=${window.innerWidth} body=${document.body.scrollWidth}`, ...offenders,
+          ...[...document.querySelectorAll("body, body *")].filter(e => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1)
+            .slice(0, 20).map(e => `wide ${e.tagName.toLowerCase()} ${e.scrollWidth}/${e.clientWidth} [${e.getAttribute("class") ?? ""}] ${(e.textContent ?? "").slice(0, 60)}`)] };
       });
       expect(measure.right).toBeLessThanOrEqual(measure.inner);
       expect(measure.own).toBeLessThanOrEqual(1);

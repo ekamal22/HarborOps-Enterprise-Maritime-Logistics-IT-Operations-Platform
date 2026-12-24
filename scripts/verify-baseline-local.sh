@@ -133,13 +133,20 @@ stage_tests() {
   step tests-Integration dotnet_test Integration base-Integration "$filter" || failed=1
   return "$failed"
 }
+# A filter that matches nothing exits 0, so the result file must show exactly this one case.
+isolated_case() {
+  local trx="$evidence/trx/base-isolated-$2.trx"
+  rm -f "$trx" &&
+    dotnet_test Integration "base-isolated-$2" "FullyQualifiedName~$1" &&
+    node scripts/check-trx-count.mjs "$trx" 1 "$1"
+}
 stage_isolated() {
   take_lock isolated
   local name label failed=0
   for name in "${isolated_cases[@]}"; do
     label="${name##*.}"
     step "isolated-database-$label" start_pg || return 1
-    step "tests-isolated-$label" dotnet_test Integration "base-isolated-$label" "FullyQualifiedName~$name" || failed=1
+    step "tests-isolated-$label" isolated_case "$name" "$label" || failed=1
   done
   return "$failed"
 }

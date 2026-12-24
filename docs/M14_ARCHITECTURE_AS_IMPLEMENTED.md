@@ -28,4 +28,4 @@ The map is offered to Manager and Analyst. These are the roles that already may 
 - The list is bounded and not paginated or filterable. Truncation is reported.
 - The map refreshes on request and when the page becomes visible again, not continuously.
 - Coordinates are user-provided or synthetic and are not checked against any gazetteer.
-- The existing port audit field list names `name`, `code` and `status`. A coordinate change produces an audit entry, but the entry does not list latitude or longitude among changed fields. The list predates M14 and was not changed here.
+- The same migration adds `latitude` and `longitude` to the port field list of the database audit capture function, so a coordinate change names the changed fields. Only names are recorded, never values. The function definition is edited in place and the migration stops if it is not the expected one; downgrade restores it.

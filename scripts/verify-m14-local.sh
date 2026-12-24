@@ -148,7 +148,7 @@ stage_isolated() {
   local name label failed=0
   for name in "${isolated_cases[@]}"; do
     label="${name##*.}"
-    step "isolated-datam14-$label" start_pg || return 1
+    step "isolated-database-$label" start_pg || return 1
     step "tests-isolated-$label" dotnet_test Integration "m14-isolated-$label" "FullyQualifiedName~$name" || failed=1
   done
   return "$failed"

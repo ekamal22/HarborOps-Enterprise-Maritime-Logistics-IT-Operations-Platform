@@ -8,7 +8,7 @@ Atomic assertions for FR-018, FR-002, NFR-001 and NFR-007. Layers: U unit, C con
 | A02 | Values outside plus or minus 90 and 180, more than six decimals, and non-numbers are rejected | U, I, W |
 | A03 | The database rejects a half or out-of-range pair written by the restricted role, which cannot drop the constraint | I |
 | A04 | Upgrade leaves existing ports with unknown coordinates and unchanged version; downgrade refuses while coordinates exist | I |
-| A05 | Only a Manager can write coordinates; an unrelated edit keeps them; nulls clear them; stale versions conflict; changes are audited | I |
+| A05 | Only a Manager can write coordinates; an unrelated edit keeps them; nulls clear them; stale versions conflict; changes are audited and name the changed fields without values | I |
 | A06 | An unknown position is null in the API, listed in the view and never drawn; zero is a valid position | I, W, B |
 | A07 | A route with an unknown endpoint is listed as not drawn and has no line | W, B |
 | A08 | Markers are placed at the recorded coordinates; antimeridian segments are split | W, B |
@@ -34,10 +34,10 @@ Atomic assertions for FR-018, FR-002, NFR-001 and NFR-007. Layers: U unit, C con
 
 ## Campaign
 
-One clean frozen commit: .NET build with warnings as errors, NuGet advisories, web tests and build, npm audits, documentation checks, bundle host scan, unit, contract and integration suites, a repeated map integration run, mutation controls, and every browser specification on three engines. Skipped tests are reported separately and never counted as passes.
+One clean frozen commit with `scripts/verify-m14-local.sh`, which is derived from `scripts/verify-baseline-local.sh`: .NET build with warnings as errors, NuGet advisories, web tests and build, npm audits, documentation checks, bundle host scan, unit, contract and integration suites, a repeated map integration run, order-dependent cases on fresh databases, mutation controls, every browser specification on three engines (disposable KPI snapshots removed before each specification), the map journeys again on a stack with no route outside, and the M18 incident journeys with that feature enabled.
 
 The integration run enables the G12 and G13 role-mutating cases because its database is exclusive to the run. `M13ScaleLoadTests` (the G13 realistic-volume latency budget) is excluded as a dedicated-runner measurement. G15 scale and fanout, the query plan probe and the crash probe stay skipped for the same reason. Browser specifications that need M10 or M15 live fixtures skip and are counted as skipped.
 
 ## Neighbour baseline
 
-Browser specifications of earlier milestones are compared with a run of the same runner against unchanged `main` (`72251f53`). A case that also fails there is recorded as an inherited failure, not as a pass. WebKit raises its own `style-src-attr` report for native select elements on the unchanged application; the map specification sets aside only that report, only in WebKit, and separately asserts that the map carries no `style` attribute.
+The defects that failed the first M14 campaign on earlier specifications were repaired on `main` (`docs/BASELINE_DEFECT_REPAIR_20261224.md`), so no inherited failure is expected: every specification must pass with nothing skipped. WebKit raises its own `style-src-attr` report for native select elements on the unchanged application; the map specification sets aside only that report, only in WebKit, and separately asserts that the map carries no `style` attribute.

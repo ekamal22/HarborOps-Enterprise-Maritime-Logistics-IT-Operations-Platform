@@ -59,7 +59,7 @@ test("a later gate stated as accepted is rejected, while prerequisites and quote
     "G17 NOT ACCEPTED; acceptance pending", "G17 not accepted", "G19 is not accepted", "Entry: G17 accepted, G16 accepted before work packages",
     "| G18 accepted, G19 accepted | G20 |", "Once G17 is accepted, M18 can consume diagnostics", "G17 is accepted for integration",
     "G13-G15 and G17-G24 remain open", "G16 accepted", "G15-S25 ACCEPTED", "M16 is accepted",
-    "**G18 Accepted with disclosed deviations; not yet Integrated.**", "G18 ACCEPTED with disclosed deviations, not yet integrated",
+    "**G18 Accepted with disclosed deviations; Integrated.**", "G18 ACCEPTED with disclosed deviations, and integrated",
     "G18 was accepted on 2026-12-24", "M18 is accepted"
   ];
   for (const text of notClaims) assert.deepEqual(forbiddenClaimProblems({file: text}), [], text);
@@ -80,9 +80,17 @@ test("the G18 acceptance and its deviation are recognised in any case and indivi
   }
 });
 
+test("a current summary that still calls G18 not yet integrated is rejected", () => {
+  for (const doc of ["status", "roadmap", "readme", "acceptance"]) {
+    const changed = docs();
+    changed[doc] += "\nG18 is not yet Integrated.";
+    assert.deepEqual(g18StatementProblems(changed), ["g18-accepted-" + doc + " is missing"], doc);
+  }
+});
+
 test("the generated graph view states the G18 acceptance and keeps later gates unaccepted", () => {
   const view = read("docs/EXECUTION_GRAPH.md");
-  assert.match(view, /G18 is Accepted with disclosed deviations and not yet Integrated/);
+  assert.match(view, /G18 is Accepted with disclosed deviations and Integrated/);
   assert.match(view, /G14 and G19-G24 are not accepted/);
   assert.deepEqual(forbiddenClaimProblems({view}), []);
   const run = spawnSync(process.execPath, [path.join(repo, "scripts", "render-execution-graph.mjs"), "--check"], {encoding: "utf8", cwd: repo});

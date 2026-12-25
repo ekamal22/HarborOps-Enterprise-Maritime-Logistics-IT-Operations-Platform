@@ -50,13 +50,13 @@ In Git Bash write the paths as `E:/...`, because Docker does not understand `/e/
 | Start, stop | `deploy.sh start --home DIR`, `deploy.sh stop --home DIR` |
 | Check health, image identity and the published address | `deploy.sh verify --home DIR` |
 | Show the release, containers and volumes | `deploy.sh status --home DIR` |
-| Daily backup (D-008) | `bash scripts/m19/db-backup.sh --container <project>-postgres-1 --out DIR/backups` |
+| Daily backup (D-008) | `bash DIR/releases/<release>/recovery/db-backup.sh --container <project>-postgres-1 --out DIR/backups` |
 
 The tracking worker stays off while the M9 transport-backlog hold applies ([Operations](OPERATIONS.md)). An approved controlled use starts it with `$C --profile worker up -d --no-build worker`; an upgrade stops it and does not start it again.
 
 ## Upgrade
 
-Check out the new revision and run `deploy.sh build` (optional, shortens the interruption) and then `deploy.sh upgrade --home DIR`. The script builds the images, stops the services that write, takes a verified [M19 backup](OPERATIONS.md), records its hash, applies migrations and starts the new release. If the backup fails, the previous release is started again. If the new release does not start, it stays selected and only `rollback` or `start` is accepted.
+Check out the new revision and run `deploy.sh build` (optional, shortens the interruption) and then `deploy.sh upgrade --home DIR`. The script builds the images, stops the services that write, takes a verified [M19 backup](OPERATIONS.md), records its hash, applies migrations and starts the new release. Each release keeps a copy of its own recovery scripts, because they declare the schema and roles of their revision. If the backup fails, the previous release is started again. If the new release does not start, it stays selected and only `rollback` or `start` is accepted.
 
 ## Rollback
 

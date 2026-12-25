@@ -131,8 +131,12 @@ build_release() { # sets release and sha from this checkout
   sha="$(git -C "$(native "$REPO")" rev-parse HEAD)" release="${sha:0:12}"
   local dir="$home/releases/$release" service
   if [[ -f "$dir/images.txt" ]] && verify_images "$dir" 2>/dev/null; then say "release $release is already built"; return; fi
-  mkdir -p "$dir"
+  [[ -f "$REPO/scripts/m19/db-backup.sh" ]] || die "the M19 recovery scripts are required"
+  mkdir -p "$dir/recovery"
   cp "$REPO/deploy/local/compose.yaml" "$REPO/deploy/local/start.sh" "$dir/"
+  # The recovery scripts declare the roles and schema of their own revision, so a release is
+  # always backed up and restored with the copy it was built with.
+  cp -r "$REPO"/scripts/m19/*.sh "$REPO"/scripts/m19/*.tsv "$REPO/scripts/m19/sql" "$dir/recovery/"
   write_env "$dir/build.env" "$release" "$sha" build-only build-only
   for service in postgres api web worker; do   # one at a time to bound memory use
     say "building $service for $release"
@@ -213,12 +217,11 @@ upgrade() {
     die "the current release never started successfully; roll back or start it first"
   build_release
   [[ "$release" != "$(current HARBOROPS_RELEASE)" ]] || die "release $release is already deployed"
-  [[ -f "$REPO/scripts/m19/db-backup.sh" ]] || die "scripts/m19/db-backup.sh is required"
   local backup volume
   volume="$(current HARBOROPS_DB_VOLUME)"
   say "stopping writers and taking a backup"
   dc --profile '*' stop web api worker
-  if ! backup="$(HARBOROPS_SOURCE_SHA="$(current HARBOROPS_SOURCE_SHA)" bash "$REPO/scripts/m19/db-backup.sh" \
+  if ! backup="$(HARBOROPS_SOURCE_SHA="$(current HARBOROPS_SOURCE_SHA)" bash "$home/releases/$(current HARBOROPS_RELEASE)/recovery/db-backup.sh" \
       --container "$(container_of postgres)" --out "$home/backups")"; then
     dc up -d --no-build
     die "the backup failed; the previous release was started again"
@@ -289,10 +292,10 @@ restore_previous() { # old-release current-volume
       HARBOROPS_WORKER_DB_PASSWORD="$(read_file worker_db_password)"
       HARBOROPS_M10_CORRECTION_PROOF_KEY="$(read_file m10_proof_key)"
       HARBOROPS_M12_EXPORT_PROOF_KEY="$(read_file m12_proof_key)"
-      bash "$REPO/scripts/m19/db-restore.sh" --backup "$backup" --target "$target" --network "$net" \
+      bash "$home/releases/$1/recovery/db-restore.sh" --backup "$backup" --target "$target" --network "$net" \
         --expect-sums-sha256 "$(value_of "$home/previous.env" BACKUP_SUMS)" \
         --migrator-image "$project-api:$1" &&
-        bash "$REPO/scripts/m19/db-verify-roles.sh" --target "$target"
+        bash "$home/releases/$1/recovery/db-verify-roles.sh" --target "$target"
     ) || rc=1
   fi
   docker stop --time 60 "$target" >/dev/null 2>&1 || true

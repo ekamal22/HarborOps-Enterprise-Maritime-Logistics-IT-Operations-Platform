@@ -48,6 +48,8 @@ public sealed class M22Rehearsal : Migration
         migrationBuilder.Sql("DROP TABLE m22_rehearsal;");
 }
 CS
+  # The next revision also declares its table, so the earlier release must use its own declaration.
+  echo 'table|m22_rehearsal|off|-|-|-' >> "$CLONE/scripts/m19/role-matrix.tsv"
   g add -A; g commit -qm "Rehearsal only: extra migration"
   g checkout -q -b r3
   g commit -q --allow-empty -m "Rehearsal only: no schema change"

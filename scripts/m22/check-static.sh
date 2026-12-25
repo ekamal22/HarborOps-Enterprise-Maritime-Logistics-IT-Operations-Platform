@@ -67,6 +67,10 @@ bash "$DEPLOY" init --home "$WORK/given" --project ho-m22-given > "$WORK/out" 2>
 result "$([[ -f "$WORK/given/profile.env" && "$(sddl "$WORK/given")" == "$before" ]] && echo 0 || echo 1)" "A06 permissions of the surrounding directory are not changed"
 mkdir -p "$WORK/existing/secrets"
 refuses "A07 refused: a secrets directory that init did not create" "already exists" bash "$DEPLOY" init --home "$WORK/existing" --project ho-m22-x
+mkdir -p "$WORK/stub"; printf '#!/bin/sh\nexit 0\n' > "$WORK/stub/icacls.exe"; chmod +x "$WORK/stub/icacls.exe"
+refuses "A09 refused: a permission change that reports success without effect" "no secret was written" \
+  env PATH="$WORK/stub:$PATH" bash "$DEPLOY" init --home "$WORK/open" --project ho-m22-x
+result "$([[ ! -e "$WORK/open/secrets" && ! -e "$WORK/open/profile.env" ]] && echo 0 || echo 1)" "A10 that refusal leaves no secret behind"
 posix() { # the POSIX branch, in a container without Docker access; a stub answers for the engine
   docker run --rm --network none -v "$(cygpath -m "$REPO/deploy/local"):/repo/deploy/local:ro" \
     -v "$(cygpath -m "$WORK/posix.sh"):/posix.sh:ro" --entrypoint bash "${M22_POSIX_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0}" /posix.sh
@@ -76,7 +80,7 @@ set -eu
 printf '#!/bin/sh\ncase "$1" in context) echo unix:///var/run/docker.sock ;; esac\n' > /usr/local/bin/docker; chmod +x /usr/local/bin/docker
 umask 022
 bash /repo/deploy/local/deploy.sh init --home /home/ho --project ho-posix
-[ "$(stat -c %a /home/ho/secrets)" = 700 ] && [ "$(stat -c %a /home/ho/backups)" = 700 ] && [ "$(stat -c %a /home/ho/secrets/db_password)" = 444 ]
+[ "$(stat -c %a /home/ho/secrets /home/ho/backups /home/ho/secrets/db_password | tr '\n' ' ')" = "700 700 444 " ]
 for name in secrets backups; do
   chmod 750 /home/ho/$name
   if bash /repo/deploy/local/deploy.sh stop --home /home/ho > /tmp/out 2>&1; then exit 1; fi

@@ -3,7 +3,13 @@
 # Only the web service is published, on 127.0.0.1. The backend network has no internet route.
 name: ${HARBOROPS_PROJECT:?use deploy/local/deploy.sh}
 
+# Marks everything created from one deployment home. deploy.sh refuses a project name that is used
+# by resources without this mark.
+x-owner: &owner
+  ho.harborops.home: ${HARBOROPS_HOME_ID:?}
+
 x-hardening: &hardening
+  labels: *owner
   pull_policy: never
   restart: unless-stopped
   read_only: true
@@ -28,6 +34,7 @@ services:
     image: ${HARBOROPS_PROJECT}-postgres:${HARBOROPS_RELEASE:?}
     build:
       context: ../..
+      labels: *owner
       dockerfile: docker/postgres/Dockerfile
       args:
         SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA:?}
@@ -85,6 +92,7 @@ services:
     image: ${HARBOROPS_PROJECT}-api:${HARBOROPS_RELEASE}
     build:
       context: ../..
+      labels: *owner
       dockerfile: src/HarborOps.Api/Dockerfile
       args:
         SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA}
@@ -138,6 +146,7 @@ services:
     image: ${HARBOROPS_PROJECT}-web:${HARBOROPS_RELEASE}
     build:
       context: ../..
+      labels: *owner
       dockerfile: web/Dockerfile
       args:
         SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA}
@@ -171,6 +180,7 @@ services:
     image: ${HARBOROPS_PROJECT}-worker:${HARBOROPS_RELEASE}
     build:
       context: ../..
+      labels: *owner
       dockerfile: src/HarborOps.Worker/Dockerfile
       args:
         SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA}
@@ -222,11 +232,13 @@ volumes:
 
 networks:
   backend:
+    labels: *owner
     internal: true
     ipam:
       config:
         - subnet: ${HARBOROPS_SUBNET}.0/25
   edge:
+    labels: *owner
     ipam:
       config:
         - subnet: ${HARBOROPS_SUBNET}.128/25

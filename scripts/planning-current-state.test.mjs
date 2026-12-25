@@ -5,7 +5,7 @@ import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {CURRENT_STATE_RULES, FORBIDDEN_ACCEPTANCE_CLAIMS, currentStateProblems, forbiddenClaimProblems, g17StatementProblems,
-  G18_CURRENT_STATEMENTS, g18StatementProblems}
+  G17_CURRENT_STATEMENTS, unlabelledG17DenialProblems, G18_CURRENT_STATEMENTS, g18StatementProblems}
   from "./planning-current-state.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -13,9 +13,10 @@ const read = relative => fs.readFileSync(path.join(repo, relative), "utf8");
 const docs = () => ({status: read("docs/STATUS.md"), roadmap: read("docs/ROADMAP.md"), contributors: read("docs/CONTRIBUTING.md"),
   readme: read("README.md"), acceptance: read("docs/ACCEPTANCE_CRITERIA.md")});
 
-test("the real documents state the current accepted-gate set and keep G17 not accepted", () => {
+test("the real documents state the current accepted-gate set and G17 as accepted for integration only", () => {
   assert.deepEqual(currentStateProblems(docs()), []);
   assert.deepEqual(g17StatementProblems(docs()), []);
+  assert.deepEqual(unlabelledG17DenialProblems(docs()), []);
 });
 
 test("each current-state rule fails on its own when its statement is removed", () => {
@@ -99,17 +100,27 @@ test("the generated graph view states the G18 acceptance and keeps later gates u
 
 test("the G17 statements are individually required", () => {
   const original = docs();
-  const edits = {
-    "g17-not-accepted": d => { d.status = d.status.replaceAll("G17 NOT ACCEPTED", "G17 pending"); },
-    "p09-qualified-pass": d => { d.status = d.status.replaceAll("QUALIFIED PASS", "pass"); },
-    "g17-not-accepted-readme": d => { d.readme = d.readme.replaceAll("G17 NOT ACCEPTED", "G17 pending"); },
-    "g17-not-accepted-roadmap": d => { d.roadmap = d.roadmap.replaceAll("G17 NOT ACCEPTED", "G17 pending"); }
+  const removals = {
+    integration: ["G17 is accepted for integration", "G17 is accepted"],
+    signature: ["signed S25-A03/F06 record is outstanding", "record is complete"],
+    overhead: ["P09 overhead must be optimized and remeasured before G24", "P09 is closed"],
+    pass: ["QUALIFIED PASS", "pass"]
   };
-  for (const [id, edit] of Object.entries(edits)) {
+  for (const rule of G17_CURRENT_STATEMENTS) {
+    const [from, to] = removals[rule.id === "p09-qualified-pass" ? "pass" : rule.id.split("-")[1]];
     const changed = structuredClone(original);
-    edit(changed);
-    assert.ok(g17StatementProblems(changed).includes(id + " is missing"), id);
+    changed[rule.doc] = changed[rule.doc].replaceAll(from, to);
+    assert.deepEqual(g17StatementProblems(changed), [rule.id + " is missing"], rule.id);
   }
+});
+
+test("a G17 denial without a Historical label is rejected, and a labelled one is kept", () => {
+  for (const line of ["**G17 NOT ACCEPTED; acceptance pending**", "**Current G17 policy checkpoint:** G17 NOT ACCEPTED", "G17 is not accepted.",
+    "Historical note without a heading. G17 not accepted"])
+    assert.equal(unlabelledG17DenialProblems({file: line}).length, 1, line);
+  for (const line of ["**Historical G17 checkpoint (2026-11-14):** G17 NOT ACCEPTED", "- **Historical M17 note:** G17 is not accepted",
+    "G17 is accepted for integration", "G14 and G19-G24 are not accepted"])
+    assert.deepEqual(unlabelledG17DenialProblems({file: line}), [], line);
 });
 
 test("the checker passes on the repository and fails when a current statement is removed", () => {

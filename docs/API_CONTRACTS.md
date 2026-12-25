@@ -11,11 +11,11 @@ The localized English/Turkish interface is merged without changing API endpoints
 
 ## Contract status
 
-M0-M12, M15 and M16 scoped API surfaces are accepted and integrated into `main` under their recorded gate decisions. M10 includes the timeline, projection and signed Manager correction routes; M15 includes recipient-scoped notification feed, count, detail and personal action routes. M16 retains Auditor-only tenant-scoped audit APIs. Original M10 PR #23 and remediation [PR #28](https://github.com/ekamal22/HarborOps-Enterprise-Maritime-Logistics-IT-Operations-Platform/pull/28) establish the current contract. The M9 parked-transport hold and the projector default-off setting remain mandatory. See [G10 closure](M10_G10_GATE_CLOSURE_20261107.md).
+M0-M12, M15 and M16 scoped API surfaces are accepted and integrated into `main` under their recorded gate decisions. The M13 analytics routes are integrated under a conditional acceptance, and the M18 incident routes are integrated, accepted with disclosed deviations and off by default. M17 adds telemetry but no public product route. M10 includes the timeline, projection and signed Manager correction routes; M15 includes recipient-scoped notification feed, count, detail and personal action routes. M16 retains Auditor-only tenant-scoped audit APIs. Original M10 PR #23 and remediation [PR #28](https://github.com/ekamal22/HarborOps-Enterprise-Maritime-Logistics-IT-Operations-Platform/pull/28) establish the current contract. The M9 parked-transport hold and the projector default-off setting remain mandatory. See [G10 closure](M10_G10_GATE_CLOSURE_20261107.md).
 
 ## Observed M0 contract verification
 
-At historical M0 revision `4fb34eb`, the API was tested against real PostgreSQL and through HTTP, including readiness 503 under database outage and liveness 200. This M0-only source was later verified on .NET 10 and accepted as G0 (see [M0 hardening evidence](M0_HARDENING_VERIFICATION.md)). M1-M9 and M16 API families were subsequently implemented and accepted; do not interpret the original M0-only scope as the present application state.
+At historical M0 revision `4fb34eb`, the API was tested against real PostgreSQL and through HTTP, including readiness 503 under database outage and liveness 200. This M0-only source was later verified on .NET 10 and accepted as G0 (see [M0 hardening evidence](M0_HARDENING_VERIFICATION.md)). Later API families were subsequently implemented under their own gates; do not interpret the original M0-only scope as the present application state.
 
 The workspace, caches and test artifacts must follow [Local Storage Policy](LOCAL_STORAGE_POLICY.md), using E: for all controlled persistent project storage. Only unavoidable short-lived Windows temporary activity on C: is permitted.
 
@@ -132,11 +132,10 @@ The feature branch implements `GET /api/v1/organizations/{organizationId}/shipme
 | POST | /integrations/v1/tracking-events | Source-authenticated event intake | Integration principal |
 | GET | /organizations/{orgId}/exceptions | Shipment exceptions | Scoped operations |
 | PATCH | /organizations/{orgId}/exceptions/{id} | Acknowledge/resolve exception | Scoped operations |
-| GET | /organizations/{orgId}/analytics/overview | Documented operational KPIs | Scoped viewer |
+| GET | /organizations/{orgId}/analytics/overview | Documented operational KPIs; see the M13 section | Analyst and Manager; Auditor with a grant |
 | GET | /organizations/{orgId}/shipments/search | Accepted M12 tenant-scoped advanced search, protected UUID keyset and UTC filters | Typed shipment-read permission, G12 accepted |
 | GET | /organizations/{orgId}/exports/shipments | Accepted M12 bounded CSV and signed nonreplayable preparation audit | Analyst/Manager typed export permission with verifier key, G12 accepted |
-| GET/POST | /operations/incidents | Incident list/create | IT operations role |
-| GET/PATCH | /operations/incidents/{id} | Incident detail and transitions | IT operations role |
+| GET/POST | /organizations/{orgId}/incidents | M18 incident list/create, off by default; see the M18 section | Support, Administrator and limited Manager; Auditor reads with a grant |
 | GET | /health/live | Process liveness | Public, minimal metadata |
 | GET | /health/ready | Dependency readiness | Restricted or minimal public output |
 | GET | /metrics | Scrape metrics | Restricted monitoring principal |
@@ -226,6 +225,39 @@ The [source-reconciled M10 candidate](M10_M16_SOURCE_RECONCILIATION.md) adds fou
 | POST | `/tracking-projection/rebuild` | Manager-only CSRF/Origin checks and UUID idempotency key; serializable scope locking, atomically refreshed projection, unchanged input -> unchanged materialization revision. |
 
 The original G10 tests verified twelve-migration routes on `3e81b88`. Subsequent accepted remediation added a signed, short-lived, scope-bound HTTP correction proof; restricted PostgreSQL verifies live Manager/session authority, writes one atomic M16 audit event and denies unauthorized replay. Correction authority was tested on `a26d19a`, and final migration/default-Compose changes on `e3002bd`. See [G10 closure](M10_G10_GATE_CLOSURE_20261107.md). Missing authority or required audit dependencies fail closed.
+
+## M13 analytics API (conditionally accepted)
+
+Base: `/api/v1/organizations/{organizationId}/analytics`. Source: `src/HarborOps.Api/Reporting/OperationalKpiEndpoints.cs`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/catalog` | Metric definitions |
+| GET | `/overview` | Report for the selected window |
+| GET | `/reports/{reportId}/members` | Drill-down into one report |
+| GET | `/grants` | Auditor grants, Administrator only |
+| PUT | `/grants/{targetId}` | Set an Auditor grant, Administrator only |
+
+`/catalog` returns the metric definitions in force. The gate state is in the [conditional decision](G13_S25_CONDITIONAL_ACCEPTANCE_DECISION_20261112.md).
+
+## M18 incident API (accepted with disclosed deviations, off by default)
+
+Base: `/api/v1/organizations/{organizationId}/incidents`. Source: `src/HarborOps.Api/Incidents/IncidentEndpoints.cs`. The routes exist only when `M18:EnableIncidents` is true; otherwise they return 404. `compose.m18.incidents.override.yaml` turns them on for a local stack.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET, POST | base path | List, create |
+| GET | `/{incidentId}`, `/{incidentId}/summary`, `/{incidentId}/history` | Detail, summary, history |
+| GET | `/m17-prefill` | Prefill from a signed M17 link |
+| POST | `/{incidentId}/transitions`, `/{incidentId}/reopen` | State changes |
+| PATCH | `/{incidentId}/impact`, `/{incidentId}/severity`, `/{incidentId}/assignment` | Field changes |
+| POST | `/{incidentId}/notes`, `/{incidentId}/evidence`, `/{incidentId}/m17-snapshot`, `/{incidentId}/root-cause`, `/{incidentId}/recovery` | Append records |
+| POST | `/{incidentId}/actions` | Add an action |
+| PATCH | `/{incidentId}/actions/{actionId}` | Update an action |
+| GET | `/read-grants` | Auditor grants, Administrator only |
+| PUT, DELETE | `/read-grants/{recipientId}` | Set or revoke an Auditor grant, Administrator only |
+
+Writes need the CSRF token and an allowed origin. Request fields, roles and guards are in [M18 as implemented](M18_AS_IMPLEMENTED_20261118.md).
 
 ## M11/M12 local closure addendum (2026-11-08)
 

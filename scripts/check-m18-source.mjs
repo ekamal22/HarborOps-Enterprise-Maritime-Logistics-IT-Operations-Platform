@@ -5,10 +5,13 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { boundaryProblems, changedSince, migrationProblems } from "./m18-default-boundary.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argument = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 const baseline = argument("--baseline") ?? "72251f5310f24fb98322b7eb403a5e9e66e040ef";
+// The accepted revision that contains M18 and every earlier migration.
+const acceptedMain = "e69e0366";
 const out = argument("--json");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 const read = file => readFileSync(resolve(root, file), "utf8");
@@ -52,20 +55,19 @@ check("assertion-inventory-shape", () => {
   ensure(inventory.scope.technical_assertions === 72 && inventory.scope.independent_assertions === 3, "72 technical and 3 independent assertions required");
 });
 
+// The name is a witness id in the accepted G18 ledger, so it stays although later migrations are now allowed.
 check("accepted-migrations-unchanged-and-m18-is-the-only-new-migration", () => {
-  const changes = git("diff", "--name-status", baseline, "HEAD", "--", "src/HarborOps.Infrastructure/Persistence").trim().split("\n").filter(Boolean);
-  ensure(changes.length === 1 && /^A\tsrc\/HarborOps\.Infrastructure\/Persistence\/Migrations\/20261118190000_M18IncidentLifecycle\.cs$/.test(changes[0]),
-    "unexpected persistence changes: " + changes.join("; "));
+  const problems = migrationProblems(changedSince(acceptedMain, root));
+  ensure(problems.length === 0, problems.join("; "));
   const migrations = readdirSync(resolve(root, "src/HarborOps.Infrastructure/Persistence/Migrations")).filter(f => /^\d{14}_.*\.cs$/.test(f) && !f.endsWith(".Designer.cs")).sort();
-  ensure(migrations.at(-1).startsWith("20261118190000_"), "M18 must be the newest migration");
-  return migrations.length + " migrations";
+  const later = migrations.filter(f => f.slice(0, 14) > "20261118190000");
+  return migrations.length + " migrations, " + later.length + " later than M18";
 });
 
 check("hosted-workflows-and-compose-defaults-unchanged", () => {
-  for (const [pathspec, label] of [[".github", "workflow files"], ["compose*.yaml", "compose files"], ["docker", "docker build files"], ["monitoring", "monitoring configuration"]]) {
-    const changed = git("diff", "--name-only", baseline, "HEAD", "--", pathspec).trim();
-    ensure(changed === "", label + " changed: " + changed);
-  }
+  // Added compose files are allowed when Compose does not load them by default.
+  const problems = boundaryProblems(changedSince(baseline, root));
+  ensure(problems.length === 0, problems.join("; "));
 });
 
 check("historical-evidence-and-other-accepted-records-not-rewritten", () => {
@@ -84,8 +86,11 @@ check("incident-feature-is-default-off-in-api-and-web", () => {
   ensure(/VITE_M18_ENABLED === "true"/.test(read("web/src/auth/OrganizationWorkspace.tsx")), "web gate missing");
   for (const file of readdirSync(resolve(root, "src/HarborOps.Api")).filter(f => /^appsettings.*\.json$/.test(f)))
     ensure(!/M18/.test(read("src/HarborOps.Api/" + file)), file + " enables or mentions M18");
-  for (const file of readdirSync(root).filter(f => /^compose.*\.ya?ml$/.test(f)))
-    ensure(!/M18|VITE_M18/.test(read(file)), file + " enables M18");
+  // Exactly one opt-in override may enable it. Compose never loads that file by default.
+  const optIn = "compose.m18.incidents.override.yaml";
+  for (const file of readdirSync(root).filter(f => /^(docker-)?compose.*\.ya?ml$/.test(f) && f !== optIn))
+    ensure(!/M18|VITE_M18/i.test(read(file)), file + " enables M18");
+  ensure(/^ARG VITE_M18_ENABLED=false$/m.test(read("web/Dockerfile")), "the web image does not default to M18 off");
 });
 
 check("incident-route-inventory-matches-the-contract", () => {

@@ -29,7 +29,8 @@ export const CURRENT_STATE_RULES = [
     message: "CONTRIBUTING must state the current accepted gate set"}
 ];
 
-// G14, G17 and every gate after G18 must never be stated as accepted in a current statement. G18 was accepted on
+// G14, G17 (except as "accepted for integration") and every gate after G18 must never be stated as accepted in a current
+// statement. G18 was accepted on
 // 2026-12-24 with disclosed deviations; its required wording is in G18_CURRENT_STATEMENTS. Prerequisite lists ("G17
 // accepted, G16 accepted" under an entry condition), conditions ("once G17 is accepted"), "accepted for integration"
 // and quoted "NOT ACCEPTED" statements are not claims, so only affirmative forms are rejected: ACCEPTED or Accepted
@@ -75,16 +76,29 @@ export function forbiddenClaimProblems(files) {
   return problems;
 }
 
-// Statements that must be present in the CURRENT G17 records (the exact wording of the formal decisions).
-export const G17_CURRENT_STATEMENTS = [
-  {id: "g17-not-accepted", doc: "status", test: t => /G17 NOT ACCEPTED/.test(t)},
-  {id: "p09-qualified-pass", doc: "status", test: t => /QUALIFIED PASS/.test(t)},
-  {id: "pre-release-optimization", doc: "status", test: t => /optimization|Optimization/.test(t) && /pre-release|G24|release readiness/i.test(t)},
-  {id: "g17-not-accepted-readme", doc: "readme", test: t => /G17 NOT ACCEPTED/.test(t)},
-  {id: "g17-not-accepted-roadmap", doc: "roadmap", test: t => /G17 NOT ACCEPTED/.test(t)},
-  {id: "g17-not-accepted-acceptance", doc: "acceptance", test: t => /G17 NOT ACCEPTED|NOT ACCEPTED/.test(t)}
-];
+// The current G17 state is "accepted for integration" (2026-11-17), with two obligations still open: the separate signed
+// S25-A03/F06 record and the P09 overhead work before G24. Until 2026-12-25 these rules required the literal phrase
+// "G17 NOT ACCEPTED", which the integration decision had made false. An unqualified "G17 accepted" stays forbidden above.
+const g17Integration = /G17 is accepted for integration/;
+const g17Signature = /signed S25-A03\/F06 record is outstanding/;
+const g17Overhead = /P09 overhead must be optimized and remeasured before G24/;
+export const G17_CURRENT_STATEMENTS = ["status", "roadmap", "readme", "acceptance"].flatMap(doc => [
+  {id: "g17-integration-" + doc, doc, test: t => g17Integration.test(t)},
+  {id: "g17-signature-" + doc, doc, test: t => g17Signature.test(t)},
+  {id: "g17-overhead-" + doc, doc, test: t => g17Overhead.test(t)}
+]).concat([{id: "p09-qualified-pass", doc: "status", test: t => /QUALIFIED PASS/.test(t)}]);
 
 export function g17StatementProblems(documents) {
   return G17_CURRENT_STATEMENTS.filter(s => typeof documents[s.doc] !== "string" || !s.test(documents[s.doc])).map(s => `${s.id} is missing`);
+}
+
+// The old "G17 NOT ACCEPTED" checkpoints stay in the documents as history. Each such line must start with "Historical",
+// so that no reader takes it for the current state.
+export function unlabelledG17DenialProblems(files) {
+  const problems = [];
+  for (const [name, text] of Object.entries(files))
+    for (const [index, line] of text.split("\n").entries())
+      if (/\bG17 (?:is |remains )?not accepted\b/i.test(line) && !/^(?:[-*>] )?\*\*Historical\b/.test(line.trim()))
+        problems.push(`${name}:${index + 1} states that G17 is not accepted without a Historical label`);
+  return problems;
 }

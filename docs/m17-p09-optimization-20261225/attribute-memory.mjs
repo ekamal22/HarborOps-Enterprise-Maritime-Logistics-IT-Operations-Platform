@@ -5,7 +5,8 @@
 //   plan.json: [{"name":"base-off","image":"ho-base-api:latest","telemetry":false,"env":{},"probe":true}, ...]
 // "probe":true loads the in-process probe and gives the breakdown by kind. The probe itself allocates and shifts the
 // garbage collector, so its totals are not comparable with an unmodified process. "probe":false loads nothing into the
-// process and reads only the container total from outside.
+// process and reads only the container total from outside. With "maps":true it also reads the memory map the kernel
+// keeps for the process, still from outside, right after each total.
 // The probe assembly directory (built from ./probe) is given in HO_G17_PROBE_DIR. Every resource is named ho-g17-*.
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -92,6 +93,26 @@ function containerMib() {
   const found=/^([\d.]+)(KiB|MiB|GiB)$/.exec(text);assert.ok(found,"unrecognized memory figure "+text);
   return Number(found[1])*{KiB:1/1024,MiB:1,GiB:1024}[found[2]];
 }
+// The managed heap is the anonymous address range with the largest reservation.
+function processMib() {
+  const maps=[];
+  for(const line of docker(["exec","ho-g17-api","cat","/proc/1/smaps"]).split("\n")) {
+    const head=/^([0-9a-f]+)-([0-9a-f]+) (\S+) \S+ \S+ \S+\s*(.*)$/.exec(line);
+    if(head)maps.push({start:BigInt("0x"+head[1]),end:BigInt("0x"+head[2]),name:head[4],rss:0});
+    else if(line.startsWith("Rss:"))maps.at(-1).rss=Number(line.split(/\s+/)[1])/1024;
+  }
+  let best=[0,-1],size=0n;
+  for(let i=0;i<maps.length;) {
+    let j=i;while(j+1<maps.length&&!maps[i].name&&!maps[j+1].name&&maps[j+1].start===maps[j].end)j++;
+    if(!maps[i].name&&maps[j].end-maps[i].start>size){size=maps[j].end-maps[i].start;best=[i,j];}
+    i=j+1;
+  }
+  const kinds={gc_heap:0,jit_and_loader:0,managed_files:0,native_files:0,other_anonymous:0,other:0};
+  maps.forEach((m,i)=>{kinds[i>=best[0]&&i<=best[1]?"gc_heap":m.name.includes("doublemapper")?"jit_and_loader"
+    :m.name.endsWith(".dll")?"managed_files":m.name.includes(".so")?"native_files"
+    :!m.name||m.name==="[heap]"?"other_anonymous":"other"]+=m.rss;});
+  return Object.fromEntries(Object.entries(kinds).map(([k,v])=>[k,Math.round(v*10)/10]));
+}
 const results=[];
 cleanup();
 try {
@@ -129,14 +150,17 @@ try {
   for(const row of plan) {
     await startApi(row);
     await burst("/api/v1/system/baseline");await burst(scoped,manager.cookie);
-    const totals=row.probe?[]:[containerMib()];
+    const totals=row.probe?[]:[containerMib()],maps=[];
+    if(row.maps)maps.push(processMib());
     for(let k=0;k<15;k++) {
       await burst("/api/v1/system/baseline");await burst(scoped,manager.cookie);
       if(row.probe)await sleep(1500);else totals.push(containerMib());
+      if(row.maps)maps.push(processMib());
     }
     if(!row.probe) {
-      results.push({...row,container_peak_mib:Math.max(...totals),container_mib:totals});
+      results.push({...row,container_peak_mib:Math.max(...totals),container_mib:totals,...(row.maps?{process_mib:maps}:{})});
       console.log(row.name,"container peak",Math.max(...totals),"|",totals.map(x=>x.toFixed(0)).join(" "));
+      if(row.maps)for(const k of Object.keys(maps[0]))console.log("   ",k.padEnd(16),maps.map(m=>m[k].toFixed(0)).join(" "));
       continue;
     }
     const lines=docker(["exec","ho-g17-api","cat","/tmp/g17-probe.jsonl"]).split("\n").map(x=>JSON.parse(x));

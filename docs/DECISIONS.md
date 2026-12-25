@@ -135,6 +135,16 @@ FR-020 (root cause and remediation actions) is met for these services for tracki
 
 The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-S01-A01 stays NOT MET as a disclosed deviation with P01-P20 approved under the delegated authority, an unsigned automated review stands in place of the signed independent review, and the release limitation above is accepted. Integrated afterwards by PR #58, merge commit `8b344426`; default off. See the [gate closure](M18_G18_GATE_CLOSURE_20261224.md).
 
+## M21 benchmark targets and limits, delegated decision 2026-12-25
+
+Decided under the delegated program authorization, before any measurement. It accepts no gate. The [M21 protocol](M21_BENCHMARK_PROTOCOL.md) holds the details.
+
+1. The reference dataset for NFR-010 is workload `g21-ref-v1`. The 500 ms p95 limit applies to all search requests together, to each round and to each filter class, including text searches that match nothing.
+2. The other numeric limits are engineering targets chosen for this milestone, not accepted requirements. They are not changed after the measurement. A miss stays recorded as FAIL.
+3. No quota, rate limit, worker setting or durability setting is changed to improve a number.
+4. The worker keeps its accepted M9 pace of one event per tenant and poll. Its consequence, about 30 events per minute and tenant against a permitted intake of 60 per source, is recorded as a limit. Changing it needs a separate decision.
+5. No trigram index is added before the measured text-search classes show the need.
+
 ## Milestone decisions (accepted and open)
 
 | ID | Decision required | Default hypothesis | Required before |

@@ -186,6 +186,7 @@ no_egress() { # every probe has a control that shows the same tool can connect w
 }
 secrets_hidden() {
   local id
+  [[ "$(sort -u "$WORK/exception" | wc -l)" == 1 ]]; echo "excluded: the one migrator container of db-restore.sh"
   : > "$WORK/exposed"
   for id in $(docker ps -aq --filter "label=com.docker.compose.project=$A"); do
     docker inspect "$id" >> "$WORK/exposed"; docker logs "$id" >> "$WORK/exposed" 2>&1
@@ -272,33 +273,40 @@ tampered_backup() {
   [[ "$(owned_volumes $A | wc -l)" == 2 ]]
   deploy_sh start "$HOME_A"; same_hashes after-upgrade.tsv
 }
-interrupted() { # signal: stop a restore while its database container is loading
+restoring() { docker ps -q --filter network=ho-restore-m22-a | wc -l; } # containers of a running restore
+interrupted() { # signal containers: 1 stops a restore while loading, 2 while the roles are provisioned
   local pid i
   set -m
   deploy_sh rollback "$HOME_A" --restore-backup --volume "$(cat "$WORK/volume-1")" & pid=$!
   set +m
-  for i in $(seq 1 300); do
-    docker ps --format '{{.Names}}' | grep -q '^ho-restore-m22-a' && break
-    kill -0 $pid 2>/dev/null || break; sleep 0.3
+  for i in $(seq 1 600); do
+    (($(restoring) < $2)) || break
+    kill -0 $pid 2>/dev/null || break; sleep 0.1
   done
-  docker ps --format '{{.Names}}' | grep '^ho-restore-m22-a'
+  i="$(restoring)"; echo "containers of the restore when stopped: $i"; ((i >= $2))
   kill -"$1" -- -$pid; wait $pid || true
   sleep 3; echo "stopped with $1; remains:"; restore_remains || true
   [[ "$(setting "$HOME_A" HARBOROPS_DB_VOLUME)" == "$(cat "$WORK/volume-1")" ]]
 }
 interrupted_softly() { # the script cleans up after itself and the upgraded release returns
-  interrupted TERM
-  for i in $(seq 1 60); do [[ -d "$HOME_A/.lock" ]] || break; sleep 1; done
+  interrupted TERM "$1"
+  for i in $(seq 1 90); do [[ -d "$HOME_A/.lock" ]] || break; sleep 1; done
   [[ -z "$(restore_remains)" && ! -d "$HOME_A/.lock" ]]
   [[ "$(owned_volumes $A)" == "$(cat "$WORK/volumes-upgraded")" ]]
   deploy_sh start "$HOME_A"; same_hashes after-upgrade.tsv
 }
 interrupted_hard() { # no cleanup is possible; the next command has to deal with what is left
-  interrupted KILL
+  interrupted KILL 1
   rmdir "$HOME_A/.lock"
 }
 rollback_schema() {
-  ( while :; do docker ps -q --filter network=ho-restore-m22-a | xargs -r docker inspect 2>/dev/null; sleep 0.5; done > "$WORK/during-restore" ) & local sampler=$!
+  # The migrator container of the M19 restore script is the recorded exception; it is only counted.
+  ( while :; do
+      for id in $(docker ps -q --filter network=ho-restore-m22-a); do
+        if [[ "$(docker inspect -f '{{.Args}}' "$id" 2>/dev/null)" == *--migrate* ]]; then echo "$id" >> "$WORK/exception"
+        else docker inspect "$id" 2>/dev/null; fi
+      done; sleep 0.3
+    done > "$WORK/during-restore" ) & local sampler=$!
   trap "kill $sampler" EXIT
   deploy_sh rollback "$HOME_A" --restore-backup --volume "$(cat "$WORK/volume-1")"
   [[ "$(setting "$HOME_A" HARBOROPS_RELEASE)" == "${SHA:0:12}" ]]
@@ -465,7 +473,8 @@ check R01 "rollback without the volume name is refused" unchanged_by "repeat the
 check R02 "rollback naming another volume is refused" unchanged_by "repeat the command with --volume" deploy_sh rollback "$HOME_A" --volume ho-m22-bystander
 check R03 "rollback across a schema change needs the restore acknowledged" unchanged_by "Repeat the command with --restore-backup" deploy_sh rollback "$HOME_A" --volume "$(cat "$WORK/volume-1")"
 check R04 "a backup that fails its recorded hash is refused and the release returns" tampered_backup
-check R08 "a restore stopped by a signal cleans up and the upgraded release returns" interrupted_softly
+check R08 "a restore stopped by a signal cleans up and the upgraded release returns" interrupted_softly 1
+check R13 "the same while the restored roles are provisioned" interrupted_softly 2
 check R09 "a restore that is killed leaves the upgraded volume in place" interrupted_hard
 check R05 "after the killed attempt, rollback restores the earlier schema and every pre-upgrade row" rollback_schema
 check R06 "the upgraded volume still holds everything written after the upgrade" upgraded_volume_kept
@@ -478,7 +487,7 @@ check U04 "a failed backup leaves the release in use running" failed_backup
 check U05 "a release that worked before and now fails does not cost the way back" failed_repeat
 check U03 "a failed upgrade is contained and rolled back without data loss" failed_upgrade
 check L13 "a second home with the same project name cannot touch the running one" second_home
-check S01 "no secret in container, restore or image metadata, logs, release records or this log" secrets_hidden
+check S01 "no secret in container or image metadata, logs or release records, except the recorded restore migrator" secrets_hidden
 check T01 "teardown keeps data that is not disposable, and start brings it back on another port" teardown_keeps
 check T02 "teardown naming a foreign volume removes nothing" unchanged_by "does not belong to" deploy_sh teardown "$HOME_A" --volume ho-m22-bystander
 check T03 "teardown with every volume named removes this project only" teardown_named

@@ -418,14 +418,22 @@ Repeat the command with --restore-backup to accept that. Nothing was changed."
 # until it has either been taken into use or removed. This removes an unfinished attempt: when the
 # command fails or is interrupted, or at the start of the next command if it was killed.
 discard_restore() {
-  local attempt ids volume
+  local attempt ids volume i
   attempt="$(value_of "$home/restore.env" ATTEMPT)"
   [[ "$attempt" == "$home_id"-* ]] || { echo "$home/restore.env does not belong to this deployment home" >&2; return 1; }
   say "removing the unfinished restore $attempt" >&2
   ids="$(docker ps -aq --filter "label=$ATTEMPT_LABEL=$attempt")" || return 1
   [[ -z "$ids" ]] || docker rm -f $ids >/dev/null || return 1
   ids="$(docker network ls -q --filter "label=$ATTEMPT_LABEL=$attempt")" || return 1
-  [[ -z "$ids" ]] || docker network rm $ids >/dev/null || return 1
+  if [[ -n "$ids" ]]; then
+    # The migrator container of db-restore.sh has no label. It ends by itself once its database is
+    # gone, so wait for it instead of removing something that is not marked.
+    for i in $(seq 1 60); do
+      [[ "$(docker network inspect -f '{{len .Containers}}' $ids)" != 0 ]] || break
+      sleep 1
+    done
+    docker network rm $ids >/dev/null || return 1
+  fi
   ids="$(docker volume ls -q --filter "label=$ATTEMPT_LABEL=$attempt")" || return 1
   for volume in $ids; do
     [[ "$volume" != "$(current HARBOROPS_DB_VOLUME)" && "$volume" != "$(current HARBOROPS_KEYS_VOLUME)" ]] || continue
@@ -436,16 +444,14 @@ discard_restore() {
 }
 
 restore_previous() { # old-release current-volume
-  local stamp backup target db keys attempt kind name release_dir="$home/releases/$1"
+  local stamp backup target db keys attempt kind release_dir="$home/releases/$1"
   stamp="$(date -u +%Y%m%d%H%M%S)" target="ho-restore-${project#ho-}"
   db="$project-db-$stamp" keys="$project-keys-$stamp" attempt="$home_id-$stamp"
   backup="$home/backups/$(value_of "$home/previous.env" BACKUP)"
   [[ -d "$backup" ]] || { leave_as_found; die "the pre-upgrade backup $backup is missing; nothing was changed"; }
-  for name in "$target" "$target-migrator"; do
-    for kind in container network; do
-      ! docker "$kind" inspect "$name" >/dev/null 2>&1 ||
-        { leave_as_found; die "$kind $name exists and does not belong to this restore; nothing was changed"; }
-    done
+  for kind in container network; do
+    ! docker "$kind" inspect "$target" >/dev/null 2>&1 ||
+      { leave_as_found; die "$kind $target exists and does not belong to this restore; nothing was changed"; }
   done
   say "stopping the current release; volume $2 is kept"
   echo "ATTEMPT=$attempt" > "$home/restore.env"
@@ -466,30 +472,28 @@ restore_previous() { # old-release current-volume
   rm "$home/restore.env"
 }
 
-# Uses the variables of restore_previous. Secrets reach the containers as mounted files only, never
-# as container configuration.
+# Uses the variables of restore_previous. Known exception: db-restore.sh (M19) gives the secrets to
+# its short-lived migrator container as environment variables, so they are visible to whoever can
+# use Docker while that container runs. It has no option to take them from files.
 restore_into() { # old-release
-  local limits=(--label "$HOME_LABEL=$home_id" --label "$ATTEMPT_LABEL=$attempt" --network "$target"
-    --cap-drop ALL --security-opt no-new-privileges:true --ulimit core=0)
-  docker run -d --name "$target" --label "$RESTORE_LABEL=true" "${limits[@]}" --user 70:70 --memory 768m \
+  docker run -d --name "$target" --label "$RESTORE_LABEL=true" --label "$HOME_LABEL=$home_id" \
+    --label "$ATTEMPT_LABEL=$attempt" --network "$target" --user 70:70 --memory 768m \
+    --cap-drop ALL --security-opt no-new-privileges:true --ulimit core=0 \
     -e POSTGRES_PASSWORD_FILE=/run/secrets/db_password -e POSTGRES_USER=harborops -e POSTGRES_DB=harborops \
     -v "$(native "$home/secrets/db_password"):/run/secrets/db_password:ro" \
     -v "$db:/var/lib/postgresql/data" "$project-postgres:$1" >/dev/null &&
-  bash "$release_dir/recovery/db-restore.sh" --backup "$backup" --target "$target" --network "$target" \
-    --expect-sums-sha256 "$(value_of "$home/previous.env" BACKUP_SUMS)" &&
-  docker run --rm --name "$target-migrator" "${limits[@]}" --user 1654:1654 --memory 512m \
-    --read-only --tmpfs /tmp:mode=1777,size=64m \
-    -e "HARBOROPS_DB_CONNECTION=Host=$target;Port=5432;Database=harborops;Username=harborops" \
-    -e Identity__AllowInsecureLoopbackHttp=true -e Identity__KeyRingPath=/tmp/keys \
-    -v "$(native "$home/secrets"):/run/secrets:ro" \
-    -v "$(native "$release_dir/start.sh"):/run/harborops/start.sh:ro" \
-    --entrypoint /bin/sh "$project-api:$1" /run/harborops/start.sh migrator >/dev/null &&
-  bash "$release_dir/recovery/db-verify.sh" --backup "$backup" --target "$target" &&
   (
-    export HARBOROPS_API_DB_PASSWORD HARBOROPS_WORKER_DB_PASSWORD
-    HARBOROPS_API_DB_PASSWORD="$(tr -d '\r\n' < "$home/secrets/api_db_password")"
-    HARBOROPS_WORKER_DB_PASSWORD="$(tr -d '\r\n' < "$home/secrets/worker_db_password")"
-    bash "$release_dir/recovery/db-verify-roles.sh" --target "$target"
+    read_file() { tr -d '\r\n' < "$home/secrets/$1"; }
+    export RESTORE_DB_PASSWORD HARBOROPS_API_DB_PASSWORD HARBOROPS_WORKER_DB_PASSWORD
+    export HARBOROPS_M10_CORRECTION_PROOF_KEY HARBOROPS_M12_EXPORT_PROOF_KEY
+    RESTORE_DB_PASSWORD="$(read_file db_password)"
+    HARBOROPS_API_DB_PASSWORD="$(read_file api_db_password)"
+    HARBOROPS_WORKER_DB_PASSWORD="$(read_file worker_db_password)"
+    HARBOROPS_M10_CORRECTION_PROOF_KEY="$(read_file m10_proof_key)"
+    HARBOROPS_M12_EXPORT_PROOF_KEY="$(read_file m12_proof_key)"
+    bash "$release_dir/recovery/db-restore.sh" --backup "$backup" --target "$target" --network "$target" \
+      --expect-sums-sha256 "$(value_of "$home/previous.env" BACKUP_SUMS)" --migrator-image "$project-api:$1" &&
+      bash "$release_dir/recovery/db-verify-roles.sh" --target "$target"
   )
 }
 

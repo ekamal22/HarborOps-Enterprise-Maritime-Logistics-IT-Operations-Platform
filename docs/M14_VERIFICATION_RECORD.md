@@ -69,10 +69,11 @@ Targeted results, all rehearsals:
 | `RouteMapHttpTests`, `AuditHardeningTests`, `MigrationSnapshotTests`, `M18MigrationTests` | `7c7acc13` | 17 of 17 |
 | `GeoPolicyTests`, as the mutation baseline | `7c7acc13` | 30 of 30 |
 | Mutation controls | `7c7acc13` | 22 of 23 killed; `analyst-may-write` survived because it changed a policy that reference writes do not consult |
-| `analyst-may-write`, aimed at the reference store | `2286e615` | MUTATION_RESULT |
-| Map journeys, internal-only network | `7c7acc13` | Firefox 6 of 6, WebKit 6 of 6, Chromium 4 of 6: the synthesized touch swipe did not scroll without touch emulation |
-| Map journeys with a control swipe, internal-only network | `2286e615` | OFFLINE_RESULT |
-| Map journeys with the previous interaction code put back, Chromium | `2286e615` | REVERSE_RESULT |
+| `analyst-may-write`, aimed at the reference store | `2286e615` | killed: the Analyst write was accepted and the coordinate case failed. All 23 controls have been killed |
+| Map journeys, internal-only network | `2286e615` | 6 of 6 per engine |
+| Map journeys with the previous interaction code put back, Chromium | `2286e615` | 4 of 6, as required: tab stops, arrow keys, plain wheel and the touch class failed. The touch swipe check passed although it should not have |
+
+The swipe check was faulty, not the map. It did not let a fling from its own control swipe end, so it took momentum for the effect of the next swipe. A probe on a static page also showed that the synthesized scroll gesture used at first moves nothing in this headless browser. The check now lets the finger rest, waits for the page to stop, and requires that the same swipe on a drawing set to take touch gestures does not move the page. Its results are in the last table of this section.
 
 # First campaign, before the merge
 

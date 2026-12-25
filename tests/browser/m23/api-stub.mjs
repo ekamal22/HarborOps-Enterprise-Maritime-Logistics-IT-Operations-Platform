@@ -29,7 +29,7 @@ const exception = { id: EXCEPTION, organizationId: ORG, shipmentId: SHIPMENT, ru
 const notification = { id: id("a", 1), shipmentId: SHIPMENT, exceptionId: EXCEPTION, eventType: "ExceptionOpened", ruleCode: "ArrivalScheduleOverdue",
   title: "Planned arrival is overdue", eventLabel: "Exception opened", createdAtUtc: at, readAtUtc: null, acknowledgedAtUtc: null, state: "Unread", version: 1 };
 const definition = (code, label, denominatorCode = null) => ({ code, label, sourceClass: "Operational", denominatorCode, description: "Recorded shipments" });
-const incident = (key, n, title) => ({ id: key, title, serviceCode: "api", severity: n === 1 ? "SEV-1" : "SEV-4", state: "Monitoring",
+export const incident = (key, n, title) => ({ id: key, title, serviceCode: "api", severity: n === 1 ? "SEV-1" : "SEV-4", state: "Monitoring",
   impactCode: n === 1 ? "partial_outage" : "none_reported", version: 5, updatedAtUtc: at, assignedTo: null, rootCauseCode: null });
 
 export const ok = body => ({ status: 200, body });
@@ -95,14 +95,15 @@ export async function installApi(page, { role = "Manager", locale = "en", signed
   await page.addInitScript(value => localStorage.setItem("harborops.language", value), locale);
   await page.route("**/api/**", async route => {
     const request = route.request();
-    const name = request.method() + " " + new URL(request.url()).pathname;
+    const url = new URL(request.url());
+    const name = request.method() + " " + url.pathname;
     if (api.offline) { await route.abort("internetdisconnected"); return; }
     let body = null;
     try { body = request.postDataJSON(); } catch { /* no JSON body */ }
     api.calls.push({ name, body });
     const handler = api.overrides[name] ?? routes[name];
     if (!handler) { api.unexpected.push(name); await route.fulfill({ status: 404, json: { code: "resource_not_found" } }); return; }
-    const answer = await handler(body);
+    const answer = await handler(body, url);
     await route.fulfill({ status: answer.status, json: answer.body, headers: { "X-Correlation-ID": "stub-reference-1" } });
   });
   return api;

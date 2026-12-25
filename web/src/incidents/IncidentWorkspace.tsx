@@ -174,18 +174,21 @@ export default function IncidentWorkspace({
   },[refresh,refreshGrants]);
 
   async function loadMore() {
-    if(!cursor || paging || busy)return;
+    if(!cursor || paging || busy || loading)return;
+    // A page continues the list its cursor came from. If the list was refreshed in the meantime the
+    // page is dropped: appended to the new first page it would hide the rows between the two.
+    const list=sequence.current;
     setPaging(true);
     try{
       const result=await listIncidents(organizationId,cursor);
-      if(!active.current)return;
+      if(!active.current || list!==sequence.current)return;
       setItems(previous=>{
         const seen=new Set(previous.map(x=>x.id));
         return [...previous,...result.incidents.filter(x=>!seen.has(x.id))];
       });
       setCursor(result.nextCursor);
     }catch(cause){
-      if(!active.current)return;
+      if(!active.current || list!==sequence.current)return;
       report(cause);
       // A cursor is only valid for a short time; restart the list instead of leaving a dead button.
       if(cause instanceof OrganizationRequestError && cause.code==="stale_or_invalid_cursor")
@@ -438,7 +441,7 @@ export default function IncidentWorkspace({
                 <span className="block text-slate-400">{item.severity} | {t(item.state)} | {date(item.updatedAtUtc)}</span>
               </button></li>)}
           </ul>
-          {cursor&&<button className={buttonClass+" mt-3"} disabled={busy||paging}
+          {cursor&&<button type="button" className={buttonClass+" mt-3"} disabled={busy||paging||loading}
             onClick={()=>void loadMore()}>{t("Load more incidents")}</button>}
         </div>
         <div className="min-w-0">

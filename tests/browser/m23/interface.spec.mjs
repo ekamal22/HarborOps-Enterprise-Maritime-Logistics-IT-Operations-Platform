@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { TURKISH } from "../../../web/src/i18n/messages.mjs";
-import { INCIDENT, ORG, OTHER_INCIDENT, SHIPMENT, fail, installApi, ok, routeName } from "./api-stub.mjs";
+import { INCIDENT, ORG, OTHER_INCIDENT, SHIPMENT, fail, incident, installApi, ok, routeName } from "./api-stub.mjs";
 
 const LOCALES = ["en", "tr-TR"];
 const words = locale => key => {
@@ -256,6 +256,37 @@ test("loading is stated for every module and not mistaken for an empty result", 
   await expect(page.getByText("No incidents found")).toBeVisible();
   await expect(page.getByText("Loading incidents...")).toHaveCount(0);
 });
+
+// One incident is reported between the first page and the refresh, so every later page moves by one.
+for (const order of ["the page is requested during a refresh", "a refresh overtakes the page"])
+  test("no incident is skipped when " + order, async ({ page }) => {
+    const all = Array.from({ length: 9 }, (_, n) => incident(`40000000-0000-4000-8000-${String(100 + n).padStart(12, "0")}`, 1, "Row " + n));
+    let first = 1, hold = false;
+    const held = [];
+    const api = await openManager(page, "en", { [routeName("GET", "/incidents")]: async (_, url) => {
+      const start = Number(url.searchParams.get("cursor") ?? first);
+      const answer = ok({ incidents: all.slice(start, start + 3), nextCursor: start + 3 < all.length ? String(start + 3) : null });
+      if (hold) await new Promise(resolve => held.push({ paged: url.searchParams.has("cursor"), resolve }));
+      return answer;
+    } });
+    const rows = page.getByTestId("incident-list").getByRole("button");
+    const names = () => rows.locator("span.font-semibold").allTextContents();
+    await expect(rows).toHaveCount(3);
+    const refresh = page.getByRole("button", { name: "Refresh incidents" });
+    const more = page.getByRole("button", { name: "Load more incidents" });
+    first = 0; hold = true;
+    // dispatchEvent reaches the handler whenever the control is enabled and does nothing otherwise.
+    const steps = order.startsWith("the page") ? [refresh, more] : [more, refresh];
+    for (const step of steps) { await step.dispatchEvent("click"); await page.waitForTimeout(150); }
+    hold = false;
+    held.find(entry => !entry.paged).resolve();
+    await expect.poll(names).toEqual(["Row 0", "Row 1", "Row 2"]);
+    for (const entry of held.filter(item => item.paged)) entry.resolve();
+    await page.waitForTimeout(300);
+    while (await more.count()) { const before = await rows.count(); await more.click(); await expect.poll(() => rows.count()).toBeGreaterThan(before); }
+    expect(await names()).toEqual(all.map(item => item.title));
+    expect(api.unexpected).toEqual([]);
+  });
 
 test("a drill from the KPI report names what it lists and opens the shipment", async ({ page }) => {
   await openManager(page);

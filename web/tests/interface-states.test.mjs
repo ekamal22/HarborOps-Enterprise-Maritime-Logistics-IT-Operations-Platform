@@ -161,6 +161,12 @@ test("a recorded observation does not leave its status selected for the next one
   assert.match(record, /execute\("evidence"[\s\S]*?,\s*\(\)=>\{[^}]*setObservedStatus\("unknown"\)/);
 });
 
+test("a page of incidents is only added to the list its cursor came from", () => {
+  const source = component("IncidentWorkspace");
+  const more = source.slice(source.indexOf("async function loadMore"), source.indexOf("async function open"));
+  assert.match(more, /const list=sequence\.current;[\s\S]*await listIncidents\(organizationId,cursor\);\s*if\(!active\.current \|\| list!==sequence\.current\)return;/);
+});
+
 test("controls and modules use the shared visual vocabulary", () => {
   for (const [name, source] of components) {
     if (/\/ui\/|LanguageSwitcher|App\.tsx/.test(name)) continue;

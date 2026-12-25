@@ -49,7 +49,7 @@ public sealed class M22Rehearsal : Migration
 }
 CS
   # The next revision also declares its table, so the earlier release must use its own declaration.
-  echo 'table|m22_rehearsal|off|-|-|-' >> "$CLONE/scripts/m19/role-matrix.tsv"
+  echo 'table|m22_rehearsal|rls=off|-|-|-' >> "$CLONE/scripts/m19/role-matrix.tsv"
   g add -A; g commit -qm "Rehearsal only: extra migration"
   g checkout -q -b r3
   g commit -q --allow-empty -m "Rehearsal only: no schema change"
@@ -127,7 +127,7 @@ trap finish EXIT
 builds_pinned() {
   local digest count=0
   for digest in $(grep -ohE 'sha256:[0-9a-f]{64}' "$CLONE/deploy/local/compose.yaml" | sort -u); do
-    grep -qhE "^#[0-9]+ .*docker-image://.*@$digest" "$HOME_A"/releases/"${SHA:0:12}"/build-*.log ||
+    grep -qhE "^#[0-9]+ \[context [^]]+\] [^ ]+@$digest" "$HOME_A"/releases/"${SHA:0:12}"/build-*.log ||
       { echo "$digest was not used by the build"; return 1; }
     count=$((count + 1))
   done
@@ -138,7 +138,7 @@ hardened() {
   for service in postgres api web; do
     id="$(cid $A $service)"
     docker inspect -f '{{.Config.User}} ro={{.HostConfig.ReadonlyRootfs}} drop={{.HostConfig.CapDrop}} add={{.HostConfig.CapAdd}} opt={{.HostConfig.SecurityOpt}} priv={{.HostConfig.Privileged}} mem={{.HostConfig.Memory}} cpu={{.HostConfig.NanoCpus}} pids={{.HostConfig.PidsLimit}} log={{.HostConfig.LogConfig}}' "$id" | tee "$WORK/inspect"
-    grep -qE '^[1-9][0-9]*:[1-9][0-9]* ro=true drop=\[ALL\] add=\[\] opt=\[no-new-privileges:true\] priv=false mem=[1-9][0-9]+ cpu=[1-9][0-9]+ pids=[1-9][0-9]+ log=.*max-size:10m' "$WORK/inspect"
+    grep -qE '^[1-9][0-9]*:[1-9][0-9]* ro=true drop=\[ALL\] add=(\[\]|<no value>) opt=\[no-new-privileges:true\] priv=false mem=[1-9][0-9]+ cpu=[1-9][0-9]+ pids=[1-9][0-9]+ log=.*max-size:10m' "$WORK/inspect"
     uid="$(docker exec "$id" id -u)"; [[ "$uid" != 0 ]]
     docker exec "$id" grep -E '^(CapEff|NoNewPrivs):' /proc/1/status | tr -d '\t' | tee "$WORK/caps"
     grep -qx 'CapEff:0000000000000000' "$WORK/caps"; grep -qx 'NoNewPrivs:1' "$WORK/caps"
@@ -193,6 +193,7 @@ data_survives_restart() {
   same_hashes before.tsv; session_is 200
 }
 down_v_keeps_data() { # Compose itself cannot delete the data
+  hashes > "$WORK/before.tsv"
   docker compose --env-file "$(cygpath -m "$HOME_A/current.env")" -f "$(cygpath -m "$HOME_A/releases/$(setting "$HOME_A" HARBOROPS_RELEASE)/compose.yaml")" down -v
   docker volume inspect "$(setting "$HOME_A" HARBOROPS_DB_VOLUME)" >/dev/null
   deploy_sh start "$HOME_A"; same_hashes before.tsv

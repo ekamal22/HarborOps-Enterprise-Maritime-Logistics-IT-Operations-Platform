@@ -87,14 +87,18 @@ public sealed class M18MigrationTests
     }
 
     [Fact]
-    public async Task MigrationOrderIsUnchangedBeforeM18AndOnlyPortCoordinatesFollowIt()
+    public async Task MigrationOrderIsUnchangedBeforeM18AndOnlyKnownMigrationsFollowIt()
     {
         await using var scratch = await Scratch.Create();
         await using var db = scratch.Context();
         var all = db.Database.GetMigrations().ToList();
-        Assert.Equal("20261224120000_M14PortCoordinates", all[^1]);
-        Assert.Equal(Head, all[^2]);
-        Assert.Equal(Previous, all[^3]);
+        var known = all.IndexOf(Head);
+        Assert.Equal(Previous, all[known - 1]);
+        Assert.Equal(new[]
+        {
+            "20261224120000_M14PortCoordinates",
+            "20261225120000_M9ReconciliationClosure"
+        }, all.Skip(known + 1));
         Assert.Equal(all.Count, all.Distinct().Count());
         Assert.Equal(all.OrderBy(x => x, StringComparer.Ordinal), all);
     }

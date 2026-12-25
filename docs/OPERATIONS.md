@@ -47,7 +47,7 @@ The provisional exception-list cursor has a 20-minute expiry and includes a Post
 
 The [original G10 independent evidence review](M10_G10_INDEPENDENT_EVIDENCE_REVIEW.md) records the historical twelve-migration campaign. The [G10 gate closure](M10_G10_GATE_CLOSURE_20261107.md) supersedes its pending decision after supplemental S01/S25 review and PR #28 integration. The optional M10 projector stays disabled by default and requires a restricted login and privilege preflight. No host-power-cut recovery guarantee is inferred from container SIGKILL testing.
 
-**Do not enable sustained transport-event processing.** ARRI and DEPA remain parked and the 10,000 unresolved-work cap remains enforced. G10 is accepted and merged, but it did not implement cap-safe parked-event handling or ETA computation. Do not deploy or lift the M9 hold without separate authorization.
+**Do not enable sustained transport-event processing.** ARRI and DEPA remain parked and the 10,000 unresolved-work cap remains enforced. G10 is accepted and merged, but it did not implement cap-safe parked-event handling or ETA computation. Do not deploy or lift the M9 hold without separate authorization. Managers can close parked work with the [backlog procedure](M9_TRANSPORT_BACKLOG_RESOLUTION_20261225.md); that procedure does not lift the hold.
 
 ## Environment model
 

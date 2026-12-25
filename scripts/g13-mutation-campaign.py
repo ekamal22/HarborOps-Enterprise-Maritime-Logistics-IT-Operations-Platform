@@ -17,6 +17,7 @@ RETENTION_MIGRATION = ROOT / "src/HarborOps.Infrastructure/Persistence/Migration
 POLICY = ROOT / "src/HarborOps.Domain/Reporting/OperationalKpiPolicy.cs"
 PROGRAM = ROOT / "src/HarborOps.Api/Program.cs"
 BASE_MIGRATION = ROOT / "src/HarborOps.Infrastructure/Persistence/Migrations/20261109020000_M13OperationalKpis.cs"
+INTEGRITY_MIGRATION = ROOT / "src/HarborOps.Infrastructure/Persistence/Migrations/20261225140000_M13MemberSetIntegrity.cs"
 EVIDENCE = ROOT / ".verification/g13-mutations"
 FILTER = "FullyQualifiedName~M13OperationalKpiRuntimeTests.TwelveShipmentsAndTwoForeignDecoysReconcileExactMembers"
 ORACLE = "FullyQualifiedName~M13OperationalKpiRuntimeTests.ApprovedTwelvePlusTwoReferenceMetricsReconcileAllMemberKeys"
@@ -209,11 +210,31 @@ MUTANTS = [
      "(a.ends_at_utc IS NULL OR a.ends_at_utc>@now)",
      "(a.ends_at_utc IS NULL OR a.ends_at_utc>@now OR true)",
      "OriginDestinationSourceAndVoyageFiltersAgreeWithMaterializedMembers"),
-    ("idle-cleanup-registered-by-default",
-     "if (builder.Configuration.GetValue<bool>(\"M13:EnableIdleCleanup\") &&",
+    ("idle-cleanup-off-switch-ignored",
+     "if (builder.Configuration.GetValue(\"M13:EnableIdleCleanup\", true) &&",
      "if (true &&",
-     "DefaultHostRegistersNeitherBackgroundServiceAndExplicitSettingsRegisterEach",
+     "DefaultHostRegistersOnlyReportCleanupAndExplicitSettingsDecideEach",
      "program"),
+    ("member-set-report-check-removed",
+     "IF reports_locked<>reports_named THEN",
+     "IF false THEN",
+     "MemberSetNamesOnlyExistingReportsShipmentsAndExceptionsOfItsOrganization",
+     "integrity_migration"),
+    ("member-set-shipment-check-removed",
+     "IF shipments_locked<>shipments_named THEN",
+     "IF false THEN",
+     "MemberSetNamesOnlyExistingReportsShipmentsAndExceptionsOfItsOrganization",
+     "integrity_migration"),
+    ("member-set-shipment-lock-removed",
+     "FOR KEY SHARE OF s;",
+     ";",
+     "ConcurrentShipmentDeletionIsRefusedInEitherOrder",
+     "integrity_migration"),
+    ("deleted-report-members-kept",
+     "FOR gone IN SELECT id,organization_id FROM old_reports LOOP",
+     "FOR gone IN SELECT id,organization_id FROM old_reports WHERE false LOOP",
+     "DeletingReportsRemovesExactlyTheirMembersAndKeysCannotMoveUnderThem",
+     "integrity_migration"),
     ("malformed-kpi-member-cursor-admitted",
      "if (!Id(last, out var parsed))",
      "if (!Id(last, out var parsed) && false)",
@@ -301,7 +322,8 @@ def main() -> int:
                  RETENTION_MIGRATION: RETENTION_MIGRATION.read_bytes(),
                  POLICY: POLICY.read_bytes(),
                  PROGRAM: PROGRAM.read_bytes(),
-                 BASE_MIGRATION: BASE_MIGRATION.read_bytes()}
+                 BASE_MIGRATION: BASE_MIGRATION.read_bytes(),
+                 INTEGRITY_MIGRATION: INTEGRITY_MIGRATION.read_bytes()}
     original = originals[SOURCE]
     source_sha = digest(original)
     identity = _source_identity()
@@ -348,6 +370,8 @@ def main() -> int:
                 if len(target_case) > 1 and target_case[1] == "retention_migration"
                 else BASE_MIGRATION if len(target_case) > 1
                     and target_case[1] == "base_migration"
+                else INTEGRITY_MIGRATION if len(target_case) > 1
+                    and target_case[1] == "integrity_migration"
                 else PROGRAM if len(target_case) > 1 and target_case[1] == "program"
                 else POLICY if len(target_case) > 1 and target_case[1] == "policy"
                 else ENDPOINT if len(target_case) > 1 and target_case[1] == "endpoints"
@@ -355,9 +379,9 @@ def main() -> int:
             # EF migrations already applied in a previous test process are
             # not re-executed merely because their C# source is mutated.
             # Rebuild the disposable schema for each effective SQL mutation.
-            if selected in (RETENTION_MIGRATION,BASE_MIGRATION) or migration_changed:
+            if selected in (RETENTION_MIGRATION,BASE_MIGRATION,INTEGRITY_MIGRATION) or migration_changed:
                 reset_disposable_migration_schema()
-                migration_changed = selected in (RETENTION_MIGRATION,BASE_MIGRATION)
+                migration_changed = selected in (RETENTION_MIGRATION,BASE_MIGRATION,INTEGRITY_MIGRATION)
             if "Realistic" in test_name:
                 reset_disposable_migration_schema()
                 migration_changed = False

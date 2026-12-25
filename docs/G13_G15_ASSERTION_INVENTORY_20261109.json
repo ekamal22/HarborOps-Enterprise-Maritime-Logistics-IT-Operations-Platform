@@ -2030,12 +2030,14 @@
         },
         {
           "id": "G13-S19-A13",
-          "requirement": "Keep the idle report cleanup off unless explicitly enabled, bounded to sixteen deletions per call when enabled, and confined to expired snapshots",
+          "requirement": "Run the idle report cleanup unless explicitly disabled, bounded to sixteen deletions per call, confined to expired snapshots, and export the remaining backlog and its age",
+          "original_requirement": "Keep the idle report cleanup off unless explicitly enabled, bounded to sixteen deletions per call when enabled, and confined to expired snapshots",
+          "requirement_changed": "2026-12-25, delegated decision: the approved targets need cleanup in idle periods, at most every 5 minutes. The default is reversed; the bounds are not. Open to reversal at the gate decision",
           "kind": "automated",
           "evidence": [
             {
               "kind": "test",
-              "id": "IdleCleanupIsOffByDefaultAndRunsOnlyWhenExplicitlyEnabled"
+              "id": "IdleCleanupRunsByDefaultReportsItsBacklogAndStopsWhenDisabled"
             },
             {
               "kind": "test",
@@ -2043,12 +2045,12 @@
             },
             {
               "kind": "test",
-              "id": "DefaultHostRegistersNeitherBackgroundServiceAndExplicitSettingsRegisterEach"
+              "id": "DefaultHostRegistersOnlyReportCleanupAndExplicitSettingsDecideEach"
             },
             {
               "kind": "mutant",
               "artifact": "g13-mutations",
-              "id": "idle-cleanup-registered-by-default"
+              "id": "idle-cleanup-off-switch-ignored"
             }
           ],
           "assessment": "FULLY_TESTED",
@@ -2973,11 +2975,11 @@
           "evidence": [
             {
               "kind": "test",
-              "id": "M15DeliveryAndM13IdleCleanupRequireExplicitOptIn"
+              "id": "M15DeliveryRequiresOptInAndM13IdleCleanupRequiresOptOut"
             },
             {
               "kind": "test",
-              "id": "DefaultHostRegistersNeitherBackgroundServiceAndExplicitSettingsRegisterEach"
+              "id": "DefaultHostRegistersOnlyReportCleanupAndExplicitSettingsDecideEach"
             },
             {
               "kind": "mutant",

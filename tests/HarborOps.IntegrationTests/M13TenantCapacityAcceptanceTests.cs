@@ -1,6 +1,8 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HarborOps.Api.Observability;
 using HarborOps.Infrastructure.Identity;
 using HarborOps.Infrastructure.Organizations;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -448,10 +450,10 @@ public sealed class M13TenantCapacityAcceptanceTests
         }
     }
 
-    // Decision: the idle sweeper is off unless explicitly enabled. Request-scoped
-    // bounded expiry handling is unaffected by the switch.
+    // Decision 2026-12-25: the idle sweeper is on unless explicitly disabled, and
+    // reports what it could not remove. Request-scoped expiry handling is unaffected.
     [ExclusiveM13PostgresFact]
-    public async Task IdleCleanupIsOffByDefaultAndRunsOnlyWhenExplicitlyEnabled()
+    public async Task IdleCleanupRunsByDefaultReportsItsBacklogAndStopsWhenDisabled()
     {
         var roles = await M10RuntimeIdentityTests.ProvisionAsync();
         using var seedFactory = new ReferenceDataHttpTests.ApiFactory(roles.Admin);
@@ -512,14 +514,14 @@ public sealed class M13TenantCapacityAcceptanceTests
             return Convert.ToInt64(await query.ExecuteScalarAsync());
         }
 
-        // Default: the hosted service is not registered, even for the restricted login.
+        // Default: the hosted service is registered for the restricted login.
         using (var byDefault = new ReferenceDataHttpTests.ApiFactory(roles.Api))
         {
             using var client = byDefault.CreateClient();
-            Assert.DoesNotContain(byDefault.Services.GetServices<IHostedService>(),
+            Assert.Contains(byDefault.Services.GetServices<IHostedService>(),
                 x => x.GetType().Name == "OperationalKpiCleanupService");
         }
-        // An explicit false keeps it off.
+        // An explicit false turns it off.
         using (var explicitOff = new ReferenceDataHttpTests.ApiFactory(roles.Api, null, null,
             new Dictionary<string, string> { ["M13:EnableIdleCleanup"] = "false" }))
         {
@@ -527,9 +529,47 @@ public sealed class M13TenantCapacityAcceptanceTests
             Assert.DoesNotContain(explicitOff.Services.GetServices<IHostedService>(),
                 x => x.GetType().Name == "OperationalKpiCleanupService");
         }
-        await SeedExpired(40);
+        // More than one bounded sweep (128) can remove.
+        await SeedExpired(150);
         await Task.Delay(TimeSpan.FromSeconds(4));
-        Assert.Equal(40L, await Synthetic());
+        Assert.Equal(150L, await Synthetic());
+
+        // One snapshot is held by another session, so the sweep must skip it and the
+        // exported backlog must show it, with its age, until it can be removed.
+        var gauges = new System.Collections.Concurrent.ConcurrentDictionary<string, long>();
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Meter.Name == M17Telemetry.MeterName &&
+                    instrument.Name.StartsWith("harborops.reporting.", StringComparison.Ordinal))
+                    l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>(
+            (instrument, value, _, _) => gauges[instrument.Name] = value);
+        listener.Start();
+        async Task<bool> Until(Func<bool> done)
+        {
+            for (var i = 0; i < 90; i++)
+            {
+                listener.RecordObservableInstruments();
+                if (done()) return true;
+                await Task.Delay(500);
+            }
+            return false;
+        }
+        await using var holder = new NpgsqlConnection(roles.Admin);
+        await holder.OpenAsync();
+        await using var held = await holder.BeginTransactionAsync();
+        await using (var hold = new NpgsqlCommand("""
+            SELECT id FROM operational_kpi_reports WHERE organization_id=@org
+            ORDER BY expires_at_utc LIMIT 1 FOR UPDATE
+            """, holder, held))
+        {
+            hold.Parameters.AddWithValue("org", fixture.A);
+            Assert.NotNull(await hold.ExecuteScalarAsync());
+        }
 
         // Enabled with a one second poll: expired snapshots are removed, nothing else.
         long shipmentsBefore;
@@ -549,9 +589,19 @@ public sealed class M13TenantCapacityAcceptanceTests
             using var client = enabled.CreateClient();
             Assert.Contains(enabled.Services.GetServices<IHostedService>(),
                 x => x.GetType().Name == "OperationalKpiCleanupService");
-            var deadline = DateTime.UtcNow.AddSeconds(30);
-            while (await Synthetic() > 0 && DateTime.UtcNow < deadline)
-                await Task.Delay(500);
+            Assert.True(await Until(() =>
+                gauges.GetValueOrDefault("harborops.reporting.expired_snapshots") == 1 &&
+                gauges.GetValueOrDefault("harborops.reporting.expired_snapshot_age") > 900),
+                "The held expired snapshot was not reported as backlog");
+            Assert.Equal(1L, await Synthetic());
+            await held.RollbackAsync();
+            Assert.True(await Until(() =>
+                gauges.GetValueOrDefault("harborops.reporting.expired_snapshots", -1) == 0 &&
+                gauges.GetValueOrDefault("harborops.reporting.expired_snapshot_age", -1) == 0),
+                "The backlog did not clear after the snapshot was released");
+            Assert.InRange(gauges["harborops.reporting.cleanup_sample_unix_seconds"],
+                DateTimeOffset.UtcNow.AddSeconds(-30).ToUnixTimeSeconds(),
+                DateTimeOffset.UtcNow.AddSeconds(1).ToUnixTimeSeconds());
             Assert.Equal(0L, await Synthetic());
         }
         await using (var count = new NpgsqlCommand(

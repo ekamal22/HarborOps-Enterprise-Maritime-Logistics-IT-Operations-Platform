@@ -5,8 +5,8 @@ using Xunit;
 namespace HarborOps.IntegrationTests;
 
 // G15-S01-A05 and the G13 cleanup decision, proven on a started host: with the
-// packaged defaults neither background service exists, and each exists only
-// when its own explicit setting is on.
+// packaged defaults only the removal of expired report snapshots runs, and each
+// service follows its own explicit setting.
 [Collection("M13ExclusiveServer")]
 public sealed class G13G15RuntimeOptInAcceptanceTests
 {
@@ -18,17 +18,21 @@ public sealed class G13G15RuntimeOptInAcceptanceTests
     }
 
     [ExclusiveM13PostgresFact]
-    public async Task DefaultHostRegistersNeitherBackgroundServiceAndExplicitSettingsRegisterEach()
+    public async Task DefaultHostRegistersOnlyReportCleanupAndExplicitSettingsDecideEach()
     {
         var roles = await M10RuntimeIdentityTests.ProvisionAsync();
         using (var plain = new ReferenceDataHttpTests.ApiFactory(roles.Api))
         {
             var names = HostedServices(plain);
             Assert.DoesNotContain("NotificationDeliveryService", names);
-            Assert.DoesNotContain("OperationalKpiCleanupService", names);
+            Assert.Contains("OperationalKpiCleanupService", names);
         }
         using (var delivery = new ReferenceDataHttpTests.ApiFactory(roles.Api, null, null,
-            new Dictionary<string, string> { ["M15:EnableDelivery"] = "true" }))
+            new Dictionary<string, string>
+            {
+                ["M15:EnableDelivery"] = "true",
+                ["M13:EnableIdleCleanup"] = "false"
+            }))
         {
             var names = HostedServices(delivery);
             Assert.Contains("NotificationDeliveryService", names);

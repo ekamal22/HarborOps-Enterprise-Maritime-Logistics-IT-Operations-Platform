@@ -1,3 +1,4 @@
+using HarborOps.Api.Observability;
 using HarborOps.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -22,20 +23,27 @@ public sealed class OperationalKpiCleanupService(
             && seconds is >= 1 and <= 300 ? seconds : 300);
     private const int BatchSize = 16;
     private const int MaximumBatchesPerPoll = 8;
+    // A sweep that ended at its bound continues soon, so a backlog is worked off well
+    // inside the approved 30 minutes while each sweep stays bounded.
+    private static readonly TimeSpan BacklogDelay = TimeSpan.FromSeconds(15);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        M17Telemetry.ReportCleanupStarted();
+        var backlog = false;
         while (!stoppingToken.IsCancellationRequested)
         {
             // Wait before the first pass. Starting a TestServer or new API
             // instance must not immediately prune a fixture prepared by a
             // separate transaction. Subsequent polls remain bounded.
-            try { await Task.Delay(PollInterval, stoppingToken); }
+            var delay = backlog && BacklogDelay < PollInterval ? BacklogDelay : PollInterval;
+            backlog = false;
+            try { await Task.Delay(delay, stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             { break; }
             try
             {
-                await SweepAsync(stoppingToken);
+                backlog = await SweepAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -51,7 +59,7 @@ public sealed class OperationalKpiCleanupService(
         }
     }
 
-    private async Task SweepAsync(CancellationToken ct)
+    private async Task<bool> SweepAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<HarborOpsDbContext>();
@@ -77,6 +85,14 @@ public sealed class OperationalKpiCleanupService(
             if (removed > 0)
                 logger.LogInformation("M13 expired reporting snapshots removed: {Count}",
                     removed);
+            // What the sweep left behind: over the bound, or locked by a reader.
+            await using var remaining = new NpgsqlCommand(
+                "SELECT expired,oldest_seconds FROM m13_expired_backlog()", connection)
+                { CommandTimeout = 15 };
+            await using var totals = await remaining.ExecuteReaderAsync(ct);
+            if (await totals.ReadAsync(ct))
+                M17Telemetry.ObserveReportCleanup(totals.GetInt64(0), totals.GetInt64(1));
+            return saturated;
         }
         finally
         {

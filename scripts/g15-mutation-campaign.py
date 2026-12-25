@@ -166,7 +166,7 @@ MUTANTS = [
         "delivery-service-registered-by-default",
         "if (builder.Configuration.GetValue<bool>(\"M15:EnableDelivery\"))",
         "if (true)",
-        "DefaultHostRegistersNeitherBackgroundServiceAndExplicitSettingsRegisterEach",
+        "DefaultHostRegistersOnlyReportCleanupAndExplicitSettingsDecideEach",
         "program",
     ),
     (

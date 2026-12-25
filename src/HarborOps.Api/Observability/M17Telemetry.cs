@@ -34,6 +34,9 @@ public static class M17Telemetry
     private static int notificationExpected;
     private static int notificationRunning;
     private static int collectorReachable = -1;
+    private static long reportCleanupSampleUnixSeconds;
+    private static long expiredReportSnapshots = -1;
+    private static long oldestExpiredSnapshotSeconds = -1;
 
     static M17Telemetry()
     {
@@ -41,6 +44,14 @@ public static class M17Telemetry
             () => Volatile.Read(ref databaseReadiness), "1");
         _ = Meter.CreateObservableGauge<long>("harborops.db.readiness_sample_unix_seconds",
             () => Interlocked.Read(ref databaseSampleUnixSeconds));
+        // Nothing is exported until the cleanup service runs and has looked, so an
+        // instance without it never claims an empty backlog.
+        _ = Meter.CreateObservableGauge<long>("harborops.reporting.expired_snapshots",
+            () => KnownOnly(Interlocked.Read(ref expiredReportSnapshots)));
+        _ = Meter.CreateObservableGauge<long>("harborops.reporting.expired_snapshot_age",
+            () => KnownOnly(Interlocked.Read(ref oldestExpiredSnapshotSeconds)), "s");
+        _ = Meter.CreateObservableGauge<long>("harborops.reporting.cleanup_sample_unix_seconds",
+            () => KnownOnly(Interlocked.Read(ref reportCleanupSampleUnixSeconds) - 1));
         _ = Meter.CreateObservableGauge<int>("harborops.telemetry.collector_reachable",
             () => Volatile.Read(ref collectorReachable), "1");
         _ = Meter.CreateObservableGauge<int>("harborops.service.running",
@@ -51,6 +62,23 @@ public static class M17Telemetry
                     new KeyValuePair<string, object?>("service", "notifications")),
                 new(-1, new KeyValuePair<string, object?>("service", "tracking_held"))
             }, "1");
+    }
+
+    private static Measurement<long>[] KnownOnly(long value) =>
+        value < 0 ? [] : [new Measurement<long>(value)];
+
+    // The sample time starts with the service, so a service that never completes a
+    // sweep is reported as stale instead of being silently absent.
+    public static void ReportCleanupStarted() =>
+        Interlocked.Exchange(ref reportCleanupSampleUnixSeconds,
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1);
+
+    public static void ObserveReportCleanup(long expired, long oldestSeconds)
+    {
+        Interlocked.Exchange(ref expiredReportSnapshots, expired);
+        Interlocked.Exchange(ref oldestExpiredSnapshotSeconds, oldestSeconds);
+        Interlocked.Exchange(ref reportCleanupSampleUnixSeconds,
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1);
     }
 
     public static void SetNotificationWorkerEnabled(bool enabled) =>

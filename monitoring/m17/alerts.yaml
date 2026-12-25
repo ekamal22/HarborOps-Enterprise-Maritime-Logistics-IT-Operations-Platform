@@ -91,6 +91,20 @@ groups:
           summary: "Eligible tracking work is stale in the explicitly enabled worker"
           remedy: "Below 60 seconds twice; held or disabled workers do not trigger"
 
+      # Expired report snapshots must be gone within 30 minutes. The first two terms are
+      # lag and backlog as the last sweep left them (128 is what one sweep removes); the
+      # third covers a sweeper that no longer completes and so reports nothing new.
+      - alert: HarborOpsReportCleanupBacklog
+        expr: |
+          (harborops_reporting_expired_snapshot_age_seconds > 900)
+          or (harborops_reporting_expired_snapshots > 128)
+          or (time() - harborops_reporting_cleanup_sample_unix_seconds > 900)
+        for: 1m
+        labels: {severity: degraded}
+        annotations:
+          summary: "Expired report snapshots are not being removed in time"
+          remedy: "Oldest expired snapshot under 15 minutes, backlog within one sweep, and a recent completed sweep"
+
       - alert: HarborOpsMonitoringMissing
         expr: |
           (sum(up{job="m17_collector"}) == 0)

@@ -56,7 +56,7 @@ D01, D02 and D05 were reworded on 2026-12-25 to show what the product really doe
 
 1. Start from a shipment inside the documented 60 minute tolerance. Evaluation raises no exception.
 2. Let the tolerance end and record the arrival. No arrival estimate is entered or calculated.
-3. Confirm one recorded late arrival exception is generated with an explanation.
+3. Confirm one recorded late arrival exception is raised and carries an explanation.
 4. Verify only appropriately authorized recipients see the notification.
 5. Acknowledge and investigate the exception.
 6. Repeat the evaluation and the same recorded transition; confirm no duplicate exception or alert.

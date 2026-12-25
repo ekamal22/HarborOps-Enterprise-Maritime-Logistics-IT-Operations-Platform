@@ -155,7 +155,7 @@ The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-
 | Retention | Newest backup of each of the 7 most recent days, plus newest of each of the 4 most recent ISO weeks |
 | Restore target | Only a newly created isolated target (or an empty, labelled restore target left by a failed attempt); never over an existing database |
 
-**Rationale.** The environment holds synthetic demonstration data, has one PostgreSQL 16 instance and no replica, and carries no hosting budget (D-007 is open). A daily `pg_dump` custom-format backup is portable, can be verified table by table and needs no WAL archive or extra service. Losing up to one day of synthetic activity is acceptable; 30 minutes leaves room for an operator to notice, choose a backup, restore and verify. Point-in-time recovery, streaming replicas and managed backup services would add operating cost without a demonstration need.
+**Rationale.** The environment holds synthetic demonstration data, has one PostgreSQL 16 instance and no replica, and carries no hosting budget (D-007: local only). A daily `pg_dump` custom-format backup is portable, can be verified table by table and needs no WAL archive or extra service. Losing up to one day of synthetic activity is acceptable; 30 minutes leaves room for an operator to notice, choose a backup, restore and verify. Point-in-time recovery, streaming replicas and managed backup services would add operating cost without a demonstration need.
 
 **Boundaries.**
 

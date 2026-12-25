@@ -80,7 +80,11 @@ test("the generated file is ignored by Git and the README uses the generator", (
 test("only the named opt-in override enables M18, and it changes nothing else", () => {
   const name = "compose.m18.incidents.override.yaml";
   const mentions = readdirSync(root).filter(file => /^(docker-)?compose.*\.ya?ml$/.test(file) && /m18/i.test(read(file)));
-  assert.deepEqual(mentions, [name]);
+  // The disposable demonstration stack is the one other file that turns the feature on. It is never a default file.
+  const demonstration = "compose.m24.verify.yaml";
+  assert.deepEqual(mentions, [name, demonstration]);
+  assert.match(read(demonstration), /harborops\.m24: disposable/);
+  assert.match(read(demonstration), /^name: ho-m24/m);
   assert.match(read("web/Dockerfile"), /^ARG VITE_M18_ENABLED=false$/m);
   const body = read(name).split(/\r?\n/).filter(line => line && !line.startsWith("#"));
   assert.deepEqual(body, [

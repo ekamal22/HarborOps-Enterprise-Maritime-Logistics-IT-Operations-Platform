@@ -88,7 +88,10 @@ check("incident-feature-is-default-off-in-api-and-web", () => {
     ensure(!/M18/.test(read("src/HarborOps.Api/" + file)), file + " enables or mentions M18");
   // Exactly one opt-in override may enable it. Compose never loads that file by default.
   const optIn = "compose.m18.incidents.override.yaml";
-  for (const file of readdirSync(root).filter(f => /^(docker-)?compose.*\.ya?ml$/.test(f) && f !== optIn))
+  // The disposable demonstration stack also turns it on. It must stay a separate, labelled project.
+  const demonstration = "compose.m24.verify.yaml";
+  ensure(/^name: ho-m24/m.test(read(demonstration)) && /harborops\.m24: disposable/.test(read(demonstration)), demonstration + " is not a labelled disposable stack");
+  for (const file of readdirSync(root).filter(f => /^(docker-)?compose.*\.ya?ml$/.test(f) && f !== optIn && f !== demonstration))
     ensure(!/M18|VITE_M18/i.test(read(file)), file + " enables M18");
   ensure(/^ARG VITE_M18_ENABLED=false$/m.test(read("web/Dockerfile")), "the web image does not default to M18 off");
 });

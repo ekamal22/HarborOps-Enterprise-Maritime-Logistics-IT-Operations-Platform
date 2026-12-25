@@ -411,7 +411,7 @@ restore_from_files() { # backup target extra...; secrets come from files only
 restore_small() {
   sample_containers > "$SAMPLE" &
   local sampler=$!
-  trap "kill $sampler 2>/dev/null" EXIT
+  trap "kill $sampler 2>/dev/null || true" EXIT
   restore "$BACKUP" ho-m19-r1 --create --image "$PG_IMAGE" --expect-sums-sha256 "$SUMS" --migrator-image "$API_IMAGE" |
     tee "$RUN/restore-small.txt"
   kill "$sampler"

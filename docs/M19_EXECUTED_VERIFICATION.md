@@ -75,8 +75,13 @@ Attempts before the current source:
 | --- | --- | --- | --- |
 | `run-20261224T215657Z-c0a95674` | `c0a95674` (21 migrations) | 32 PASS; F03 and R01 failed; run stopped at R01 | Harness fault: the role probe rows were joined with spaces, because Git Bash ignored `IFS` for a join that followed a here-document. The privilege comparison itself reported no difference. Fixed in `98e1807b` |
 | `dev-20261225T015818Z` | `98e1807b` | Not evidence | A development helper called the check function without a command, so its PASS lines tested nothing. The rehearsal now refuses a check that has no command |
+| `run-20261225T070856Z-541ef2db` | `541ef2db` (24 migrations) | 66 PASS; X12 and N07 failed; recovery 47 s | Harness fault: the invented orphan members broke `ck_m13_exception` and were rejected before reaching the triggers or the integrity query |
+| `run-20261225T110140Z-e91f832a` | `e91f832a` | 38 PASS; X01 failed; run stopped at X01 | Harness fault: the restore passed every comparison, then an `EXIT` trap killed an already stopped sampler and failed the stage |
 
-Sealed failed run: `archive-c0a95674/evidence.tar.gz` `06805df0fb57d58d92c08db42ae74d5e22fd1e18c704bd93d985282d574f94c6`, manifest `12342e93acd9a7fc4d02c6716a999331aa307ec1a108f2c672e14c496c0629e2`.
+Sealed `541ef2db` run: archive `g19\archive-541ef2db-20261225T055948Z` `50ba52b1394397bc3f6e956ecd1989f50d11c67e285baa6d71698406b3d739e2`, manifest `db329c28d977ef064bf173981db52b637b9523febde7f83427e43f52300c2033`.
+Sealed `e91f832a` run: archive `g19\archive-e91f832a-20261225T100559Z` `045aeb833c32eda485c76dfa686b65810517b0e97e8aedfd8d95e1b51e69cbbd`, manifest `a59075dc6959e2ede4b5f51e6ccb7e899b5d76cfd69a835875d9b7a153610f39`.
+
+Sealed `c0a95674` run: `archive-c0a95674/evidence.tar.gz` `06805df0fb57d58d92c08db42ae74d5e22fd1e18c704bd93d985282d574f94c6`, manifest `12342e93acd9a7fc4d02c6716a999331aa307ec1a108f2c672e14c496c0629e2`.
 
 ## Evidence integrity
 

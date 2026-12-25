@@ -9,17 +9,21 @@
 #   3. Tables with row level security show no rows without a signed scope.
 #
 #   db-verify-roles.sh --target CONTAINER [--database harborops] [--user harborops]
+#                      [--secrets-dir DIR]
 #
-# Environment: HARBOROPS_API_DB_PASSWORD, HARBOROPS_WORKER_DB_PASSWORD and, when
-# the projector role exists, HARBOROPS_PROJECTOR_DB_PASSWORD.
+# Passwords come from api_db_password, worker_db_password and, when the projector
+# role exists, projector_db_password in --secrets-dir, or else from
+# HARBOROPS_API_DB_PASSWORD, HARBOROPS_WORKER_DB_PASSWORD and
+# HARBOROPS_PROJECTOR_DB_PASSWORD. They reach psql on standard input.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-target="" database=harborops user=harborops
+target="" database=harborops user=harborops secrets=""
 while (($#)); do
   case "$1" in
     --target) target="$2"; shift 2 ;;
     --database) database="$2"; shift 2 ;;
     --user) user="$2"; shift 2 ;;
+    --secrets-dir) secrets="$2"; shift 2 ;;
     *) die "unknown argument $1" ;;
   esac
 done
@@ -86,16 +90,16 @@ SQL
 )
 
 declare -A password=(
-  [harborops_api]="${HARBOROPS_API_DB_PASSWORD:-}"
-  [harborops_worker]="${HARBOROPS_WORKER_DB_PASSWORD:-}"
-  [harborops_projector]="${HARBOROPS_PROJECTOR_DB_PASSWORD:-}")
+  [harborops_api]="$(secret_value "$secrets" HARBOROPS_API_DB_PASSWORD api_db_password)"
+  [harborops_worker]="$(secret_value "$secrets" HARBOROPS_WORKER_DB_PASSWORD worker_db_password)"
+  [harborops_projector]="$(secret_value "$secrets" HARBOROPS_PROJECTOR_DB_PASSWORD projector_db_password)")
 for role in "${roles[@]}"; do
   [[ -n "${password[$role]}" ]] || die "a password for $role is required"
 done
 
 as_role() { # role password; SQL on stdin
-  PGPASSWORD="$2" docker exec -i -e PGPASSWORD "$target" \
-    psql -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -h "$target" -U "$1" -d "$database" 2>&1
+  { printf '%s\n' "$2"; cat; } | docker exec -i "$target" sh -c 'IFS= read -r PGPASSWORD; export PGPASSWORD
+    exec psql -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -h "$1" -U "$2" -d "$3"' sh "$target" "$1" "$database" 2>&1
 }
 # The login itself must reject a wrong password.
 if as_role harborops_api "not-the-password" <<<'SELECT 1' >/dev/null; then

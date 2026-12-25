@@ -60,6 +60,12 @@ migration_history() {
   psql_in "$1" "$2" "$3" -c 'SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1'
 }
 
+# secret_value DIR VARIABLE FILE: the file in DIR when one is there, otherwise the
+# variable of the calling shell. Line endings are stripped.
+secret_value() {
+  if [[ -n "$1" && -f "$1/$3" ]]; then tr -d '\r\n' < "$1/$3"; else printf '%s' "${!2:-}"; fi
+}
+
 manifest_value() { sed -n "s/^$2=//p" "$1/manifest.txt"; }
 
 # Waits for the final server (TCP), not the temporary socket-only init server.

@@ -24,6 +24,7 @@ NET=ho-m19-net SRC=ho-m19-src PG_IMAGE=ho-m19-postgres:16.15 API_IMAGE="ho-m19-a
 TARGETS=(ho-m19-r1 ho-m19-bulk ho-m19-neg ho-m19-unowned)
 SEEDS="$M19_DIR/seed"
 FAILURES=0 WRITER=""
+SECRET_FILES="$ROOT/cache/tmp/secrets-$$" SAMPLE="$ROOT/cache/tmp/inspect-$$.json"
 secret() { openssl rand -hex 18; }
 key_hex() { printf '%s' "$1" | base64 -d | od -An -tx1 | tr -d ' \n'; }
 export RESTORE_DB_PASSWORD="$(secret)"
@@ -36,6 +37,7 @@ export HARBOROPS_M12_EXPORT_PROOF_KEY="$(openssl rand -base64 32)"
 for name in "$SRC" "${TARGETS[@]}" ho-m19-migrator-int ho-m19-api-smoke; do
   ! docker container inspect "$name" >/dev/null 2>&1 || die "existing container $name, refusing takeover"
   ! docker volume inspect "$name-data" >/dev/null 2>&1 || die "existing volume $name-data, refusing takeover"
+  ! docker volume inspect "$name-secret" >/dev/null 2>&1 || die "existing volume $name-secret, refusing takeover"
 done
 ! docker network inspect "$NET" >/dev/null 2>&1 || die "existing network $NET"
 
@@ -44,8 +46,11 @@ cleanup() {
   local name
   for name in ho-m19-api-smoke ho-m19-migrator-int "$SRC" "${TARGETS[@]}"; do
     docker rm -f "$name" >/dev/null 2>&1
-    docker volume rm "$name-data" >/dev/null 2>&1
+    docker volume rm "$name-data" "$name-secret" >/dev/null 2>&1
   done
+  # Secret files and the inspection sample never stay with the evidence.
+  rm -f "$SECRET_FILES"/* "$SAMPLE"
+  rmdir "$SECRET_FILES" 2>/dev/null
   docker network rm "$NET" >/dev/null 2>&1
 }
 trap cleanup EXIT
@@ -378,11 +383,55 @@ restore() { # backup target extra...
   local backup="$1" target="$2"; shift 2
   bash "$M19_DIR/db-restore.sh" --backup "$backup" --target "$target" --network "$NET" "$@"
 }
+# Records the configuration of every container the restore starts, while it runs.
+sample_containers() {
+  set +e # a container may exit between listing and inspection
+  local id
+  while :; do
+    for id in $(docker ps -q --filter "network=$NET"); do
+      [[ "$(docker inspect -f '{{.Name}}' "$id" 2>/dev/null)" == "/$SRC" ]] || docker inspect "$id" 2>/dev/null
+    done
+    sleep 0.2
+  done
+}
+restore_from_files() { # backup target extra...; secrets come from files only
+  mkdir -p "$SECRET_FILES"
+  printf '%s\n' "$RESTORE_DB_PASSWORD" > "$SECRET_FILES/db_password"
+  printf '%s\n' "$HARBOROPS_API_DB_PASSWORD" > "$SECRET_FILES/api_db_password"
+  printf '%s\n' "$HARBOROPS_WORKER_DB_PASSWORD" > "$SECRET_FILES/worker_db_password"
+  printf '%s\n' "$HARBOROPS_M10_CORRECTION_PROOF_KEY" > "$SECRET_FILES/m10_proof_key"
+  printf '%s\n' "$HARBOROPS_M12_EXPORT_PROOF_KEY" > "$SECRET_FILES/m12_proof_key"
+  printf '%s\n' "$HARBOROPS_PROJECTOR_DB_PASSWORD" > "$SECRET_FILES/projector_db_password"
+  local backup="$1" target="$2"; shift 2
+  env -u RESTORE_DB_PASSWORD -u HARBOROPS_API_DB_PASSWORD -u HARBOROPS_WORKER_DB_PASSWORD \
+    -u HARBOROPS_M10_CORRECTION_PROOF_KEY -u HARBOROPS_M12_EXPORT_PROOF_KEY -u HARBOROPS_PROJECTOR_DB_PASSWORD \
+    bash "$M19_DIR/db-restore.sh" --backup "$backup" --target "$target" --network "$NET" \
+    --secrets-dir "$SECRET_FILES" "$@"
+}
 restore_small() {
+  sample_containers > "$SAMPLE" &
+  local sampler=$!
+  trap "kill $sampler 2>/dev/null" EXIT
   restore "$BACKUP" ho-m19-r1 --create --image "$PG_IMAGE" --expect-sums-sha256 "$SUMS" --migrator-image "$API_IMAGE" |
     tee "$RUN/restore-small.txt"
+  kill "$sampler"
+  wait "$sampler" 2>/dev/null || true
 }
 require X01 "restore into a new isolated target; history, counts, hashes, schema and grants match" restore_small
+no_secret_in_configuration() {
+  local value
+  # The sample must really contain the migrator and the created target.
+  grep -q -- '--migrate' "$SAMPLE"
+  grep -q 'POSTGRES_PASSWORD_FILE' "$SAMPLE"
+  for value in "$RESTORE_DB_PASSWORD" "$HARBOROPS_API_DB_PASSWORD" "$HARBOROPS_WORKER_DB_PASSWORD" \
+    "$HARBOROPS_PROJECTOR_DB_PASSWORD" "$HARBOROPS_M10_CORRECTION_PROOF_KEY" "$HARBOROPS_M12_EXPORT_PROOF_KEY"; do
+    [[ ${#value} -ge 24 ]]
+    if grep -qF -- "$value" "$SAMPLE"; then echo "a secret is visible in container configuration"; return 1; fi
+    if docker logs ho-m19-r1 2>&1 | grep -qF -- "$value"; then echo "a secret is in the target log"; return 1; fi
+  done
+}
+check S02 "no secret appears in the configuration of any container a restore starts, or in its log" \
+  no_secret_in_configuration
 t() { psql_in ho-m19-r1 harborops harborops -c "$1"; }
 check X02 "runtime roles and privilege boundaries verified on the restored target" \
   bash "$M19_DIR/db-verify-roles.sh" --target ho-m19-r1
@@ -501,7 +550,7 @@ report_members() {
   local member="INSERT INTO operational_kpi_members (organization_id,report_id,metric_code,member_key,shipment_id) VALUES ('$ORG_A'"
   local report=00000000-0000-4000-8000-0000000000f6 shipment=00000000-0000-4000-8000-000000000071
   local missing=00000000-0000-4000-8000-0000000000ef
-  tx_expect 23503 "$member,'$missing','K01','$missing','$shipment')"
+  tx_expect 23503 "$member,'$missing','K01','$shipment','$shipment')"
   tx_expect 23503 "$member,'$report','K01','$missing','$missing')"
   [[ "$(t "BEGIN; DELETE FROM operational_kpi_reports WHERE id='$report'; SELECT 'left=' || count(*) FROM operational_kpi_members WHERE report_id='$report'; ROLLBACK")" == left=0 ]]
 }
@@ -544,12 +593,13 @@ damaged() { # name -> writable copy of the small backup
   mkdir -p "$copy"; cp "$BACKUP"/* "$copy/"; chmod u+w "$copy"/*
   echo "$copy"
 }
-reseal() { (cd "$1" && sha256sum database.dump roles.sql data.tsv schema.txt migrations.txt manifest.txt > SHA256SUMS); }
+reseal() { (cd "$1" && sha256sum database.dump roles.sql database.txt data.tsv schema.txt migrations.txt manifest.txt > SHA256SUMS); }
 no_target() {
   if docker container inspect ho-m19-neg >/dev/null 2>&1; then return 1; fi
   if docker volume inspect ho-m19-neg-data >/dev/null 2>&1; then return 1; fi
+  if docker volume inspect ho-m19-neg-secret >/dev/null 2>&1; then return 1; fi
 }
-drop_neg() { docker rm -f ho-m19-neg >/dev/null; docker volume rm ho-m19-neg-data >/dev/null; }
+drop_neg() { docker rm -f ho-m19-neg >/dev/null; docker volume rm ho-m19-neg-data ho-m19-neg-secret >/dev/null; }
 corrupt() {
   local c; c="$(damaged corrupt)"
   printf 'XXXXXXXX' | dd of="$c/database.dump" bs=1 seek=$(($(stat -c %s "$c/database.dump") / 2)) conv=notrunc
@@ -613,13 +663,17 @@ orphan_row() {
   as_replica "INSERT INTO auth_sessions SELECT (jsonb_populate_record(s, jsonb_build_object('id','00000000-0000-4000-8000-0000000000ee','user_id','00000000-0000-4000-8000-0000000000ef'))).* FROM auth_sessions s LIMIT 1"
   expect_fail "orphan rows" verify_now
   as_replica "DELETE FROM auth_sessions WHERE id='00000000-0000-4000-8000-0000000000ee'"
-  # Members without foreign keys, one for a missing report and one for a missing shipment.
-  local column key=00000000-0000-4000-8000-0000000000ee
-  for column in report shipment; do
-    as_replica "INSERT INTO operational_kpi_members SELECT (jsonb_populate_record(m, jsonb_build_object('member_key','$key','${column}_id','$key'))).* FROM operational_kpi_members m LIMIT 1"
-    expect_fail "report members without their $column" verify_now
-    as_replica "DELETE FROM operational_kpi_members WHERE member_key='$key'"
-  done
+  # Members without foreign keys, one for a missing report and one for a missing
+  # shipment. A K01 member must keep member_key equal to shipment_id.
+  local key=00000000-0000-4000-8000-0000000000ee
+  local copy="INSERT INTO operational_kpi_members SELECT (jsonb_populate_record(m, jsonb_build_object("
+  local source="))).* FROM operational_kpi_members m WHERE metric_code='K01' LIMIT 1"
+  as_replica "$copy'report_id','$key'$source"
+  expect_fail "report members without their report" verify_now
+  as_replica "DELETE FROM operational_kpi_members WHERE report_id='$key'"
+  as_replica "$copy'shipment_id','$key','member_key','$key'$source"
+  expect_fail "report members without their shipment" verify_now
+  as_replica "DELETE FROM operational_kpi_members WHERE member_key='$key'"
   verify_now
 }
 extra_grant() {
@@ -676,6 +730,13 @@ check N12 "a function that the role matrix does not declare fails the role verif
 check N13 "a migration without a data seed, or a seed without a migration, fails" uncovered_migration
 check N14 "a seed that changes no data fails" idle_seed
 check N15 "a new table or column left without data fails" unfilled_additions
+database_privilege() {
+  t "REVOKE TEMPORARY ON DATABASE harborops FROM PUBLIC"
+  expect_fail "database owner, privileges and settings MISMATCH" verify_now
+  t "GRANT TEMPORARY ON DATABASE harborops TO PUBLIC"
+  verify_now
+}
+check N16 "a changed database privilege, which no dump carries, is detected" database_privilege
 role_gone() {
   t "ALTER ROLE harborops_worker RENAME TO harborops_gone"
   expect_fail "missing role harborops_worker" bash "$M19_DIR/db-verify-roles.sh" --target ho-m19-r1
@@ -700,7 +761,7 @@ require K02 "backup of the volume dataset" bulk_backup
 BULK="$(cat "$RUN/backup-bulk.path")"
 interrupted_restore() {
   local pid seen=0 i
-  restore "$BULK" ho-m19-bulk --create --image "$PG_IMAGE" --migrator-image "$API_IMAGE" > "$RUN/logs/X08.first.log" 2>&1 &
+  restore_from_files "$BULK" ho-m19-bulk --create --image "$PG_IMAGE" --migrator-image "$API_IMAGE" > "$RUN/logs/X08.first.log" 2>&1 &
   pid=$!
   for i in $(seq 1 600); do
     if [[ "$(docker exec ho-m19-bulk psql -XAtq -U harborops -d postgres -c \
@@ -717,15 +778,16 @@ interrupted_restore() {
   wait_ready ho-m19-bulk harborops harborops
   [[ "$(psql_in ho-m19-bulk harborops harborops < "$M19_DIR/sql/empty-check.sql")" == 0 ]]
   echo "target empty after interruption"
-  restore "$BULK" ho-m19-bulk --migrator-image "$API_IMAGE" | tee "$RUN/restore-bulk-retry.txt"
+  restore_from_files "$BULK" ho-m19-bulk --migrator-image "$API_IMAGE" | tee "$RUN/restore-bulk-retry.txt"
   bash "$M19_DIR/db-verify-roles.sh" --target ho-m19-bulk
 }
 check X08 "restore killed mid-load leaves an empty target; retry into it succeeds" interrupted_restore
 timed_restore() {
-  docker rm -f ho-m19-bulk >/dev/null; docker volume rm ho-m19-bulk-data >/dev/null
+  docker rm -f ho-m19-bulk >/dev/null; docker volume rm ho-m19-bulk-data ho-m19-bulk-secret >/dev/null
   local began elapsed; began=$(date +%s)
-  restore "$BULK" ho-m19-bulk --create --image "$PG_IMAGE" --migrator-image "$API_IMAGE" | tee "$RUN/restore-bulk.txt"
-  bash "$M19_DIR/db-verify-roles.sh" --target ho-m19-bulk
+  restore_from_files "$BULK" ho-m19-bulk --create --image "$PG_IMAGE" --migrator-image "$API_IMAGE" | tee "$RUN/restore-bulk.txt"
+  env -u HARBOROPS_API_DB_PASSWORD -u HARBOROPS_WORKER_DB_PASSWORD -u HARBOROPS_PROJECTOR_DB_PASSWORD \
+    bash "$M19_DIR/db-verify-roles.sh" --target ho-m19-bulk --secrets-dir "$SECRET_FILES"
   elapsed=$(($(date +%s) - began))
   echo "measured_recovery_seconds=$elapsed rto_seconds=1800" | tee "$RUN/recovery-time.txt"
   ((elapsed <= 1800))

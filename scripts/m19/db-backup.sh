@@ -55,6 +55,7 @@ schema_fp "$container" "$user" "$database" "$snapshot" > "$work/schema.txt"
   echo 'SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1; COMMIT;'
 } | psql_in "$container" "$user" "$database" > "$work/migrations.txt"
 psql_in "$container" "$user" "$database" < "$M19_DIR/sql/roles.sql" > "$work/roles.sql"
+psql_in "$container" "$user" "$database" < "$M19_DIR/sql/database-privileges.sql" > "$work/database.txt"
 {
   echo "format=1"
   echo "created_utc=$stamp"
@@ -73,7 +74,7 @@ holder_pid=""
 
 docker exec -i "$container" pg_restore --list < "$work/database.dump" > /dev/null ||
   die "the written dump is not readable"
-(cd "$work" && sha256sum database.dump roles.sql data.tsv schema.txt migrations.txt manifest.txt > SHA256SUMS)
+(cd "$work" && sha256sum database.dump roles.sql database.txt data.tsv schema.txt migrations.txt manifest.txt > SHA256SUMS)
 mv "$work" "$final"
 chmod -R a-w "$final"
 echo "$final"

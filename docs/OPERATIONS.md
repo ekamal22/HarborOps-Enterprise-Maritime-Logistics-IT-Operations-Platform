@@ -167,7 +167,7 @@ The backup user must be a superuser or hold `BYPASSRLS`, because the incident ta
 1. Stop the API and worker that use the lost or damaged database. Leave its volume untouched for investigation; nothing here deletes or overwrites it.
 2. Choose the newest backup and take the recorded `SHA256SUMS` hash.
 3. Build the PostgreSQL and API images from the revision in `manifest.txt` (or a later one). Create an isolated network.
-4. Export `RESTORE_DB_PASSWORD`, `HARBOROPS_API_DB_PASSWORD`, `HARBOROPS_WORKER_DB_PASSWORD`, `HARBOROPS_M10_CORRECTION_PROOF_KEY` and, when used, `HARBOROPS_M12_EXPORT_PROOF_KEY` and `HARBOROPS_PROJECTOR_DB_PASSWORD` from the secret store. Never pass them as arguments.
+4. Provide the secrets as files in a directory passed with `--secrets-dir` (`db_password`, `api_db_password`, `worker_db_password`, `m10_proof_key` and, when used, `m12_proof_key` and `projector_db_password`), or as the shell variables `RESTORE_DB_PASSWORD`, `HARBOROPS_API_DB_PASSWORD`, `HARBOROPS_WORKER_DB_PASSWORD`, `HARBOROPS_M10_CORRECTION_PROOF_KEY`, `HARBOROPS_M12_EXPORT_PROOF_KEY` and `HARBOROPS_PROJECTOR_DB_PASSWORD`. Never pass them as arguments. The scripts give no container a secret in its configuration: a created target reads its password from the volume `<new-name>-secret`, which holds it for as long as the target exists, and the migrator receives the values on standard input.
 5. Restore and verify:
 
 ```bash
@@ -184,7 +184,9 @@ bash scripts/m19/db-verify-roles.sh --target <new-name>
 
 - Checksum failure: nothing was created. Use another backup and keep the damaged one for investigation.
 - `pg_restore` failure or an interrupted restore: the load is one transaction, so the target stays empty. Fix the cause and run the same command without `--create`.
-- Failure after the load (provisioning or verification): the target is not empty and is not reused. Remove that new container and volume by name and restore again. Do not use a target that failed verification.
+- Failure after the load (provisioning or verification): the target is not empty and is not reused. Remove that new container and its `-data` and `-secret` volumes by name and restore again. Do not use a target that failed verification.
+
+A database dump carries neither database privileges nor database settings. Always restore with `--migrator-image`, which re-applies role provisioning; the closing verification compares the database owner, privileges and settings with the backup and fails on any difference. A difference that provisioning does not re-create has to be applied by hand and then verified with `db-verify.sh`.
 
 The scripts refuse an existing container or volume name with `--create`, a container without the `ho.harborops.restore-target` label or with an unlabelled volume, a non-empty database and any name starting with `harborops`.
 

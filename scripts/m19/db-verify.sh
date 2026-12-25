@@ -28,6 +28,8 @@ compare() {
     failed=1
   fi
 }
+compare "database owner, privileges and settings" "$(cat "$backup/database.txt")" \
+  "$(psql_in "$target" "$user" "$database" < "$M19_DIR/sql/database-privileges.sql")"
 compare "migration history" "$(cat "$backup/migrations.txt")" \
   "$(migration_history "$target" "$user" "$database")"
 compare "row counts and content hashes" "$(cat "$backup/data.tsv")" \

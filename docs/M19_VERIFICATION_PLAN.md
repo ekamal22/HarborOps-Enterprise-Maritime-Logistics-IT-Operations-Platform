@@ -59,6 +59,8 @@ The rehearsal discovers migrations, tables, columns, functions and triggers from
 | X11 | Restored port coordinates, their pair and range rule, and audit entries that name the changed fields without values | M19-04 | NFR-003, NFR-011 |
 | X12 | Restored report members stay tied to their report and shipment without foreign keys: a member of a missing report or shipment is rejected, and deleting a report takes its members | M19-04 | NFR-011 |
 | S01 | No database password or verifier key in backup content or logs | M19-03 | NFR-003 |
+| S02 | No secret appears in the configuration of any container a restore starts, or in the target log | M19-03 | NFR-003 |
+| N16 | A changed database privilege, which no dump carries, fails verification | M19-04 | NFR-003, NFR-011 |
 | N01 to N04 | Corrupted dump, truncated dump, substituted backup and missing role are rejected; targets stay absent or empty | M19-03 | NFR-011, NFR-012 |
 | N05 | Non-empty, existing, unlabelled, reserved-name and unowned-volume targets are refused, as is a backup user that cannot bypass row level security | M19-03 | NFR-012 |
 | N06 to N10 | Tampered row, orphan row (including report members that have no foreign key), extra grant, disabled trigger and missing role are detected | M19-04 | NFR-003, NFR-011 |

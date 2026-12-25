@@ -43,6 +43,37 @@ These three folders are sealed and read-only in `archives\m14-merged-branch-targ
 
 `web/src/incidents` (M18): pressing "Load more incidents" while a refresh is still loading uses the previous cursor, so the list can show a new first page followed by an old second page with rows missing between them. No M18 product code was changed here.
 
+## Review fixes
+
+A fresh-context AI review of `78d1807d`, delegated by the user, found nothing blocking and nine findings (`E:\HarborOps-Verification\program\reviews\M14_REVIEW.md`). It is not an external or signed review and not an acceptance of G14.
+
+| Finding | Disposition | Shown by |
+| --- | --- | --- |
+| F1 package notices missing from the bundle | Fixed. `third-party-notices.txt` ships with the ISC texts and the production build fails without them | `third-party-notices.test.mjs`, map journey |
+| F2 notice denied showing transport status | Fixed. Notice, route detail and API contract say the statuses are recorded values, not live status, in English and Turkish | web test, `notice-denies-status` mutation, map journey with an `Underway` voyage |
+| F3 audit function rewrite barely tested | Fixed. The upgrade test compares the whole definition, owner and grants, both ways, and the stop on an unexpected definition | `RouteMapHttpTests`, `audit-drops-status` and `unexpected-definition-accepted` mutations |
+| F4 precision limit bypassed by rounding | Fixed. Decimal places are counted on the number as sent | `GeoPolicyTests`, `precision-check-removed` mutation |
+| F5 no green baseline, controls missing | Fixed. The run stops unless the unmodified copy passes; nine controls added | `m14-mutation-core.test.mjs` |
+| F6 weak assertions | Fixed. Voyage cap exercised, foreign port reference expects 404, lost session case first sees a marker, coordinate audit names allowed for port updates only | `RouteMapHttpTests`, `AuditHardeningTests`, map journey, `voyage-cap-removed` mutation |
+| F7 downgrade guard could race a write | Fixed with an exclusive table lock before the check | concurrent write case, `downgrade-lock-removed` mutation |
+| F8 too many tab stops, page scrolling blocked | Fixed. One tab stop for the drawing and one per list; plain wheel and vertical touch scroll the page | web tests, map journey |
+| F9 document statements | Corrected. A change of organization in another tab still leaves an error with Retry until reload; that behaviour is described, not changed. `rehearsal-14-incidents` also ran with two M14 documents modified | as implemented document, this record |
+
+Not changed: the React licence notice is also absent from the bundle; that predates M14 and is outside its scope.
+
+Targeted results, all rehearsals:
+
+| Check | Source | Result |
+| --- | --- | --- |
+| Web tests, production build with the notice check, mutation rule tests | `7c7acc13` | 60 of 60, passed, 2 of 2 |
+| `RouteMapHttpTests`, `AuditHardeningTests`, `MigrationSnapshotTests`, `M18MigrationTests` | `7c7acc13` | 17 of 17 |
+| `GeoPolicyTests`, as the mutation baseline | `7c7acc13` | 30 of 30 |
+| Mutation controls | `7c7acc13` | 22 of 23 killed; `analyst-may-write` survived because it changed a policy that reference writes do not consult |
+| `analyst-may-write`, aimed at the reference store | `2286e615` | MUTATION_RESULT |
+| Map journeys, internal-only network | `7c7acc13` | Firefox 6 of 6, WebKit 6 of 6, Chromium 4 of 6: the synthesized touch swipe did not scroll without touch emulation |
+| Map journeys with a control swipe, internal-only network | `2286e615` | OFFLINE_RESULT |
+| Map journeys with the previous interaction code put back, Chromium | `2286e615` | REVERSE_RESULT |
+
 # First campaign, before the merge
 
 The rest of this document records the only full campaign, run on `main` at `72251f53` plus M14. It is history, not evidence for the merged code.

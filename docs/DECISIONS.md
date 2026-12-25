@@ -200,3 +200,14 @@ M10-L01 through M10-L14 were approved with modifications to **L07** and **L14**,
 **L14:** Ordinary API-role direct correction INSERT is no longer authorized as the target contract. The replacement constrained database operation must validate live authority and nonforgeable request provenance, even against a database-credential-only attacker who can read session IDs. Worker and projector rights stay restricted. Existing M16 audit and M9 operational boundaries remain unchanged.
 
 The [targeted remediation plan](M10_G10_L07_L14_REMEDIATION_PLAN.md) specified executable safeguards. [Final remediation evidence](M10_G10_FINAL_MERGE_READINESS_20261107.md) and [G10 closure](M10_G10_GATE_CLOSURE_20261107.md) establish S01 and S25 conformance and accepted integration in PR #28. The policy selection alone was not test proof; its implemented controls were separately verified. No deployment or release is authorized.
+
+## M23 interface policies, delegated decision 2026-12-25
+
+Recorded under the delegated program authorization dated 2026-12-24. These are presentation rules, not additions to the D-001 through D-008 ledger, and they change no API contract, quota or authorization. This is not an independent review or a G23 acceptance. Details are in the [interface system](M23_INTERFACE_SYSTEM.md).
+
+- **M23-P01 navigation:** the modules of an organization stay on one page behind a section list. No router was added, because drafts and open records then survive navigation.
+- **M23-P02 failure text:** the interface shows server wording only if both languages have it. Otherwise the error code or status decides the text.
+- **M23-P03 unanswered requests:** a transport failure, 502, 503 or 504 proves nothing about access, so a background check that meets one keeps the open workspace. Every 401, 403, changed role and other failure still closes it.
+- **M23-P04 no automatic repetition:** an error never causes a repeated request. When the service answers again after a lost connection, the open organization is checked once.
+- **M23-P05 support reference:** the `X-Correlation-ID` of a 5xx answer is shown until dismissed (NFR-005). It is a random value that contains no user or tenant data.
+- **M23-P06 drafts:** text and codes entered for one incident are cleared when another is opened, and the observed status is cleared after each recorded observation.

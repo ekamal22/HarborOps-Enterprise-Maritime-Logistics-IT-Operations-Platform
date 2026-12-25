@@ -64,10 +64,10 @@ public sealed class ReferenceDataHttpTests
         return await client.SendAsync(request);
     }
 
-    internal static async Task Login(HttpClient client, string email)
+    internal static async Task Login(HttpClient client, string email, string password = Password)
     {
         using var response = await Send(client, HttpMethod.Post, "/api/v1/auth/login",
-            new { email, password = Password });
+            new { email, password });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 

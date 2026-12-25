@@ -115,7 +115,7 @@ public static class AuthenticationEndpoints
             try
             {
                 if (!await store.DisableSelfAsync(session.UserId, input.Password,
-                        ctx.Items["CorrelationId"]!.ToString()!, ct))
+                        ctx.Items["CorrelationId"]!.ToString()!, ct, session.SessionId))
                     return Failure(ctx, 403, "confirmation_failed", "Password confirmation failed");
             }
             catch (LastActiveAdministratorException)
@@ -125,6 +125,6 @@ public static class AuthenticationEndpoints
             }
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("confirm-password");
     }
 }

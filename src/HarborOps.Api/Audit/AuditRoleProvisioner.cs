@@ -14,6 +14,11 @@ public static class AuditRoleProvisioner
     {
         var apiSecret = configuration["AuditRoles:ApiPassword"];
         var workerSecret = configuration["AuditRoles:WorkerPassword"];
+        // The values shipped in .env.example are public and must never become credentials.
+        if (new[] { apiSecret, workerSecret, new NpgsqlConnectionStringBuilder(
+                database.Database.GetDbConnection().ConnectionString).Password }
+            .Any(secret => secret?.StartsWith("replace-with-", StringComparison.OrdinalIgnoreCase) == true))
+            throw new InvalidOperationException("Replace the example database passwords before migrating");
         if (string.IsNullOrEmpty(apiSecret) && string.IsNullOrEmpty(workerSecret))
             return; // Existing offline migration/test environments can provision roles separately.
         if (string.IsNullOrWhiteSpace(apiSecret) || string.IsNullOrWhiteSpace(workerSecret) ||

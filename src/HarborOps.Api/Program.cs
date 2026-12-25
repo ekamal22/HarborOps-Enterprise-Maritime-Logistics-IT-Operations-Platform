@@ -36,6 +36,9 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
+// Every accepted body is a small JSON document. This matches the bundled proxy's
+// limit, so the direct API port is no longer larger than the proxied one.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
 var isMaintenanceCommand = args.Any(arg => arg is
     "--migrate" or "--account-cli" or "--organization-cli" or "--source-cli");
 var m17Enabled = !isMaintenanceCommand && builder.AddM17Telemetry();

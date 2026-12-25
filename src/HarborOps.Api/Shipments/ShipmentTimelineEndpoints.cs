@@ -169,6 +169,10 @@ public static class ShipmentTimelineEndpoints
             }
 
             var view = await store.ReadBoundedAsync(org, shipment, ct, limit, cursor?.Last);
+            // The read runs after the first check. Authorize again so that access revoked
+            // in between releases nothing, not even whether the shipment exists.
+            denied = await Guard(ctx, orgs, org, OrganizationPermission.ViewShipmentData, ct);
+            if (denied is not null) return denied;
             if (view is null) return Fail(ctx, 404, "resource_not_found");
             if (snapshot is not null && snapshot.Digest != view.State.InputDigest ||
                 cursor is not null && cursor.Digest != view.State.InputDigest)
@@ -193,7 +197,7 @@ public static class ShipmentTimelineEndpoints
                 correctionGeneration = view.CorrectionGeneration,
                 materializationStale = view.MaterializationStale
             });
-        });
+        }).RequireRateLimiting("shipment-query");
 
         routes.MapGet("/tracking-projection", async (string organizationId, string shipmentId,
             HttpContext ctx, OrganizationStore orgs, ShipmentTimelineStore store,
@@ -205,6 +209,8 @@ public static class ShipmentTimelineEndpoints
             var denied = await Guard(ctx, orgs, org, OrganizationPermission.ViewShipmentData, ct);
             if (denied is not null) return denied;
             var view = await store.ReadBoundedAsync(org, shipment, ct, pageSize: 0);
+            denied = await Guard(ctx, orgs, org, OrganizationPermission.ViewShipmentData, ct);
+            if (denied is not null) return denied;
             if (view is null) return Fail(ctx, 404, "resource_not_found");
             return Results.Ok(new
             {
@@ -223,7 +229,7 @@ public static class ShipmentTimelineEndpoints
                 materializationStale = view.MaterializationStale,
                 materializedAtUtc = view.MaterializedAtUtc
             });
-        });
+        }).RequireRateLimiting("shipment-query");
 
         routes.MapPost("/tracking-projection/rebuild", async (string organizationId,
             string shipmentId, HttpContext ctx, IAntiforgery anti, OrganizationStore orgs,

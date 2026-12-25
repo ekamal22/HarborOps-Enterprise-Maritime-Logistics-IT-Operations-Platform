@@ -25,7 +25,9 @@ private="$root/private"
 mkdir -p "$evidence/trx" "$root/cache/tmp" "$root/cache/npm" "$root/cache/nuget" "$root/cache/dotnet-home" "$private"
 export TMPDIR="$root/cache/tmp" TMP="$root/cache/tmp" TEMP="$root/cache/tmp" npm_config_cache="$root/cache/npm"
 lock=/e/HarborOps-Verification/program/locks/heavy
-pg=ho-base-pg
+# Container, project and holder name. Each workstream sets its own.
+prefix="${HARBOROPS_VERIFICATION_PREFIX:-ho-base}"
+pg="$prefix-pg"
 sdk_image=mcr.microsoft.com/dotnet/sdk:10.0
 browser_image=mcr.microsoft.com/playwright:v1.64.1-noble
 # Cases whose outcome depends on how much the shared database already holds. Each
@@ -42,7 +44,7 @@ take_lock() {
   [[ "$have_lock" == 1 ]] && return 0
   until mkdir "$lock" 2>/dev/null; do sleep 30; done
   have_lock=1
-  echo "ho-base $(date -Iseconds) $1" > "$lock/holder"
+  echo "$prefix $(date -Iseconds) $1" > "$lock/holder"
 }
 drop_lock() {
   [[ "$have_lock" == 1 ]] || return 0
@@ -60,9 +62,9 @@ step() {
   echo "$(date -Iseconds) end $label exit=$rc seconds=$((SECONDS-start))"
   return "$rc"
 }
-remove_incidents() { docker rm -f -v ho-base-g18-api ho-base-g18-web >/dev/null 2>&1 || true; }
+remove_incidents() { docker rm -f -v "$prefix-g18-api" "$prefix-g18-web" >/dev/null 2>&1 || true; }
 remove_pg() { remove_incidents; docker rm -f -v "$pg" >/dev/null 2>&1 || true; }
-compose() { docker compose -p ho-base -f "$repo/compose.baseline.verify.yaml" "$@"; }
+compose() { docker compose -p "$prefix" -f "$repo/compose.baseline.verify.yaml" "$@"; }
 stack_started=0
 remove_stack() {
   [[ "$stack_started" == 1 ]] || return 0
@@ -86,7 +88,7 @@ start_pg() {
   return 1
 }
 sdk() {
-  docker run --rm --name ho-base-sdk --ulimit core=0 --network "container:$pg" \
+  docker run --rm --name "$prefix-sdk" --ulimit core=0 --network "container:$pg" \
     -v "$repo:/src" -v "$root:/cache" -v "$evidence:/evidence" -w /src \
     -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e NUGET_PACKAGES=/cache/cache/nuget/packages \
     -e NUGET_HTTP_CACHE_PATH=/cache/cache/nuget/http -e DOTNET_CLI_HOME=/cache/cache/dotnet-home \
@@ -108,7 +110,7 @@ stage_build() {
   take_lock build
   step preflight bash -c 'git rev-parse HEAD; git status --porcelain; node --version; npm --version; docker version; docker compose version'
   step database start_pg
-  step build sdk "dotnet restore HarborOps.sln && dotnet build HarborOps.sln -c Release --no-restore -warnaserror"
+  step build sdk "dotnet restore HarborOps.sln --locked-mode && dotnet build HarborOps.sln -c Release --no-restore -warnaserror"
   step nuget-advisories sdk "dotnet list HarborOps.sln package --vulnerable --include-transitive > /evidence/nuget-vulnerable.txt 2>&1 && ! grep -Eiq 'has the following vulnerable packages|NU1900|NU1301|Unable to load the service index' /evidence/nuget-vulnerable.txt"
 }
 stage_web() {
@@ -158,6 +160,7 @@ stage_browsers() {
   remove_pg
   stack_started=1
   step compose-up compose up -d --build --wait --wait-timeout 300 || return 1
+  step web-nonroot web_nonroot || return 1
   step accounts provision_accounts || return 1
   step organizations bootstrap_organizations || return 1
   step browser-dependencies docker run --rm -v "$repo:/repo" -w /repo/tests/browser "$browser_image" npm ci --no-audit --no-fund || return 1
@@ -183,6 +186,15 @@ stage_browsers() {
   step compose-logs compose logs --no-color --timestamps
   remove_stack
   return "$failed"
+}
+# The web container must run entirely as an unprivileged user on a read-only filesystem.
+web_nonroot() {
+  local web="$prefix-web-1" uid
+  uid="$(docker exec "$web" id -u)" && [[ "$uid" != 0 ]] || return 1
+  docker top "$web" -eo uid,pid,args
+  docker top "$web" -eo uid,pid,args | awk 'NR>1 && $1==0 {root=1} END {exit root}' || return 1
+  docker inspect --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}}' "$web" | tee /dev/stderr |
+    grep -qx 'true \[ALL\]'
 }
 provision_accounts() {
   local entry email display
@@ -215,7 +227,7 @@ bootstrap_organizations() {
 }
 # The G10 fixture runs on the host because it also drives the database container.
 m10_fixtures() {
-  COMPOSE_FILE="$repo/compose.baseline.verify.yaml" G16_PROJECT=ho-base G16_API_BASE=http://127.0.0.1:8191 \
+  COMPOSE_FILE="$repo/compose.baseline.verify.yaml" G16_PROJECT="$prefix" G16_API_BASE=http://127.0.0.1:8191 \
     HARBOROPS_BROWSER_BASE_URL=http://localhost:5191 HARBOROPS_VERIFICATION_ROOT="$private" \
     node scripts/prepare-m10-browser-fixtures.mjs &&
     cp "$private/evidence/g10-browser-fixture.json" "$evidence/g10-browser-fixture.json"
@@ -223,7 +235,7 @@ m10_fixtures() {
 # The browser shares the web container's network namespace.
 browser() {
   # Session state stays in the private folder, outside the evidence set.
-  docker run --rm --ipc=host --network "container:ho-base-web-1" -v "$repo:/repo" -w /repo/tests/browser \
+  docker run --rm --ipc=host --network "container:$prefix-web-1" -v "$repo:/repo" -w /repo/tests/browser \
     -v "$private:/e/private" -e HARBOROPS_VERIFICATION_ROOT=/e/private -e HARBOROPS_SOURCE_SHA \
     -e HARBOROPS_BROWSER_BASE_URL=http://localhost -e HARBOROPS_TEST_USER_PASSWORD \
     -e HARBOROPS_M3_FIXTURES=1 -e HARBOROPS_M4_FIXTURES=1 -e HARBOROPS_M5_FIXTURES=1 \
@@ -235,7 +247,7 @@ browser() {
 restart_api() {
   compose restart api >/dev/null
   for _ in $(seq 1 60); do
-    docker exec ho-base-web-1 wget -q -O /dev/null http://127.0.0.1/api/v1/system/baseline && break
+    docker exec "$prefix-web-1" wget -q -O /dev/null http://127.0.0.1/api/v1/system/baseline && break
     sleep 1
   done
 }
@@ -275,7 +287,7 @@ run_browsers() {
 # browser specifications exercise. Database, API, web preview and browsers share
 # one network namespace; the fixture and sessions stay in the private folder.
 incident_seed() {
-  docker run --rm --name ho-base-sdk --ulimit core=0 --network "container:$pg" \
+  docker run --rm --name "$prefix-sdk" --ulimit core=0 --network "container:$pg" \
     -v "$repo:/src" -v "$root:/cache" -v "$evidence:/evidence" -v "$private:/g18-private" -w /src \
     -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e NUGET_PACKAGES=/cache/cache/nuget/packages \
     -e DOTNET_CLI_HOME=/cache/cache/dotnet-home -e HOME=/cache/cache/dotnet-home -e TMPDIR=/cache/cache/tmp \
@@ -291,14 +303,14 @@ fixture_field() {
 }
 incident_services() {
   remove_incidents
-  docker run -d --name ho-base-g18-api --network "container:$pg" -v "$repo:/src:ro" \
+  docker run -d --name "$prefix-g18-api" --network "container:$pg" -v "$repo:/src:ro" \
     -w /src/src/HarborOps.Api/bin/Release/net10.0 \
     -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_URLS=http://127.0.0.1:8080 \
     -e ConnectionStrings__HarborOps="$(fixture_field apiConnection)" -e Identity__AllowInsecureLoopbackHttp=true \
     -e Identity__KeyRingPath=/tmp/keys -e M10CorrectionProof__Key="$(fixture_field correctionKey)" \
     -e M12ExportProof__Key="$(fixture_field exportKey)" -e M18__EnableIncidents=true -e M18__RequestsPerMinute=600 \
     "$sdk_image" dotnet HarborOps.Api.dll >/dev/null
-  docker run -d --name ho-base-g18-web --network "container:$pg" -v "$repo:/repo:ro" node:24-bookworm-slim bash -c \
+  docker run -d --name "$prefix-g18-web" --network "container:$pg" -v "$repo:/repo:ro" node:24-bookworm-slim bash -c \
     'set -e; mkdir /tmp/w; cd /repo/web; tar --exclude=node_modules --exclude=dist -cf - . | tar -xf - -C /tmp/w
      cd /tmp/w; npm ci --no-audit --no-fund; VITE_M18_ENABLED=true npx vite build
      exec npx vite preview --host 127.0.0.1 --port 15183 --strictPort' >/dev/null
@@ -306,10 +318,10 @@ incident_services() {
 }
 incident_ready() {
   for _ in $(seq 1 120); do
-    docker exec ho-base-g18-web node -e 'fetch("http://127.0.0.1:15183/health/ready").then(()=>fetch("http://127.0.0.1:8080/health/ready")).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' && return 0
+    docker exec "$prefix-g18-web" node -e 'fetch("http://127.0.0.1:15183/health/ready").then(()=>fetch("http://127.0.0.1:8080/health/ready")).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' && return 0
     sleep 2
   done
-  docker logs ho-base-g18-web; docker logs ho-base-g18-api
+  docker logs "$prefix-g18-web"; docker logs "$prefix-g18-api"
   return 1
 }
 run_incidents() {
@@ -317,7 +329,7 @@ run_incidents() {
   rm -rf "$out"; mkdir -p "$out"
   for engine in chromium firefox webkit; do
     # The sign-in limiter is in memory, so each engine gets a fresh API process.
-    docker restart ho-base-g18-api >/dev/null
+    docker restart "$prefix-g18-api" >/dev/null
     incident_ready || return 1
     docker run --rm --ipc=host --network "container:$pg" -v "$repo:/repo" -w /repo/tests/browser \
       -v "$private:/g18-private" -v "$out:/out" \
@@ -334,7 +346,7 @@ run_incidents() {
       (cd "$private/g18/artifacts-$engine" && find . -type f \( -name '*.png' -o -name '*.md' \) -exec cp --parents {} "$out" \;)
     fi
   done
-  docker logs ho-base-g18-api > "$evidence/incidents-api.log" 2>&1
+  docker logs "$prefix-g18-api" > "$evidence/incidents-api.log" 2>&1
   return "$failed"
 }
 stage_incidents() {

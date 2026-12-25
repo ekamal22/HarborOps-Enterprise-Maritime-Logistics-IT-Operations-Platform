@@ -146,11 +146,44 @@ public sealed class M13ConcurrentAcceptanceTests
     public Task RealisticSkewed170kShipmentTenantIsRefusedAsOverCapacityWithoutTimeouts() =>
         RunRealisticTenantAsync(170_000, builders: 4, expectReports: false);
 
-    private static async Task RunRealisticTenantAsync(int shipments, int builders, bool expectReports)
+    // Reports of one tenant must not depend on how much data other tenants hold. The
+    // same tenant, load and assertions as above, beside two larger tenants.
+    [ExclusiveM13PostgresFact]
+    public Task RealisticTenantBesideLargerNeighboursStillAdmitsFourOfEightBuilders() =>
+        RunRealisticTenantAsync(40_000, builders: 8, expectReports: true, neighbours: [85_000, 85_000]);
+
+    private static async Task SeedNeighbourAsync(string adminConnection,
+        ReferenceDataHttpTests.ApiFactory factory, int shipments)
+    {
+        var f = await ReferenceDataHttpTests.Setup(factory);
+        using var admin = f.Admin;
+        using var manager = f.Manager;
+        using var analyst = f.Analyst;
+        var seed = await AssignmentHttpTests.Seed(f);
+        await using var sql = new NpgsqlConnection(adminConnection);
+        await sql.OpenAsync();
+        Guid origin, destination, actor;
+        await using (var template = new NpgsqlCommand(
+            "SELECT origin_port_id,destination_port_id,changed_by_user_id FROM shipments WHERE id=@id", sql))
+        {
+            template.Parameters.AddWithValue("id", seed.Shipment);
+            await using var row = await template.ExecuteReaderAsync();
+            Assert.True(await row.ReadAsync());
+            (origin, destination, actor) = (row.GetGuid(0), row.GetGuid(1), row.GetGuid(2));
+        }
+        var seeded = await RealisticTenantFixture.SeedAsync(
+            sql, f.A, origin, destination, actor, shipments);
+        Console.WriteLine($"G13_NEIGHBOUR shipments={shipments} seed_ms={seeded.Milliseconds}");
+    }
+
+    private static async Task RunRealisticTenantAsync(int shipments, int builders, bool expectReports,
+        int[]? neighbours = null)
     {
         const string password = "Synthetic-reference-integration-passphrase-123";
         var roles = await M10RuntimeIdentityTests.ProvisionAsync();
         using var seedFactory = new ReferenceDataHttpTests.ApiFactory(roles.Admin);
+        foreach (var size in neighbours ?? [])
+            await SeedNeighbourAsync(roles.Admin, seedFactory, size);
         var f = await ReferenceDataHttpTests.Setup(seedFactory);
         using var admin = f.Admin;
         using var seedManager = f.Manager;

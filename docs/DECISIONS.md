@@ -160,6 +160,13 @@ The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-
 - **Confidentiality.** Backups contain password hashes, session and credential digests and tenant data. They are not encrypted by the scripts and must stay on access-restricted E-drive or equivalent storage.
 - **Not covered.** Host or disk loss (no off-host copy is made), monitoring data (Prometheus, Tempo, Grafana), production deployment, high availability and point-in-time recovery. No scheduler is installed; meeting the RPO requires the daily backup to be scheduled by whoever operates the stack.
 
+## D-005 amendment 1 and final G13 limits, delegated decision 2026-12-25
+
+Made by the implementer under advance authority to decide conservatively; not an independent review or a G13 acceptance, and open to reversal at the gate decision. D-005 was approved on 2026-11-08, Option A, as `m13-kpi-v1` ([approval](M13_D005_POLICY_APPROVAL_20261108.md)); the table below predates that record's return to this tree.
+
+- **Item 8, consistency:** a report is computed by one statement of a READ COMMITTED transaction, with its evaluation instant taken after the admission wait. See [amendment 1](M13_D005_AMENDMENT_1_20261225.md).
+- **Limits:** at most 1,000,000 live report members per tenant (four live reports of at most 250,000). Idle cleanup stays off by default. The targets for idle removal and for a backlog alert are recorded as NOT MET. See the [open conditions record](G13_OPEN_CONDITIONS_20261225.md).
+
 ## Milestone decisions (accepted and open)
 
 | ID | Decision required | Default hypothesis | Required before |

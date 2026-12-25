@@ -47,7 +47,7 @@ Any missing sample, unexpected status, wrong content, missing audit record, dupl
 | E4, E6, E7, E8 | Oldest first; cap refused then released; leases recovered after a kill; no dead letter | exact | NFR-004, D-006 |
 | I1-I3 | Intake accepted, redelivery returns the first receipt, p95 | 0 wrong, 1 s | FR-008, engineering target |
 | P1, P2 | Projections correct, pace | 0 wrong, 2.5/s | FR-009, engineering target |
-| Q1 | The claim reads fewer buffers with the M21 index, same rows | fewer | NFR-010 |
+| Q1 | The claim walks the M21 index without a sort and reads fewer buffers than without it, same rows | ordered scan, fewer | NFR-010 |
 | R* | Resource samples cover each stage; peak memory of API, worker, PostgreSQL; no crash | 1, 0.5, 3 GiB | engineering targets |
 
 Only the search p95 limit comes from an accepted requirement. The engineering targets were chosen for this milestone and are recorded as a delegated decision in [DECISIONS](DECISIONS.md). Missing one fails the run. It stays a recorded FAIL and is not adjusted after the measurement.
@@ -66,7 +66,20 @@ node scripts/g21/run.mjs --profile full --evidence E:/HarborOps-Verification/g21
 
 Allow about 60 minutes on an idle machine. The exit code is 0 only for a pass. `status.json` in the evidence directory names the current stage. The run writes the raw samples, plans, logs, `verdict.json` and `report.md`, hashes and archives them, marks them read-only and removes its own containers and volumes. Recompute the verdict from the raw files with `node scripts/g21/evaluate.mjs <evidence-directory>`. Use `--profile rehearsal` for a functional check of about six minutes.
 
-@@PLANS@@
+## Bottleneck fixed before the measurement
+
+The worker claims the oldest due event of a tenant while it holds that tenant's lock. No index matched that order, so every claim read and sorted the tenant's whole backlog. The query that looks for tenants with due work also read every due row of every tenant on each poll.
+
+Migration `20261225130000_M21TrackingClaimOrder` adds the partial index `ix_m21_work_claim_order` on (organization, creation time, receipt). The tenant query now asks whether a due row exists instead of removing duplicates from all of them. Both return the same rows as before, and `M21TrackingClaimOrderTests` checks order, delayed retries, expired leases and paging.
+
+Plans on 40,000 settled and 15,900 due events (9,500 in one tenant), PostgreSQL 16.15. Buffers are the evidence. The machine was shared, so times are only indicative:
+
+| Statement | Before | After |
+| --- | --- | --- |
+| Claim one event | 284 buffers, sorts 9,500 rows | 5 buffers, ordered index scan, no sort |
+| Find tenants with due work | 1,156 buffers, full table scan | 61 buffers, one index probe per tenant |
+
+Two details matter for later changes. PostgreSQL does not use the index order when the index predicate lists the claimable states, because it cannot derive that list from the claim's OR condition. The predicate therefore excludes the settled states. And the new tenant query needs the index: without it, it read 18,874 buffers. The runner repeats the claim comparison at a backlog of 9,500 and also stores the real plans of the search statements after the last timed stage.
 
 ## Known limits, from the source
 

@@ -65,6 +65,18 @@ test("no English server wording without a translation reaches the page", () => {
   for (const text of Object.values(CODE_TEXT)) catalogued(text, "CODE_TEXT");
 });
 
+test("every label the server sends for display has a Turkish text", () => {
+  const policy = read("src/HarborOps.Domain/Reporting/OperationalKpiPolicy.cs");
+  const definitions = [...policy.matchAll(/new\("K\d\d", "([^"]+)", "[A-Z_]+", (?:"D\d\d"|null), "([^"]+)"\)/g)];
+  assert.ok(definitions.length >= 12, "KPI definitions were not found");
+  for (const [, label, description] of definitions) { catalogued(label, "KPI"); catalogued(description, "KPI"); }
+  const text = read("src/HarborOps.Infrastructure/Notifications/NotificationStore.cs");
+  const start = text.indexOf("class NotificationText");
+  const labels = [...text.slice(start, text.indexOf("\n}", start)).matchAll(/=> "([A-Z][^"]+)"/g)];
+  assert.ok(labels.length >= 6, "notification texts were not found");
+  for (const [, label] of labels) catalogued(label, "notification");
+});
+
 test("a failed request says what the status means, not that something went wrong", () => {
   assert.equal(requestErrorText(401, "anything"), SESSION_EXPIRED_TEXT);
   assert.equal(requestErrorText(503, "dependency_unavailable", "Database temporarily unavailable"), UNAVAILABLE_TEXT);

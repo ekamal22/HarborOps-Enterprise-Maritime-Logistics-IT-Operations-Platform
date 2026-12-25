@@ -27,8 +27,8 @@ const exception = { id: EXCEPTION, organizationId: ORG, shipmentId: SHIPMENT, ru
   thresholdAtUtc: at, firstDetectedAtUtc: at, lastEvaluatedAtUtc: at, resolvedAtUtc: null, version: 1,
   evidence: { rulePolicyVersion: "m11-v1", trackingInputDigest: "a".repeat(64), trackingInputRevision: 1, correctionGeneration: 0 } };
 const notification = { id: id("a", 1), shipmentId: SHIPMENT, exceptionId: EXCEPTION, eventType: "ExceptionOpened", ruleCode: "ArrivalScheduleOverdue",
-  title: "Planned arrival is overdue", eventLabel: "Exception opened", createdAtUtc: at, readAtUtc: null, acknowledgedAtUtc: null, state: "Unread", version: 1 };
-const definition = (code, label, denominatorCode = null) => ({ code, label, sourceClass: "Operational", denominatorCode, description: "Recorded shipments" });
+  title: "Planned arrival overdue; physical arrival unconfirmed", eventLabel: "Exception opened", createdAtUtc: at, readAtUtc: null, acknowledgedAtUtc: null, state: "Unread", version: 1 };
+const definition = (code, label, denominatorCode = null) => ({ code, label, sourceClass: "Operational", denominatorCode, description: "Active records other than Completed or Cancelled" });
 export const incident = (key, n, title) => ({ id: key, title, serviceCode: "api", severity: n === 1 ? "SEV-1" : "SEV-4", state: "Monitoring",
   impactCode: n === 1 ? "partial_outage" : "none_reported", version: 5, updatedAtUtc: at, assignedTo: null, rootCauseCode: null });
 
@@ -72,8 +72,8 @@ export async function installApi(page, { role = "Manager", locale = "en", signed
     [`GET ${base}/shipments/${SHIPMENT}/events`]: () => ok({ items: [], nextCursor: null, eventCount: 0 }),
     [`GET ${base}/shipments/${SHIPMENT}/container-assignments`]: page_("assignments", []),
     [`GET ${base}/shipments/${SHIPMENT}/voyage-assignments`]: page_("assignments", []),
-    [`GET ${base}/analytics/catalog`]: () => ok({ policyVersion: "m13-kpi-v1", definitions: [definition("K01", "Shipments in scope"),
-      definition("K02", "Workflow distribution"), definition("K12", "Exception openings")] }),
+    [`GET ${base}/analytics/catalog`]: () => ok({ policyVersion: "m13-kpi-v1", definitions: [definition("K01", "Active shipments"),
+      definition("K02", "Workflow distribution"), definition("K12", "Exception occurrence openings")] }),
     [`GET ${base}/analytics/overview`]: () => ok({ policyVersion: "m13-kpi-v1", reportId: id("d", 1), reportToken: "token", fromUtc: at, beforeUtc: at,
       evaluatedAtUtc: at, expiresAtUtc: at, memberCount: 1, bucket: "day", originPortId: null, destinationPortId: null, voyageId: null, sourceKind: null,
       counts: [{ metricCode: "K01", dimension: "", bucketStartUtc: null, count: 1 }, { metricCode: "K02", dimension: "Booked", bucketStartUtc: null, count: 1 }] }),

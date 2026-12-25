@@ -264,7 +264,7 @@ export default function RouteMapWorkspace({ organizationId, onOpenShipment, onAc
               </li>)}
             </ul>
             {unknown.length > 0 && <>
-              <h5 className="mt-4 text-sm font-semibold">{t("Ports with unknown position")}</h5>
+              <h5 className={ui.h5 + " mt-4"}>{t("Ports with unknown position")}</h5>
               <ul className={ui.actions + " mt-2"} aria-label={t("Ports with unknown position")}>
                 {unknown.map(item => <li key={item.id}>
                   <button type="button" className={button} aria-pressed={selection?.kind === "port" && selection.id === item.id}
@@ -292,14 +292,14 @@ export default function RouteMapWorkspace({ organizationId, onOpenShipment, onAc
             <p>{route.origin.name} ({coordinates(route.origin)}) → {route.destination.name} ({coordinates(route.destination)})</p>
             <p className="text-amber-200">{t("Schematic and simulated")}</p>
             {route.voyages.length > 0 && <>
-              <h6 className="mt-3 font-medium">{t("Voyages on this route")}</h6>
+              <h6 className={ui.h6 + " mt-3"}>{t("Voyages on this route")}</h6>
               <ul className="mt-1 space-y-2">{route.voyages.map(item => <li key={item.id}>
                 <strong>{item.referenceCode}</strong> · {t("Recorded status")}: {t(item.voyageStatus)} · {provenance(item.sourceKind)}
                 <span className="block text-xs text-slate-400">{t("Planned departure")}: {planned(item.plannedDepartureAtUtc)} · {t("Planned arrival")}: {planned(item.plannedArrivalAtUtc)}</span>
               </li>)}</ul>
             </>}
             {route.shipments.length > 0 && <>
-              <h6 className="mt-3 font-medium">{t("Shipments on this route")}</h6>
+              <h6 className={ui.h6 + " mt-3"}>{t("Shipments on this route")}</h6>
               <ul className="mt-1 space-y-2">{route.shipments.map(item => <li key={item.id}>
                 <strong>{item.referenceCode}</strong> {item.displayName ?? ""} · {t("Recorded status")}: {t(item.workflowStatus)} · {provenance(item.sourceKind)}
                 <span className="block text-xs text-slate-400">{t("Planned departure")}: {planned(item.plannedDepartureAtUtc)} · {t("Planned arrival")}: {planned(item.plannedArrivalAtUtc)}</span>

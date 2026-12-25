@@ -40,7 +40,12 @@ const overflow = page => page.evaluate(() => {
   const root = document.documentElement;
   return Math.max(root.scrollWidth, document.body.scrollWidth) - root.clientWidth;
 });
+// The map is loaded on request only.
+const openMap = (page, t) => section(page, "route-map").getByRole("button", { name: t("Show route map") }).click();
 async function openDetails(page, t) {
+  await openMap(page, t);
+  await section(page, "route-map").getByRole("list", { name: t("Planned routes") }).getByRole("button").first().click();
+  await expect(page.getByTestId("map-detail")).toBeVisible();
   await section(page, "shipments").getByRole("button", { name: t("View shipment") }).click();
   await expect(section(page, "shipments").getByText(t("No resolved tracking events. Reconciliation may still be pending.")).or(
     section(page, "shipments").getByText(t("Shipment exceptions"))).first()).toBeVisible();
@@ -110,12 +115,14 @@ for (const locale of LOCALES) test.describe("in " + locale, () => {
     }
     await section(page, "incidents").getByRole("link", { name: t("Back to section list") }).click();
     await expect(list).toBeInViewport();
+    await expect(list.getByRole("link").first()).toBeFocused();
   });
 
   test("a failed list says so, offers a retry and never claims to be empty", async ({ page }, info) => {
     const overrides = Object.fromEntries(MODULES.map(([, , route]) => [routeName("GET", route), () => fail(503, "dependency_unavailable")]));
     overrides[routeName("GET", "/notifications/unread-count")] = () => fail(503, "dependency_unavailable");
     const api = await openManager(page, locale, overrides);
+    await openMap(page, t);
     const empty = ["No shipments match this filter.", "No incidents found", "No matching ports.", "No matching voyages.", "No ports are recorded for this organization.",
       "No notifications are available for this filter. This does not prove there are no exceptions."].map(t);
     for (const [id] of MODULES) {
@@ -305,8 +312,8 @@ for (const order of ["the page is requested during a refresh", "a refresh overta
 test("a drill from the KPI report names what it lists and opens the shipment", async ({ page }) => {
   await openManager(page);
   const kpis = section(page, "kpis");
-  await kpis.getByRole("button", { name: /Shipments in scope/ }).click();
-  await expect(kpis.getByRole("heading", { name: "Records counted in KPI Shipments in scope" })).toBeFocused();
+  await kpis.getByRole("button", { name: /Active shipments/ }).click();
+  await expect(kpis.getByRole("heading", { name: "Records counted in KPI Active shipments" })).toBeFocused();
   await expect(kpis.getByText("Exception members")).toHaveCount(0);
 });
 

@@ -186,7 +186,9 @@ public sealed class AuditResidualLimitTests
         using var accepted = await ReferenceDataHttpTests.Send(admin, HttpMethod.Patch, route,
             new { displayName = "Accepted", expectedVersion = version });
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
-        Assert.Equal(before + 1, await Scalar<long>("SELECT count(*) FROM audit_entries"));
+        // An accepted change writes two rows: the organization change and its account history event.
+        Assert.Equal(before + 2, await Scalar<long>("SELECT count(*) FROM audit_entries"));
+        Assert.Equal(1L, await OrganizationUpdates(fixture.A));
     }
 
     [Fact]

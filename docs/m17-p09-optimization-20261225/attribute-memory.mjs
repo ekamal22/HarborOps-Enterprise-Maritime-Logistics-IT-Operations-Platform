@@ -6,7 +6,8 @@
 // "probe":true loads the in-process probe and gives the breakdown by kind. The probe itself allocates and shifts the
 // garbage collector, so its totals are not comparable with an unmodified process. "probe":false loads nothing into the
 // process and reads only the container total from outside. With "maps":true it also reads the memory map the kernel
-// keeps for the process, still from outside, right after each total.
+// keeps for the process, still from outside, right after each total. "collections":true (with "probe":false) loads the
+// probe in its quiet variant, which only notes each garbage collection.
 // The probe assembly directory (built from ./probe) is given in HO_G17_PROBE_DIR. Every resource is named ho-g17-*.
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -78,9 +79,10 @@ class Session {
 async function startApi(row) {
   docker(["rm","-f","ho-g17-api"],{allowFailure:true});
   docker(["run","-d","--name","ho-g17-api","--network",net,"-p","127.0.0.1:"+port+":8080","--tmpfs","/tmp",
-    "-v","ho-g17-keys:/keys",...(row.probe?["-v",path.resolve(probe)+":/probe:ro"]:[]),
+    "-v","ho-g17-keys:/keys",...(row.probe||row.collections?["-v",path.resolve(probe)+":/probe:ro"]:[]),
     ...env({...apiEnvironment,...telemetryEnvironment(row.telemetry),
-      ...(row.probe?{DOTNET_STARTUP_HOOKS:"/probe/G17Probe.dll"}:{}),...row.env}),row.image]);
+      ...(row.probe||row.collections?{DOTNET_STARTUP_HOOKS:"/probe/G17Probe.dll"}:{}),
+      ...(row.collections?{G17_PROBE:"collections"}:{}),...row.env}),row.image]);
   await ready();
 }
 async function burst(route,cookie) {
@@ -158,7 +160,8 @@ try {
       if(row.maps)maps.push(processMib());
     }
     if(!row.probe) {
-      results.push({...row,container_peak_mib:Math.max(...totals),container_mib:totals,...(row.maps?{process_mib:maps}:{})});
+      results.push({...row,container_peak_mib:Math.max(...totals),container_mib:totals,...(row.maps?{process_mib:maps}:{}),
+        ...(row.collections?{collections:docker(["exec","ho-g17-api","cat","/tmp/g17-probe.jsonl"]).split("\n").map(x=>JSON.parse(x))}:{})});
       console.log(row.name,"container peak",Math.max(...totals),"|",totals.map(x=>x.toFixed(0)).join(" "));
       if(row.maps)for(const k of Object.keys(maps[0]))console.log("   ",k.padEnd(16),maps.map(m=>m[k].toFixed(0)).join(" "));
       continue;

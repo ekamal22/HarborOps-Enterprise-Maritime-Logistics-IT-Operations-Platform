@@ -10,7 +10,8 @@ internal static class StartupHook
 {
     public static void Initialize()
     {
-        var thread = new Thread(Run) { IsBackground = true, Name = "g17-probe" };
+        var collections = Environment.GetEnvironmentVariable("G17_PROBE") == "collections";
+        var thread = new Thread(collections ? RunCollections : Run) { IsBackground = true, Name = "g17-probe" };
         thread.Start();
     }
 
@@ -21,6 +22,25 @@ internal static class StartupHook
             try { File.AppendAllText("/tmp/g17-probe.jsonl", JsonSerializer.Serialize(Sample()) + "\n"); }
             catch (Exception error) { try { File.AppendAllText("/tmp/g17-probe.jsonl", "{\"error\":\"" + error.GetType().Name + "\"}\n"); } catch { } }
             Thread.Sleep(1000);
+        }
+    }
+
+    // The quiet variant: looks at the collection count every 20 ms and writes one line for each change. Nothing else is
+    // read, so the process allocates next to nothing for it.
+    private static void RunCollections()
+    {
+        var last = -1;
+        while (true)
+        {
+            var count = GC.CollectionCount(0);
+            if (count != last && count <= 60)
+            {
+                last = count;
+                var gc = GC.GetGCMemoryInfo(GCKind.Any);
+                File.AppendAllText("/tmp/g17-probe.jsonl", FormattableString.Invariant(
+                    $"{{\"ms\":{(long)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds},\"index\":{gc.Index},\"generation\":{gc.Generation},\"concurrent\":{(gc.Concurrent ? 1 : 0)},\"gc1\":{GC.CollectionCount(1)},\"gc2\":{GC.CollectionCount(2)},\"allocated_mib\":{Mib(GC.GetTotalAllocatedBytes())},\"promoted_mib\":{Mib(gc.PromotedBytes)},\"large_mib\":{Mib(gc.GenerationInfo[3].SizeAfterBytes)},\"committed_mib\":{Mib(gc.TotalCommittedBytes)}}}\n"));
+            }
+            Thread.Sleep(20);
         }
     }
 

@@ -1,0 +1,123 @@
+# Disposable benchmark stack for G21. scripts/g21/run.mjs starts and removes it.
+# Images carry the source revision, and every product limit keeps its shipped value.
+# Restart policies are off, so a crash stays visible instead of being hidden by a restart.
+name: ho-m21
+
+services:
+  postgres:
+    image: ${HARBOROPS_G21_POSTGRES_IMAGE:-ho-m21-postgres:local}
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
+      args:
+        SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA:-unverified}
+    user: "70:70"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+    environment:
+      POSTGRES_DB: harborops
+      POSTGRES_USER: harborops
+      POSTGRES_PASSWORD: ${HARBOROPS_DB_PASSWORD:?Set by scripts/g21/run.mjs}
+    volumes:
+      - g21-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harborops -d harborops"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks: [internal]
+
+  migrator:
+    image: ${HARBOROPS_G21_API_IMAGE:-ho-m21-api:local}
+    restart: "no"
+    command: ["--migrate"]
+    environment:
+      ConnectionStrings__HarborOps: "Host=postgres;Port=5432;Database=harborops;Username=harborops;Password=${HARBOROPS_DB_PASSWORD:?Set by scripts/g21/run.mjs}"
+      AuditRoles__ApiPassword: "${HARBOROPS_API_DB_PASSWORD:?Set by scripts/g21/run.mjs}"
+      AuditRoles__WorkerPassword: "${HARBOROPS_WORKER_DB_PASSWORD:?Set by scripts/g21/run.mjs}"
+      M10CorrectionProof__Key: "${HARBOROPS_M10_CORRECTION_PROOF_KEY:?Set by scripts/g21/run.mjs}"
+      M12ExportProof__Key: "${HARBOROPS_M12_EXPORT_PROOF_KEY:?Set by scripts/g21/run.mjs}"
+      Identity__AllowInsecureLoopbackHttp: "true"
+      Identity__KeyRingPath: "/tmp/keys"
+      HARBOROPS_ALLOW_ACCOUNT_CLI: "true"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+  api:
+    image: ${HARBOROPS_G21_API_IMAGE:-ho-m21-api:local}
+    build:
+      context: .
+      dockerfile: src/HarborOps.Api/Dockerfile
+      args:
+        SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA:-unverified}
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - g21-keyring:/keys
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:18221:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Identity__AllowInsecureLoopbackHttp: "true"
+      Identity__TrustedLocalHttpPeers: "172.30.221.1"
+      Identity__KeyRingPath: "/keys"
+      ConnectionStrings__HarborOps: "Host=postgres;Port=5432;Database=harborops;Username=harborops_api;Password=${HARBOROPS_API_DB_PASSWORD:?Set by scripts/g21/run.mjs}"
+      ConnectionStrings__HarborOpsProjector: "Host=postgres;Port=5432;Database=harborops;Username=harborops_projector;Password=${HARBOROPS_G21_PROJECTOR_PASSWORD:?Set by scripts/g21/run.mjs}"
+      Cors__AllowedOrigins__0: "http://localhost:18221"
+      M8__PendingLimit: "${HARBOROPS_G21_PENDING_LIMIT:-10000}"
+      M10__EnableProjector: "${HARBOROPS_G21_PROJECTOR:-false}"
+      M10CorrectionProof__Key: "${HARBOROPS_M10_CORRECTION_PROOF_KEY:?Set by scripts/g21/run.mjs}"
+      M12ExportProof__Key: "${HARBOROPS_M12_EXPORT_PROOF_KEY:?Set by scripts/g21/run.mjs}"
+    networks: [internal]
+
+  worker:
+    profiles: ["worker"]
+    image: ${HARBOROPS_G21_WORKER_IMAGE:-ho-m21-worker:local}
+    build:
+      context: .
+      dockerfile: src/HarborOps.Worker/Dockerfile
+      args:
+        SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA:-unverified}
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ConnectionStrings__HarborOps: "Host=postgres;Port=5432;Database=harborops;Username=harborops_worker;Password=${HARBOROPS_WORKER_DB_PASSWORD:?Set by scripts/g21/run.mjs}"
+      TrackingWorker__LeaseSeconds: "60"
+      TrackingWorker__HeartbeatSeconds: "20"
+      TrackingWorker__PollMilliseconds: "${HARBOROPS_G21_WORKER_POLL_MS:-2000}"
+      TrackingWorker__MaxAttempts: "5"
+      TrackingWorker__MaxRedrives: "3"
+      TrackingWorker__BatchSize: "16"
+      TrackingWorker__Concurrency: "4"
+    networks: [internal]
+
+volumes:
+  g21-postgres:
+  g21-keyring:
+
+networks:
+  internal:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.221.0/24

@@ -49,6 +49,8 @@ export function evaluate({ profile, samples, events, resources, stages, facts })
   check("S2", "protocol", "every search class has its full sample count", uneven.length === 0, uneven.join(",") || "complete", "complete");
   check("S3", "protocol", "no search request failed, warm-up included", bad(everySearch).length === 0, bad(everySearch).length, 0);
   check("S4", "FR-011", "every search page equals the independently computed page", wrong(everySearch).length === 0, wrong(everySearch).length, 0);
+  const fill = samples.filter(s => s.stage === "search-fill");
+  check("S8", "protocol", "requests that only keep the concurrency up are correct too (not timed)", !bad(fill).length && !wrong(fill).length, `${fill.length} sent, ${bad(fill).length + wrong(fill).length} wrong`, "0 wrong");
   const all = summarize(search.map(s => s.ms));
   const rounds = Object.entries(group(search, s => s.round)).map(([r, rows]) => ({ round: Number(r), ...summarize(rows.map(s => s.ms)), throughput: rate(rows.length, span(rows)) }));
   const byClass = Object.fromEntries(Object.entries(classes).map(([cls, rows]) => [cls, summarize(rows.map(s => s.ms))]));
@@ -78,8 +80,8 @@ export function evaluate({ profile, samples, events, resources, stages, facts })
   const wantMixed = T1_CLASSES.reduce((sum, cls) => sum + PAGES[cls] * plan.mixed.searchPerClass, 0);
   report.search.whileProcessingEvents = summarize(mixed.map(s => s.ms));
   check("M1", "protocol", "search beside event processing in the same tenant: complete, no error, correct",
-    mixed.length === wantMixed && !bad(mixed).length && !wrong(mixed).length,
-    `${mixed.length} samples, ${bad(mixed).length} errors, ${wrong(mixed).length} wrong`, `${wantMixed} samples, 0, 0`);
+    mixed.length === wantMixed && !bad(mixed).length && !wrong(mixed).length && facts.mixedPendingAtEnd > 0,
+    `${mixed.length} samples, ${bad(mixed).length} errors, ${wrong(mixed).length} wrong, ${facts.mixedPendingAtEnd} events still pending`, `${wantMixed} samples, 0, 0, >= 1`);
 
   // ---- exports
   const x = plan.export, exported = samples.filter(s => s.stage === "export");
@@ -116,10 +118,12 @@ export function evaluate({ profile, samples, events, resources, stages, facts })
   const fastTarget = Math.min(t.fastDrainPerSecond, plan.dataset.eventTenants);
   check("E3", "engineering target", "shortest permitted poll completes at least one sweep of all tenants each second", (ev.fast.throughput ?? 0) >= fastTarget, ev.fast.throughput, `>= ${fastTarget}/s`);
 
+  const deepWrong = events.filter(e => e.batch === "deep" && e.finishedAt && e.got !== e.want).length;
   const deep = events.filter(e => e.batch === "deep" && e.claimedAt).map(e => e.claimedAt).sort((a, b) => a - b);
   const intervals = deep.slice(1).map((at, i) => at - deep[i]);
   report.events.deep = { backlog: plan.deep.backlog, claimed: deep.length, claimIntervalMs: summarize(intervals) };
-  check("E4", "NFR-004", "deep backlog: oldest first, none skipped", facts.deepOrderViolations === 0 && deep.length >= plan.deep.process, `${deep.length} claimed, ${facts.deepOrderViolations} out of order`, `>= ${plan.deep.process}, 0`);
+  check("E4", "NFR-004", "deep backlog: oldest first, none skipped, correct final states", facts.deepOrderViolations === 0 && deepWrong === 0 && deep.length >= plan.deep.process,
+    `${deep.length} claimed, ${facts.deepOrderViolations} out of order, ${deepWrong} wrong`, `>= ${plan.deep.process}, 0, 0`);
   check("E5", "engineering target", "deep backlog claim interval p95", intervals.length > 0 && percentile(intervals, 0.95) < t.deepClaimIntervalP95Ms, summarize(intervals).p95, `< ${t.deepClaimIntervalP95Ms} ms`);
   check("E6", "D-006", "intake at the unresolved cap is refused without a stored receipt, and accepted again after work completes",
     facts.capacity?.unresolved === plan.pendingLimit && facts.capacity?.status === 503 && facts.capacity?.code === "intake_capacity_exceeded" && facts.capacity?.stored === 0 && facts.capacity?.afterStatus === 202,

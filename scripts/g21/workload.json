@@ -62,7 +62,7 @@
       "pendingLimit": 300,
       "search": { "concurrency": 4, "rounds": 2, "warmupPerClass": 2, "perClassPerRound": 6, "variantsPerClass": 3 },
       "ladder": { "levels": [1, 4], "requestsPerLevel": 56 },
-      "mixed": { "events": 20, "searchPerClass": 3 },
+      "mixed": { "events": 60, "searchPerClass": 3 },
       "export": { "users": 4, "ticks": 5, "tickMs": 6700, "pattern": ["max", "medium", "max", "over", "max"] },
       "drainDefault": { "eventsPerTenant": 5 },
       "drainFast": { "eventsPerTenant": 20 },

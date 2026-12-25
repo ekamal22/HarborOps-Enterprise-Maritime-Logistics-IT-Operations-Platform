@@ -208,13 +208,14 @@ export function* pendingRows(events) {
       0, iso(e.received), null, null])];
   }
 }
-// Settled history gives the inbox, work and attempt tables a realistic size before any stage runs.
+// Settled history gives the inbox, work and attempt tables a realistic size before any stage runs. Its
+// shipments are never the tracked ones, so the projection stage counts only events a stage processed.
 export function* historyRows(model) {
   const { historyEvents, historyShipments } = model.dataset;
   const active = model.tenants.T1.rows.filter(s => s.recordStatus === "Active");
   const tracked = trackedShipments(model, "T1");
   for (let i = 1; i <= historyEvents; i++) {
-    const s = tracked[i % tracked.length], target = active[i % Math.min(historyShipments, active.length)];
+    const s = tracked[i % tracked.length], target = active[tracked.length + i % Math.min(historyShipments, active.length - tracked.length)];
     const e = { ...eventBatch(model, "history", "T1", 1, i)[0], equipment: containerCode("T1", s.n) };
     yield* intakeRows(e);
     const claimed = iso(e.received + 100), done = iso(e.received + 120);
@@ -340,3 +341,20 @@ export const EXPORT_CLASSES = {
   over: { filter: { recordStatus: "All" }, refused: "export_row_limit" }
 };
 export const queryString = filter => new URLSearchParams(Object.entries(filter)).toString();
+
+// ---------------------------------------------------------------- projections
+
+// The projection each shipment must reach once the given events are processed. One container per shipment,
+// so the state is the direction of the latest event.
+export function expectedProjections(events) {
+  const out = new Map();
+  for (const e of events) {
+    const [state, , shipmentId] = e.want.split("|");
+    if (state !== "Processed") continue;
+    const p = out.get(shipmentId) ?? { count: 0, occurred: -1 };
+    p.count++;
+    if (e.occurred > p.occurred) Object.assign(p, { occurred: e.occurred, last: e.sourceEventId, state: e.eventCode === "GTIN" ? "EquipmentIn" : "EquipmentOut" });
+    out.set(shipmentId, p);
+  }
+  return new Map([...out].map(([id, p]) => [id, `${p.state}|${p.count}|1|${p.last}`]));
+}

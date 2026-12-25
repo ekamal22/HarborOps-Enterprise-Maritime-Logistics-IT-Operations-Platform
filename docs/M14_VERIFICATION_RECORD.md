@@ -77,10 +77,13 @@ The swipe check was faulty, not the map. It did not let a fling from its own con
 
 | Check, 2026-12-25 | Source | Result |
 | --- | --- | --- |
-| Map journeys, internal-only network | `adf22ed3` | 6 of 6 per engine, nothing skipped |
+| Map journeys, internal-only network, first touch check | `7c7acc13` | failed: 4 of 6 in Chromium at the first, faulty touch check (`review-offline-1`) |
+| Map journeys, internal-only network | `656bbb11`, which differs from `adf22ed3` only in this record | 6 of 6 per engine, nothing skipped |
 | Map journeys with the previous interaction code put back, Chromium | `adf22ed3` | 4 of 6, as required. Both Manager journeys failed on tab stops, arrow keys, plain wheel, the touch class and now also the touch swipe ("a touch swipe on the drawing scrolls the page", moved 0) |
 
 The swipe itself runs in Chromium only. Firefox and WebKit check the touch class of the drawing, not a swipe. Evidence: `E:\HarborOps-Verification\g14\review-offline-3` and `review-old-interaction-2`.
+
+All `review-*` folders and their logs are archived as `E:\HarborOps-Verification\g14\archives\m14-review-20261225T152956Z.tar.gz`, SHA-256 `ba27c85cf152a9aba7d9519f3859030b79b8e300d47500200b710d4c5b855b62`, manifest SHA-256 `edaa225452f0571780ba243c2f1403708ff6786a770cdd31d11f2e1cd9506de7`. No log was kept for the web tests, the production build with the notice check and the mutation rule tests at `7c7acc13`; the combined campaign must provide that evidence.
 
 # First campaign, before the merge
 

@@ -4,6 +4,7 @@ using HarborOps.Infrastructure.Identity;
 using HarborOps.Infrastructure.Organizations;
 using HarborOps.Infrastructure.References;
 using HarborOps.Infrastructure.Maritime;
+using HarborOps.Infrastructure.Maps;
 using HarborOps.Infrastructure.Shipments;
 using HarborOps.Infrastructure.Assignments;
 using HarborOps.Infrastructure.Integrations;
@@ -36,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<OrganizationStore>();
         services.AddScoped<ReferenceStore>();
         services.AddScoped<MaritimeStore>();
+        services.AddScoped<RouteMapStore>();
         services.AddScoped<ShipmentStore>();
         services.AddScoped<ShipmentSearchStore>();
         services.AddScoped<OperationalKpiStore>();

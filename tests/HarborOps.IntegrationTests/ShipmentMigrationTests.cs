@@ -72,7 +72,7 @@ public sealed class ShipmentMigrationTests
                 EquipmentType = "Dry40", SourceKind = "Synthetic",
                 CreatedAtUtc = now, UpdatedAtUtc = now
             };
-            db.Ports.AddRange(portA, portB);
+            await HistoricalPorts.InsertAsync(db, portA, portB);
             db.Vessels.Add(vessel);
             db.Voyages.Add(voyage);
             db.Containers.AddRange(container,containerB);

@@ -1,0 +1,9 @@
+# Offline override: the only network is internal and nothing is published to the host.
+services:
+  api:
+    ports: !reset []
+  web:
+    ports: !reset []
+networks:
+  internal:
+    internal: true

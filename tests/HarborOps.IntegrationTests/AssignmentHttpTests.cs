@@ -1,3 +1,4 @@
+using HarborOps.Infrastructure.References;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -21,14 +22,27 @@ public sealed class AssignmentHttpTests
     }
 
     internal static async Task<(Guid Shipment, Guid OtherShipment, Guid Container, Guid Voyage, string Root)>
-        Seed(ReferenceDataHttpTests.Fixture f)
+        Seed(ReferenceDataHttpTests.Fixture f, string? historicalConnection = null)
     {
         var nonce = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         var root = "/api/v1/organizations/" + f.A;
-        var a = await Create(f.Manager, root + "/ports",
-            new { referenceCode = "G6-PA-" + nonce, name = "G6 Origin", countryCode = "US" });
-        var b = await Create(f.Manager, root + "/ports",
-            new { referenceCode = "G6-PB-" + nonce, name = "G6 Destination", countryCode = "US" });
+        // historicalConnection names a schema held before the M14 port columns, where the
+        // current port API cannot write; ports are then inserted with the historical columns.
+        async Task<Guid> Port(string code, string name)
+        {
+            if (historicalConnection is null)
+                return await Create(f.Manager, root + "/ports",
+                    new { referenceCode = code, name, countryCode = "US" });
+            await using var db = new HarborOpsDbContext(
+                new DbContextOptionsBuilder<HarborOpsDbContext>().UseNpgsql(historicalConnection).Options);
+            var port = new PortReference { Id = Guid.NewGuid(), OrganizationId = f.A, ReferenceCode = code,
+                Name = name, CountryCode = "US", CreatedAtUtc = DateTimeOffset.UtcNow,
+                UpdatedAtUtc = DateTimeOffset.UtcNow };
+            await HistoricalPorts.InsertAsync(db, port);
+            return port.Id;
+        }
+        var a = await Port("G6-PA-" + nonce, "G6 Origin");
+        var b = await Port("G6-PB-" + nonce, "G6 Destination");
         var vessel = await Create(f.Manager, root + "/vessels",
             new { referenceCode = "G6-VES-" + nonce, name = "G6 Vessel" });
         var container = await Create(f.Manager, root + "/containers",

@@ -123,6 +123,11 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
     ? isDirty(blank, form)
     : Boolean(selected) && isDirty(fromRow(selected as ShipmentRow), form);
   const dirtyRef = useRef(false);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  // Drill-through from the route map moves focus (and the viewport) to the opened shipment.
+  useEffect(() => {
+    if (focusedTarget?.focusDetail) detailHeading.current?.focus();
+  }, [focusedTarget]);
   dirtyRef.current = dirty;
   const confirmDiscard = () =>
     !dirtyRef.current || window.confirm(t("Discard unsaved shipment changes?"));
@@ -545,7 +550,7 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
     </button>}
     {(creating || selected) && <div className="mt-5 rounded-lg border border-slate-600 p-4">
       <div className="flex items-center justify-between gap-2">
-        <h5 className="font-medium">{creating ? t("Create shipment") : selected?.referenceCode}</h5>
+        <h5 ref={detailHeading} tabIndex={-1} className="font-medium">{creating ? t("Create shipment") : selected?.referenceCode}</h5>
         {dirty && <span role="status" className="text-xs text-amber-300">{t("Unsaved changes")}</span>}
         <button type="button" onClick={() => { if (confirmDiscard()) closePanel(); }}
           className="rounded border border-slate-600 px-2 py-1">{t("Close detail")}</button>

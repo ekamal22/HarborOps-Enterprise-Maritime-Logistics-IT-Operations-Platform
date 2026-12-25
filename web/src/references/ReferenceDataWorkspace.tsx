@@ -5,18 +5,21 @@ import {
   listReferences, createReference, updateReference, archiveReference,
   type ReferenceKind, type ReferenceRow, type ReferenceStatus
 } from "./referenceClient";
+import { parseCoordinatePair } from "../maps/geometry.mjs";
 
 type FormState = {
   referenceCode: string;
   name: string;
   countryCode: string;
   unLocode: string;
+  latitude: string;
+  longitude: string;
   imoNumber: string;
   mmsi: string;
   flagCountryCode: string;
 };
 const empty: FormState = {
-  referenceCode: "", name: "", countryCode: "", unLocode: "",
+  referenceCode: "", name: "", countryCode: "", unLocode: "", latitude: "", longitude: "",
   imoNumber: "", mmsi: "", flagCountryCode: ""
 };
 function formOf(row: ReferenceRow): FormState {
@@ -25,6 +28,8 @@ function formOf(row: ReferenceRow): FormState {
     name: row.name,
     countryCode: row.countryCode ?? "",
     unLocode: row.unLocode ?? "",
+    latitude: row.latitude == null ? "" : String(row.latitude),
+    longitude: row.longitude == null ? "" : String(row.longitude),
     imoNumber: row.imoNumber ?? "",
     mmsi: row.mmsi ?? "",
     flagCountryCode: row.flagCountryCode ?? ""
@@ -35,7 +40,8 @@ function payload(kind: ReferenceKind, form: FormState, isNew: boolean): Record<s
     ...(isNew ? { referenceCode: form.referenceCode.trim() } : {}),
     name: form.name.trim(),
     ...(kind === "ports"
-      ? { countryCode: form.countryCode.trim(), unLocode: form.unLocode.trim() || null }
+      ? { countryCode: form.countryCode.trim(), unLocode: form.unLocode.trim() || null,
+          ...parseCoordinatePair(form.latitude, form.longitude) }
       : { imoNumber: form.imoNumber.trim() || null, mmsi: form.mmsi.trim() || null,
           flagCountryCode: form.flagCountryCode.trim() || null })
   };
@@ -125,6 +131,10 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
   const write = async (event: FormEvent) => {
     event.preventDefault();
     if (!canManage || busy) return;
+    if (kind === "ports" && !parseCoordinatePair(form.latitude, form.longitude)) {
+      setError("Enter latitude and longitude together in decimal degrees, or leave both empty.");
+      return;
+    }
     const serial = generation.current;
     const mutationSerial = mutationGeneration.current;
     setBusy(true); setError("");
@@ -253,6 +263,14 @@ export default function ReferenceDataWorkspace({ organizationId, canManage, onAc
               </label>
               <label className="text-sm">{t("UN/LOCODE (optional)")}<input value={form.unLocode} maxLength={6} disabled={!canManage}
                   onChange={e => setForm(value => ({ ...value, unLocode: e.target.value }))}
+                  className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+              </label>
+              <label className="text-sm">{t("Latitude (optional)")}<input value={form.latitude} maxLength={12} disabled={!canManage}
+                  inputMode="decimal" onChange={e => setForm(value => ({ ...value, latitude: e.target.value }))}
+                  className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+              </label>
+              <label className="text-sm">{t("Longitude (optional)")}<input value={form.longitude} maxLength={12} disabled={!canManage}
+                  inputMode="decimal" onChange={e => setForm(value => ({ ...value, longitude: e.target.value }))}
                   className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
               </label>
             </> : <>

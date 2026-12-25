@@ -87,13 +87,14 @@ public sealed class M18MigrationTests
     }
 
     [Fact]
-    public async Task MigrationOrderIsUnchangedBeforeM18AndM18IsTheOnlyNewMigration()
+    public async Task MigrationOrderIsUnchangedBeforeM18AndOnlyPortCoordinatesFollowIt()
     {
         await using var scratch = await Scratch.Create();
         await using var db = scratch.Context();
         var all = db.Database.GetMigrations().ToList();
-        Assert.Equal(Head, all[^1]);
-        Assert.Equal(Previous, all[^2]);
+        Assert.Equal("20261224120000_M14PortCoordinates", all[^1]);
+        Assert.Equal(Head, all[^2]);
+        Assert.Equal(Previous, all[^3]);
         Assert.Equal(all.Count, all.Distinct().Count());
         Assert.Equal(all.OrderBy(x => x, StringComparer.Ordinal), all);
     }
@@ -124,7 +125,7 @@ public sealed class M18MigrationTests
         var before = await Fingerprint(scratch);
 
         await using (var db = scratch.Context())
-            await db.Database.MigrateAsync();
+            await db.Database.GetService<IMigrator>().MigrateAsync(Head);
 
         Assert.Equal(Head, await scratch.Scalar<string>("SELECT \"MigrationId\" FROM \"__EFMigrationsHistory\" ORDER BY \"MigrationId\" DESC LIMIT 1"));
         Assert.Equal(before, await Fingerprint(scratch));
@@ -138,7 +139,7 @@ public sealed class M18MigrationTests
         Assert.Equal(1L, await scratch.Scalar<long>("SELECT count(*) FROM pg_trigger WHERE tgname='m16_audit_no_change'"));
         Assert.Equal(1L, await scratch.Scalar<long>("SELECT count(*) FROM pg_proc WHERE proname='m16_audit_capture'"));
         // a second application is a no-op
-        await using (var again = scratch.Context()) await again.Database.MigrateAsync();
+        await using (var again = scratch.Context()) await again.Database.GetService<IMigrator>().MigrateAsync(Head);
         Assert.Equal(before, await Fingerprint(scratch));
     }
 

@@ -28,9 +28,10 @@ internal static class G9Support
 
     /// <summary>Seeds a container with an M6 assignment valid from 2026-11-03T09:00Z.</summary>
     internal static async Task<Resolvable> SeedResolvable(
-        ReferenceDataHttpTests.ApiFactory factory, ReferenceDataHttpTests.Fixture fixture)
+        ReferenceDataHttpTests.ApiFactory factory, ReferenceDataHttpTests.Fixture fixture,
+        string? historicalConnection = null)
     {
-        var maritime = await AssignmentHttpTests.Seed(fixture);
+        var maritime = await AssignmentHttpTests.Seed(fixture, historicalConnection);
         using var allocation = await ReferenceDataHttpTests.Send(fixture.Analyst, HttpMethod.Post,
             maritime.Root + "/" + maritime.Shipment + "/container-assignments",
             new { containerId = maritime.Container, startsAtUtc = "2026-11-03T09:00:00Z" });

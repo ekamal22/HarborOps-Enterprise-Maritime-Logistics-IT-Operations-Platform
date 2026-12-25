@@ -58,7 +58,8 @@ test("all statically referenced translation messages exist in the Turkish catalo
     "analytics/OperationalDashboard.tsx", "assignments/ShipmentAssignmentsPanel.tsx",
     "maritime/MaritimeWorkspace.tsx", "notifications/NotificationCenter.tsx",
     "references/ReferenceDataWorkspace.tsx", "shipments/ShipmentExceptionPanel.tsx",
-    "shipments/ShipmentTrackingTimeline.tsx", "shipments/ShipmentWorkspace.tsx"
+    "shipments/ShipmentTrackingTimeline.tsx", "shipments/ShipmentWorkspace.tsx",
+    "maps/RouteMapWorkspace.tsx"
   ];
   let assertions = 0;
   for (const name of components) {

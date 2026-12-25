@@ -841,8 +841,8 @@ public sealed class M12ResidualBoundaryTests(ITestOutputHelper output)
         }
 
         // Downgrading across M18, the follow-up M15 index migration, original M15,
-        // and M12 must stop at the first retained-evidence guard. M18 is newest,
-        // so its guard answers whenever incident evidence exists in the database.
+        // and M12 must stop at the first retained-evidence guard. M14 is newest and
+        // has nothing to refuse without recorded coordinates, so the M18 guard answers whenever incident evidence exists in the database.
         // Otherwise the M15 index guard does: this case records its own M11
         // occurrence (which captures a notification intent) instead of relying
         // on rows left behind by other cases.

@@ -12,7 +12,7 @@ Deploys, upgrades, rolls back and removes the hardened local profile fixed by [D
 | Containers | Numeric non-root users, read-only root filesystem, writable paths only in memory or data volumes, all capabilities dropped, no new privileges, core dumps off |
 | Limits | Memory, processor and process limits on every service; logs capped at 3 files of 10 MB for each container |
 | Images | Built locally, never pulled at start or pushed. Base images are pinned by digest; the resulting image IDs are recorded and checked at every start |
-| Secrets | Files in the deployment home, mounted only into the services that need them. They are absent from logs and from the configuration of the deployed containers. One exception: during `rollback --restore-backup` the M19 restore script passes them as environment variables to a migrator container that exists for a few seconds. `secrets/` and `backups/` are open only to the account that ran `init`, and to SYSTEM on Windows; every command checks this and stops if it is not so |
+| Secrets | Files in the deployment home, mounted only into the services that need them. They are absent from container configuration and logs, also during a restore. `secrets/` and `backups/` are open only to the account that ran `init`, and to SYSTEM on Windows; every command checks this and stops if it is not so |
 | Off by default | Tracking worker, projector, exception evaluator, notification delivery, telemetry export and the public demonstration |
 | On by default | Removal of expired report snapshots (M13). The profile check refuses to start with it switched off |
 

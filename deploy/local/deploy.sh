@@ -228,7 +228,8 @@ build_release() { # sets release and sha from this checkout
   sha="$(git -C "$(native "$REPO")" rev-parse HEAD)" release="${sha:0:12}"
   local dir="$home/releases/$release" service
   if [[ -f "$dir/images.txt" ]] && verify_images "$dir" 2>/dev/null; then say "release $release is already built"; return; fi
-  [[ -f "$REPO/scripts/m19/db-backup.sh" ]] || die "the M19 recovery scripts are required"
+  grep -qs -- '--secrets-dir' "$REPO/scripts/m19/db-restore.sh" ||
+    die "the M19 recovery scripts are required, in the version that reads secrets from files"
   mkdir -p "$dir/recovery"
   cp "$REPO/deploy/local/compose.yaml" "$REPO/deploy/local/start.sh" "$dir/"
   # The recovery scripts declare the roles and schema of their own revision, so a release is
@@ -472,9 +473,9 @@ restore_previous() { # old-release current-volume
   rm "$home/restore.env"
 }
 
-# Uses the variables of restore_previous. Known exception: db-restore.sh (M19) gives the secrets to
-# its short-lived migrator container as environment variables, so they are visible to whoever can
-# use Docker while that container runs. It has no option to take them from files.
+# Uses the variables of restore_previous. The secrets stay in files or on standard input; none is
+# part of a container configuration. db-restore.sh provisions roles, grants and keys with the
+# migrator of the release before it verifies, and the migrator service runs again before the API.
 restore_into() { # old-release
   docker run -d --name "$target" --label "$RESTORE_LABEL=true" --label "$HOME_LABEL=$home_id" \
     --label "$ATTEMPT_LABEL=$attempt" --network "$target" --user 70:70 --memory 768m \
@@ -482,19 +483,10 @@ restore_into() { # old-release
     -e POSTGRES_PASSWORD_FILE=/run/secrets/db_password -e POSTGRES_USER=harborops -e POSTGRES_DB=harborops \
     -v "$(native "$home/secrets/db_password"):/run/secrets/db_password:ro" \
     -v "$db:/var/lib/postgresql/data" "$project-postgres:$1" >/dev/null &&
-  (
-    read_file() { tr -d '\r\n' < "$home/secrets/$1"; }
-    export RESTORE_DB_PASSWORD HARBOROPS_API_DB_PASSWORD HARBOROPS_WORKER_DB_PASSWORD
-    export HARBOROPS_M10_CORRECTION_PROOF_KEY HARBOROPS_M12_EXPORT_PROOF_KEY
-    RESTORE_DB_PASSWORD="$(read_file db_password)"
-    HARBOROPS_API_DB_PASSWORD="$(read_file api_db_password)"
-    HARBOROPS_WORKER_DB_PASSWORD="$(read_file worker_db_password)"
-    HARBOROPS_M10_CORRECTION_PROOF_KEY="$(read_file m10_proof_key)"
-    HARBOROPS_M12_EXPORT_PROOF_KEY="$(read_file m12_proof_key)"
-    bash "$release_dir/recovery/db-restore.sh" --backup "$backup" --target "$target" --network "$target" \
-      --expect-sums-sha256 "$(value_of "$home/previous.env" BACKUP_SUMS)" --migrator-image "$project-api:$1" &&
-      bash "$release_dir/recovery/db-verify-roles.sh" --target "$target"
-  )
+  bash "$release_dir/recovery/db-restore.sh" --backup "$backup" --target "$target" --network "$target" \
+    --secrets-dir "$home/secrets" --expect-sums-sha256 "$(value_of "$home/previous.env" BACKUP_SUMS)" \
+    --migrator-image "$project-api:$1" &&
+  bash "$release_dir/recovery/db-verify-roles.sh" --target "$target" --secrets-dir "$home/secrets"
 }
 
 teardown() {

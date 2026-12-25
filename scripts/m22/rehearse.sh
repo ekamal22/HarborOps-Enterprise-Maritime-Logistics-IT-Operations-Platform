@@ -106,12 +106,14 @@ cid() { docker ps -a -q --filter "label=com.docker.compose.project=$1" --filter 
 setting() { sed -n "s/^$2=//p" "$1/current.env"; }
 hashes() { data_spec "$(cid $A postgres)" harborops harborops | data_hash "$(cid $A postgres)" harborops harborops; }
 sql() { psql_in "$(cid $A postgres)" harborops harborops -c "$1"; }
+database_privileges() { psql_in "$(cid $A postgres)" harborops harborops < "$CLONE/scripts/m19/sql/database-privileges.sql"; }
 journey() { node "$(cygpath -m "$CLONE/scripts/m22/journey.mjs")" "$(cygpath -m "$HOME_A")" "$STATE" "$1"; }
 dc_a() { docker compose --env-file "$(cygpath -m "$HOME_A/current.env")" -f "$(cygpath -m "$HOME_A/releases/$(setting "$HOME_A" HARBOROPS_RELEASE)/compose.yaml")" "$@"; }
 session_is() { local status; status="$(journey session)"; echo "session status $status"; [[ "$status" == "$1" ]]; }
 same_hashes() { hashes > "$WORK/now.tsv"; diff "$WORK/$1" "$WORK/now.tsv" | cut -d'|' -f1,3; diff -q "$WORK/$1" "$WORK/now.tsv" >/dev/null; }
 
-restore_remains() { # containers and networks of a restore of A
+restore_remains() { # containers, networks and volumes of a restore of A
+  docker volume ls -q | grep '^ho-restore-m22-a'
   docker ps -a --format '{{.Names}}' | grep '^ho-restore-m22-a'; docker network ls --format '{{.Name}}' | grep '^ho-restore-m22-a'
 }
 clear_restore() { # harness cleanup, for runs in which a check failed
@@ -186,7 +188,6 @@ no_egress() { # every probe has a control that shows the same tool can connect w
 }
 secrets_hidden() {
   local id
-  [[ "$(sort -u "$WORK/exception" | wc -l)" == 1 ]]; echo "excluded: the one migrator container of db-restore.sh"
   : > "$WORK/exposed"
   for id in $(docker ps -aq --filter "label=com.docker.compose.project=$A"); do
     docker inspect "$id" >> "$WORK/exposed"; docker logs "$id" >> "$WORK/exposed" 2>&1
@@ -194,7 +195,8 @@ secrets_hidden() {
   for id in $(docker images -q --filter "reference=$A-*"); do
     docker image inspect "$id" >> "$WORK/exposed"; docker history --no-trunc "$id" >> "$WORK/exposed"
   done
-  grep -q 'ho-restore-m22-a' "$WORK/during-restore"; cat "$WORK/during-restore" >> "$WORK/exposed"
+  # Both containers of the restore were seen: the database and the migrator of db-restore.sh.
+  grep -q '"Name": "/ho-restore-m22-a"' "$WORK/during-restore"; grep -q -- '--migrate' "$WORK/during-restore"; cat "$WORK/during-restore" >> "$WORK/exposed"
   cat "$HOME_A"/*.env "$HOME_A"/history.tsv "$HOME_A"/releases/*/*.* "$HOME_A"/backups/*/*.txt "$HOME_A"/backups/*/*.tsv "$HOME_A"/backups/*/*.sql "$RUN"/logs/*.log >> "$WORK/exposed" 2>/dev/null
   grep -q POSTGRES_PASSWORD_FILE "$WORK/exposed"; grep -q "Application started" "$WORK/exposed" # the material was collected
   local name value
@@ -247,6 +249,7 @@ idle_cleanup() { # what the cleanup removes is verified by the M13 tests; here o
 upgrade_schema() {
   hashes > "$WORK/before.tsv"; sql 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY 1' > "$WORK/schema-before.txt"
   setting "$HOME_A" HARBOROPS_DB_VOLUME > "$WORK/volume-1"
+  database_privileges > "$WORK/privileges-before.txt"; [[ -s "$WORK/privileges-before.txt" ]]
   at r2; deploy_sh upgrade "$HOME_A"
   sql "SELECT count(*) FROM m22_rehearsal"
   [[ "$(setting "$HOME_A" HARBOROPS_DB_VOLUME)" == "$(cat "$WORK/volume-1")" ]]
@@ -300,22 +303,28 @@ interrupted_hard() { # no cleanup is possible; the next command has to deal with
   rmdir "$HOME_A/.lock"
 }
 rollback_schema() {
-  # The migrator container of the M19 restore script is the recorded exception; it is only counted.
-  ( while :; do
-      for id in $(docker ps -q --filter network=ho-restore-m22-a); do
-        if [[ "$(docker inspect -f '{{.Args}}' "$id" 2>/dev/null)" == *--migrate* ]]; then echo "$id" >> "$WORK/exception"
-        else docker inspect "$id" 2>/dev/null; fi
-      done; sleep 0.3
+  # Records the configuration of every container of the restore. Containers end while they are being
+  # read, so the sampler ignores errors; that it lived until the end is checked below.
+  ( set +e; while :; do
+      for id in $(docker ps -q --filter network=ho-restore-m22-a); do docker inspect "$id" 2>/dev/null; done; sleep 0.3
     done > "$WORK/during-restore" ) & local sampler=$!
-  trap "kill $sampler" EXIT
+  trap "kill $sampler 2>/dev/null || true" EXIT
   deploy_sh rollback "$HOME_A" --restore-backup --volume "$(cat "$WORK/volume-1")"
   [[ "$(setting "$HOME_A" HARBOROPS_RELEASE)" == "${SHA:0:12}" ]]
   sql 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY 1' | diff "$WORK/schema-before.txt" -
   same_hashes before.tsv
+  mkdir -p "$RUN/restored-data"; cp "$WORK/before.tsv" "$RUN/restored-data/before-upgrade.tsv"; cp "$WORK/now.tsv" "$RUN/restored-data/after-restore.tsv"
+  awk -F'|' '{ rows += $3 } END { print "tables compared: " NR ", rows: " rows; exit !rows }' "$WORK/now.tsv"
+  # Roles were provisioned on the restored volume before the API connected.
+  database_privileges | diff "$WORK/privileges-before.txt" -
+  local migrator api
+  migrator="$(docker inspect -f '{{.State.ExitCode}} {{.State.FinishedAt}}' "$(cid $A migrator)")"; api="$(docker inspect -f '{{.State.StartedAt}}' "$(cid $A api)")"
+  echo "migrator $migrator, API started $api"; [[ "$migrator" == "0 "* && "${migrator#0 }" < "$api" ]]
   [[ -z "$(restore_remains)" ]]
   owned_volumes $A | tee "$WORK/volumes-restored"
   # The two volumes of the deployment and the two of the restore; nothing from an interrupted attempt.
   [[ "$(wc -l < "$WORK/volumes-restored")" == 4 ]]
+  kill -0 $sampler || { echo "the sampler ended early, so the secret check would be incomplete"; return 1; }
 }
 second_release() { # settle on r2, whatever an earlier check left behind
   clear_restore; rmdir "$HOME_A/.lock" 2>/dev/null || true
@@ -487,7 +496,7 @@ check U04 "a failed backup leaves the release in use running" failed_backup
 check U05 "a release that worked before and now fails does not cost the way back" failed_repeat
 check U03 "a failed upgrade is contained and rolled back without data loss" failed_upgrade
 check L13 "a second home with the same project name cannot touch the running one" second_home
-check S01 "no secret in container or image metadata, logs or release records, except the recorded restore migrator" secrets_hidden
+check S01 "no secret in container or image metadata, logs, release records or any container of a restore" secrets_hidden
 check T01 "teardown keeps data that is not disposable, and start brings it back on another port" teardown_keeps
 check T02 "teardown naming a foreign volume removes nothing" unchanged_by "does not belong to" deploy_sh teardown "$HOME_A" --volume ho-m22-bystander
 check T03 "teardown with every volume named removes this project only" teardown_named

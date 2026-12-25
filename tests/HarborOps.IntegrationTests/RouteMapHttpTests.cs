@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using HarborOps.Api.Audit;
 using HarborOps.Infrastructure.Identity;
+using HarborOps.Infrastructure.Maritime;
 using HarborOps.Infrastructure.Organizations;
 using HarborOps.Infrastructure.Persistence;
 using HarborOps.Infrastructure.References;
@@ -253,7 +254,7 @@ public sealed class RouteMapHttpTests
         // A foreign port can neither be edited nor attached to this tenant's records.
         Assert.Equal(HttpStatusCode.NotFound, await Status(h.Manager, HttpMethod.Patch,
             Root(h.Fixture.A) + "/ports/" + bravo.North, new { latitude = 1, longitude = 1, expectedVersion = 1 }));
-        Assert.NotEqual(HttpStatusCode.Created, await Status(h.Manager, HttpMethod.Post,
+        Assert.Equal(HttpStatusCode.NotFound, await Status(h.Manager, HttpMethod.Post,
             Root(h.Fixture.A) + "/shipments",
             new { referenceCode = "ALPHA-FOREIGN", originPortId = bravo.North, destinationPortId = alpha.South }));
         Assert.Equal(41.015137m, Row(await Read(other, h.Fixture.B), "ports", "BRAVO-NORTH")
@@ -438,12 +439,23 @@ public sealed class RouteMapHttpTests
                 WorkflowStatus = "Draft", RecordStatus = "Active", SourceKind = "Synthetic", Version = 1,
                 CreatedAtUtc = now, UpdatedAtUtc = now, ChangedByUserId = user.Id
             }));
+            var vessel = new VesselReference { Id = Guid.NewGuid(), OrganizationId = org,
+                ReferenceCode = "BULK-VESSEL", Name = "Synthetic Bulk Vessel", SourceKind = "Synthetic",
+                CreatedAtUtc = now, UpdatedAtUtc = now };
+            db.Vessels.Add(vessel);
+            db.Voyages.AddRange(Enumerable.Range(0, 201).Select(i => new VoyageRecord
+            {
+                Id = Guid.NewGuid(), OrganizationId = org, ReferenceCode = "BULK-V" + i.ToString("D4"),
+                VesselId = vessel.Id, OriginPortId = ports[0].Id, DestinationPortId = ports[1].Id,
+                SourceKind = "Synthetic", CreatedAtUtc = now, UpdatedAtUtc = now
+            }));
             await db.SaveChangesAsync();
         }
         var map = await Read(h.Manager, org);
         Assert.True(map.GetProperty("truncated").GetProperty("ports").GetBoolean());
         Assert.True(map.GetProperty("truncated").GetProperty("shipments").GetBoolean());
-        Assert.False(map.GetProperty("truncated").GetProperty("voyages").GetBoolean());
+        Assert.True(map.GetProperty("truncated").GetProperty("voyages").GetBoolean());
+        Assert.Equal(200, map.GetProperty("voyages").GetArrayLength());
         Assert.Equal(200, map.GetProperty("shipments").GetArrayLength());
         Assert.Equal(501, map.GetProperty("ports").GetArrayLength());
         Assert.Contains("ZZZ-LAST", Codes(map, "ports"));
@@ -474,26 +486,89 @@ public sealed class RouteMapHttpTests
                     version, created_at_utc, updated_at_utc)
                 VALUES ({port}, {org}, 'OLD-PORT', 'Synthetic Old', 'US', 'Active', 'UserProvided', 7, now(), now())
                 """);
-            async Task<bool> CaptureNamesCoordinates() => await db.Database.SqlQueryRaw<bool>(
-                "SELECT strpos(pg_get_functiondef('m16_audit_capture()'::regprocedure), '''latitude''') > 0 AS \"Value\"")
-                .SingleAsync();
-            Assert.False(await CaptureNamesCoordinates());
+            await using var direct = new NpgsqlConnection(scoped);
+            await direct.OpenAsync();
+            async Task<string> Text(string sql)
+            {
+                await using var command = new NpgsqlCommand(sql, direct);
+                return (string)(await command.ExecuteScalarAsync())!;
+            }
+            async Task Execute(string sql)
+            {
+                await using var command = new NpgsqlCommand(sql, direct);
+                await command.ExecuteNonQueryAsync();
+            }
+            Task<string> Capture() => Text("SELECT pg_get_functiondef('m16_audit_capture()'::regprocedure)");
+            Task<string> Security() => Text("""
+                SELECT concat_ws('|', proowner::regrole::text, coalesce(proacl::text, ''), prosecdef::text,
+                    coalesce(proconfig::text, ''))
+                FROM pg_proc WHERE oid = 'm16_audit_capture()'::regprocedure
+                """);
+            const string previousFields = "WHEN 'ports' THEN ARRAY['name','code','status']";
+            const string widenedFields = "WHEN 'ports' THEN ARRAY['name','code','status','latitude','longitude']";
+            var original = await Capture();
+            var security = await Security();
+            Assert.Equal(2, original.Split(previousFields).Length);
+
             await db.Database.MigrateAsync();
-            Assert.True(await CaptureNamesCoordinates());
+            Assert.Equal(original.Replace(previousFields, widenedFields), await Capture());
+            Assert.Equal(security, await Security());
             var upgraded = await db.Ports.AsNoTracking().SingleAsync(x => x.Id == port);
             Assert.Null(upgraded.Latitude);
             Assert.Null(upgraded.Longitude);
             Assert.Equal(7, upgraded.Version);
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE ports SET latitude = 1, longitude = 2 WHERE id = {port}");
+            foreach (var pair in new[] { "latitude = 1, longitude = NULL", "latitude = 90.5, longitude = 0" })
+                Assert.Equal("23514", (await Assert.ThrowsAsync<PostgresException>(
+                    () => Execute($"UPDATE ports SET {pair} WHERE id = '{port}'"))).SqlState);
+            await Execute($"UPDATE ports SET latitude = 1, longitude = 2 WHERE id = '{port}'");
             var refused = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync(before));
             Assert.Contains("would discard recorded port coordinates", refused.MessageText);
             Assert.Equal(1m, (await db.Ports.AsNoTracking().SingleAsync(x => x.Id == port)).Latitude);
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE ports SET latitude = NULL, longitude = NULL WHERE id = {port}");
+            await Execute($"UPDATE ports SET latitude = NULL, longitude = NULL WHERE id = '{port}'");
+
+            // A coordinate written while the downgrade starts is waited for and then refuses it.
+            await using (var writer = new NpgsqlConnection(scoped))
+            {
+                await writer.OpenAsync();
+                await using var pending = await writer.BeginTransactionAsync();
+                await using (var write = new NpgsqlCommand(
+                    $"UPDATE ports SET latitude = 3, longitude = 4 WHERE id = '{port}'", writer, pending))
+                    await write.ExecuteNonQueryAsync();
+                var downgrade = Task.Run(() => db.Database.MigrateAsync(before));
+                var waiting = "0";
+                for (var attempt = 0; attempt < 200 && waiting == "0" && !downgrade.IsCompleted; attempt++)
+                {
+                    await Task.Delay(50);
+                    waiting = await Text($"""
+                        SELECT count(*)::text FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = '{schema}' AND c.relname = 'ports' AND NOT l.granted
+                        """);
+                }
+                Assert.NotEqual("0", waiting);
+                await pending.CommitAsync();
+                var late = await Assert.ThrowsAsync<PostgresException>(() => downgrade);
+                Assert.Contains("would discard recorded port coordinates", late.MessageText);
+            }
+            Assert.Equal("3.000000", await Text($"SELECT latitude::text FROM ports WHERE id = '{port}'"));
+            await Execute($"UPDATE ports SET latitude = NULL, longitude = NULL WHERE id = '{port}'");
+
             await db.Database.MigrateAsync(before);
             Assert.DoesNotContain("20261224120000_M14PortCoordinates", await db.Database.GetAppliedMigrationsAsync());
-            Assert.False(await CaptureNamesCoordinates());
+            Assert.Equal(original, await Capture());
+            Assert.Equal(security, await Security());
+
+            // A capture definition other than the expected one stops the migration and changes nothing.
+            var unexpected = original.Replace(previousFields, "WHEN 'ports' THEN ARRAY['name','status']");
+            await Execute(unexpected);
+            var stopped = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync());
+            Assert.Contains("unexpected audit capture definition", stopped.MessageText);
+            Assert.Equal(unexpected, await Capture());
+            Assert.Equal("0", await Text($"""
+                SELECT count(*)::text FROM information_schema.columns
+                WHERE table_schema = '{schema}' AND table_name = 'ports' AND column_name = 'latitude'
+                """));
+            Assert.DoesNotContain("20261224120000_M14PortCoordinates", await db.Database.GetAppliedMigrationsAsync());
         }
         finally
         {

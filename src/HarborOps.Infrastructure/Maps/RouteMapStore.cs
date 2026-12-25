@@ -23,8 +23,9 @@ public sealed record RouteMapResult(RouteMap? Value, OrganizationAccessError Err
 
 /// <summary>
 /// Read model for the planned route map. It exposes only recorded ports, recorded planned
-/// voyages and shipments of the selected organization. It holds no vessel positions, no
-/// transport status and no arrival estimate.
+/// voyages and shipments of the selected organization. Voyage and shipment statuses are the values
+/// recorded in the application, not live transport status. It holds no vessel positions, no actual
+/// times and no arrival estimate.
 /// </summary>
 public sealed class RouteMapStore(HarborOpsDbContext db, OrganizationStore organizations, TimeProvider clock)
 {

@@ -20,6 +20,8 @@ public sealed class GeoPolicyTests
     [InlineData("-90", "-180", -90, -180)]
     [InlineData("41.015137", "28.979530", 41.015137, 28.979530)]
     [InlineData("1.5e1", "-2E1", 15, -20)]
+    [InlineData("1.000000000", "100e-8", 1, 0.000001)]
+    [InlineData("0e-30", "-0.0000000000", 0, 0)]
     public void AcceptsCoordinatesInRange(string latitude, string longitude, double lat, double lon)
     {
         var value = GeoPolicy.Coordinates(latitude, longitude);
@@ -35,6 +37,10 @@ public sealed class GeoPolicyTests
     [InlineData("0", "180.000001")]
     [InlineData("0", "-180.000001")]
     [InlineData("0.0000001", "0")]
+    [InlineData("1e-30", "0")]
+    [InlineData("0", "1e-999999999999")]
+    [InlineData("0.0000010000000000000000000000000001", "0")]
+    [InlineData("41.00000000000000000000000000000001", "0")]
     [InlineData("0", "1e400")]
     [InlineData("NaN", "0")]
     [InlineData("1,5", "0")]

@@ -1,0 +1,19 @@
+{
+  "note": "First match wins, on Class.Method. Every integration test belongs to exactly one stage. The last entry takes what no other entry names.",
+  "partitions": [
+    { "stage": "crash-probe", "match": "^G13G15CrashRecoveryTests\\." },
+    { "stage": "incidents", "match": "^M18BrowserSeedTests\\." },
+    { "stage": "load-probes", "match": "^(M12QueryPlanEvidenceTests|M15FanoutLoadTests|M15ScaleLoadTests)\\." },
+    { "stage": "g13-reference", "match": "^M13ScaleLoadTests\\." },
+    { "stage": "g13-concurrent", "match": "^(M13ConcurrentAcceptanceTests|M13TenantCapacityAcceptanceTests)\\." },
+    { "stage": "isolated", "match": "^(M11ResidualRuntimeTests\\.MissedCheckpointIsRecoveredAfterRestartAndDatabaseOutageWithoutDuplicates|M11ClosureRuntimeTests\\.CheckpointCrossedInRealTimeWhileTheHostIsDownIsRecoveredOnRestart)$" },
+    { "stage": "integration-1", "match": "^(Tracking|M10|M17|M21)" },
+    { "stage": "integration-2", "match": "^(G13|G15|M11|M12|M15)" },
+    { "stage": "integration-3", "match": "^(M13|M18)" },
+    { "stage": "integration-4", "match": "." }
+  ],
+  "repeats": [
+    { "stage": "integration-3", "label": "audit-order", "match": "^AuditHardeningTests\\.AuditMetadataKeysAndFieldNamesStayWithinTheFixedAllowlist$" },
+    { "stage": "integration-4", "label": "route-map-repeat", "match": "^RouteMapHttpTests\\." }
+  ]
+}

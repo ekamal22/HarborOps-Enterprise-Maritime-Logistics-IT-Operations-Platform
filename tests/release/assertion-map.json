@@ -1,0 +1,150 @@
+{
+  "note": "Every gate assertion and the stages that decide it. Ids come from the sources, never from this file. Witness kinds: stage, test (integration, unit or contract class or method), case (browser case title), spec (browser specification, every engine), crash (killed phase), node (web or script test). pending waits for a person, unmet is known not to be satisfied, accepted names an earlier accepted record that this campaign does not repeat. None of the last three is a pass.",
+  "gates": {
+    "G9": {
+      "source": { "file": "docs/M9_TRANSPORT_BACKLOG_RESOLUTION_20261225.md", "anchors": {
+        "backlog-resolution": "## Decision", "closure-migration": "## Migration", "operator-procedure": "## Operator procedure" } },
+      "assertions": {
+        "backlog-resolution": ["test:TrackingReconciliationClosureTests", "test:TrackingWorkPolicyTests", "node:only the Manager operation closes parked work", "stage:m9-mutations"],
+        "closure-migration": ["test:TrackingReconciliationClosureTests.MigrationKeepsParkedWorkRestoresTheOriginalGuardsAndRefusesToDropClosures", "node:the replaced M9 functions equal the accepted originals", "test:MigrationSnapshotTests", "stage:m19-recovery"],
+        "operator-procedure": ["test:TrackingReconciliationClosureTests.ManagerClosesParkedTransportWorkUnderTheRestrictedRolesAndKeepsAllEvidence"]
+      }
+    },
+    "G13": {
+      "source": { "file": "docs/G13_G15_ASSERTION_INVENTORY_20261109.json", "scenarios": "G13" },
+      "evidence": {
+        "mutant": ["stage:g13-mutations"], "budget": ["stage:g13-reference", "stage:g13-concurrent"], "postgres_resources": ["stage:g13-reference"],
+        "step:build": ["stage:build"], "step:unit": ["stage:unit-contract"], "step:contract": ["stage:unit-contract"], "step:web-build": ["stage:web"], "step:web-test": ["stage:web"],
+        "step:contracts": ["stage:source-checks"], "step:planning": ["stage:source-checks"], "step:csp": ["stage:source-checks"], "step:sha": ["stage:preflight"],
+        "scan:dependencies": ["stage:m20-security"], "job:combined_regressions": ["stage:integration-1", "stage:integration-2", "stage:integration-4", "stage:isolated"], "job:database": ["stage:integration-4"]
+      },
+      "assertions": {
+        "G13-S01-A01": ["pending:gate decision on the D-005 definitions"], "G13-S01-A04": ["pending:gate decision on the storage limits"], "G13-S20-A07": ["pending:gate decision on the storage limits"],
+        "G13-S25-A01": ["pending:reviewer"], "G13-S25-A02": ["pending:reviewer", "stage:source-checks"], "G13-S25-A03": ["pending:reviewer"], "G13-S25-A04": ["pending:gate decision"]
+      }
+    },
+    "G14": {
+      "source": { "file": "docs/M14_VERIFICATION_PLAN.md", "pattern": "^\\| (A\\d\\d) \\|" },
+      "assertions": {
+        "A01": ["test:GeoPolicyTests", "test:RouteMapHttpTests", "node:route-map.test.mjs", "spec:route-map"],
+        "A02": ["test:GeoPolicyTests", "test:RouteMapHttpTests", "node:route-map.test.mjs"],
+        "A03": ["test:RouteMapHttpTests"],
+        "A04": ["test:RouteMapHttpTests", "stage:m14-mutations", "stage:m19-recovery"],
+        "A05": ["test:RouteMapHttpTests", "spec:route-map"],
+        "A06": ["test:RouteMapHttpTests", "node:route-map.test.mjs", "spec:route-map"],
+        "A07": ["node:route-map.test.mjs", "spec:route-map"],
+        "A08": ["node:route-map.test.mjs", "spec:route-map"],
+        "A09": ["test:GeoPolicyTests", "test:RouteMapHttpTests", "spec:route-map"],
+        "A10": ["test:RouteMapContractTests", "test:RouteMapHttpTests", "node:route-map.test.mjs", "spec:route-map"],
+        "A11": ["test:RouteMapHttpTests"],
+        "A12": ["test:GeoPolicyTests", "test:RouteMapHttpTests"],
+        "A13": ["test:RouteMapHttpTests", "stage:m14-mutations"],
+        "A14": ["test:RouteMapHttpTests"],
+        "A15": ["test:RouteMapHttpTests", "spec:route-map"],
+        "A16": ["test:RouteMapContractTests", "test:RouteMapHttpTests"],
+        "A17": ["test:RouteMapHttpTests", "spec:route-map"],
+        "A18": ["spec:route-map"],
+        "A19": ["node:route-map.test.mjs", "spec:route-map"],
+        "A20": ["spec:route-map"],
+        "A21": ["node:route-map.test.mjs", "spec:route-map"],
+        "A22": ["stage:web", "spec:route-map", "stage:m14-offline"],
+        "A23": ["test:MigrationSnapshotTests", "stage:integration-1", "stage:integration-2", "stage:integration-3", "stage:integration-4", "stage:browsers-chromium", "stage:browsers-firefox", "stage:browsers-webkit"]
+      }
+    },
+    "G15": {
+      "source": { "file": "docs/G13_G15_ASSERTION_INVENTORY_20261109.json", "scenarios": "G15" },
+      "evidence": {
+        "mutant": ["accepted:docs/M15 G15 acceptance of 2026-11-12, mutation campaign"], "mutation": ["accepted:docs/M15 G15 acceptance of 2026-11-12, mutation campaign"],
+        "step:build": ["stage:build"], "step:unit": ["stage:unit-contract"], "step:contract": ["stage:unit-contract"], "step:web-build": ["stage:web"], "step:web-test": ["stage:web"],
+        "step:contracts": ["stage:source-checks"], "step:planning": ["stage:source-checks"], "step:csp": ["stage:source-checks"], "step:sha": ["stage:preflight"], "budget": ["stage:load-probes"],
+        "scan:dependencies": ["stage:m20-security"], "job:combined_regressions": ["stage:integration-1", "stage:integration-2", "stage:integration-4", "stage:isolated"], "job:database": ["stage:integration-4"]
+      },
+      "patterns": { "G15-S(01-A0[123]|14-A04)": ["accepted:G15 policy approval"], "G15-S25-A0[1-4]": ["accepted:G15-S25 acceptance of 2026-11-12"] }
+    },
+    "G16": {
+      "source": { "file": "docs/M16_G16_RESIDUAL_LIMITS_20261225.md", "anchors": {
+        "audit-cursor": "| Audit cursor |", "privileged-migrator": "| Privileged migrator |", "online-retention": "Online retention holds because nothing deletes entries",
+        "archival": "Archival is **NOT IMPLEMENTED**", "supplement": "| Supplemental source attestation |", "firefox": "| Firefox observation |" } },
+      "assertions": {
+        "audit-cursor": ["test:AuditResidualLimitTests.RowCommittedBehindTheCursorIsMissingOnlyFromTheWalkInProgress"],
+        "privileged-migrator": ["test:AuditResidualLimitTests.ProvisioningRefusesARuntimeRoleWithInheritedOrOwnedPrivileges", "stage:m9-mutations"],
+        "online-retention": ["node:no product source deletes, rewrites or unguards audit entries", "test:AuditIntegrityTests"],
+        "archival": ["unmet:controlled archival after 365 days is not implemented"],
+        "supplement": ["test:AuditResidualLimitTests.RejectedOrganizationChangesCreateNoAuditRow", "test:AuditResidualLimitTests.ParallelSameVersionChangesAndInterruptedCommitsKeepOneAuditRowPerCommittedVersion", "test:AuditResidualLimitTests.OperatorCommandsAreAuditedAsOperatorCliWithoutAHumanIdentity"],
+        "firefox": ["stage:browsers-firefox"]
+      }
+    },
+    "G17": {
+      "source": { "file": "docs/M17_G17_ASSERTION_INVENTORY_20261112.json", "scenarios": "G17" },
+      "patterns": { "G17-S(0[1-9]|1\\d|20|2[234])-A\\d\\d": ["stage:g17-full"], "G17-S21-A0[123]": ["stage:g17-full", "stage:g17-overhead"], "G17-S25-A0[123]": ["pending:reviewer"] }
+    },
+    "G18": {
+      "source": { "file": "docs/M18_G18_ASSERTION_INVENTORY_20261118.json", "scenarios": "G18" },
+      "witnesses": "tests/g18/assertion-map.json",
+      "evidence": {
+        "mutation": ["accepted:G18 acceptance of 2026-12-24, mutation campaign on 5500a1dc"], "check": ["stage:source-checks"], "journey": ["stage:g18-journey"],
+        "q3": ["accepted:G18 acceptance of 2026-12-24, volume record"], "unmet": ["unmet:G18-S01-A01 stays NOT MET"], "independent": ["accepted:G18 acceptance of 2026-12-24, review"],
+        "stage:unit-tests": ["stage:unit-contract"], "stage:contract-tests": ["stage:unit-contract"], "stage:web-tests": ["stage:web"], "stage:m18-integration": ["stage:integration-3"], "stage:audit-order": ["stage:integration-3"],
+        "stage:regress-a": ["stage:integration-1", "stage:integration-2", "stage:integration-3", "stage:integration-4", "stage:isolated"], "stage:regress-b": ["stage:g13-reference", "stage:g13-concurrent"],
+        "stage:regression-accounting": ["stage:integration-1", "stage:integration-2", "stage:integration-3", "stage:integration-4", "stage:isolated", "stage:load-probes", "stage:crash-probe"],
+        "stage:crash-probe": ["stage:crash-probe"], "stage:m12-plan": ["stage:load-probes"], "stage:m15-fanout": ["stage:load-probes"], "stage:m15-scale": ["stage:load-probes"]
+      }
+    },
+    "G19": {
+      "source": { "file": "scripts/m19/rehearse.sh", "pattern": "^(?:require|check|  check) \"?([A-Z]\\d\\d|U\\$)" },
+      "patterns": { "[A-Z]\\d\\d|U\\$": ["stage:m19-recovery"] }
+    },
+    "G20": {
+      "source": [
+        { "file": "docs/M20_SECURITY_BASELINE.md", "pattern": "^\\| (F\\d\\d) \\| (?:Fixed|Accepted|Partly|Open)" },
+        { "file": "docs/M20_SECURITY_BASELINE.md", "anchors": { "M20-02": "## M20-02 permission and injection tests", "M20-03": "## M20-03 assessment", "M20-04-images": "### Medium image findings" } }
+      ],
+      "assertions": {
+        "F01": ["test:M20SecurityFindingTests", "stage:m20-security"], "F02": ["test:M20SecurityFindingTests", "test:SecurityHardeningContractTests"], "F03": ["test:SecurityHardeningContractTests", "stage:m20-security"],
+        "F04": ["pending:gate decision on the accepted sign-in throttle limit"], "F05": ["test:M20SecurityFindingTests"], "F06": ["pending:gate decision on the accepted denial entries"],
+        "F07": ["stage:m22-static", "pending:local profile only, no hosted profile is approved"], "F08": ["node:container-security.test.mjs", "stage:browsers-chromium", "stage:m20-security"],
+        "F09": ["pending:open information finding"], "F10": ["stage:build", "stage:m22-static", "pending:workflow action pins are open"], "F11": ["pending:open information finding"],
+        "M20-02": ["test:M20PermissionInjectionTests"], "M20-03": ["stage:m20-security", "node:http-assessment.test.mjs"], "M20-04-images": ["stage:m20-security"]
+      }
+    },
+    "G21": {
+      "source": { "file": "docs/M21_BENCHMARK_PROTOCOL.md", "pattern": "^\\| ((?:[A-Z]\\d?(?:-[A-Z]\\d)?|[ER]-?\\*)(?:, (?:[A-Z]\\d)(?:-[A-Z]\\d)?)*) \\|" },
+      "patterns": { ".*": ["stage:m21-benchmark"] },
+      "assertions": { "E4, E6, E7, E8": ["stage:m21-benchmark", "test:M21TrackingClaimOrderTests"], "Q1": ["stage:m21-benchmark", "test:M21TrackingClaimOrderTests"] }
+    },
+    "G22": {
+      "source": [
+        { "file": "scripts/m22/check-static.sh", "prefix": "static ", "pattern": "^ *(?:passes|refuses|bad) \"([A-Z]\\d\\d|D\\$n) " },
+        { "file": "scripts/m22/rehearse.sh", "prefix": "live ", "pattern": "^check ([A-Z]\\d\\d) " },
+        { "file": "docs/M22_VERIFICATION_PLAN_AND_RECORD.md", "anchors": { "M22-01": "| M22-01 | D-007 recorded with ceiling" } }
+      ],
+      "patterns": { "static .*": ["stage:m22-static"], "live .*": ["stage:m22-rehearsal"] },
+      "assertions": { "M22-01": ["pending:document review of D-007", "stage:m22-static"] }
+    },
+    "G23": {
+      "source": [
+        { "file": "docs/M23_VERIFICATION_PLAN.md", "pattern": "^\\| (A\\d\\d) \\|" },
+        { "file": "docs/M23_VERIFICATION_PLAN.md", "anchors": { "C3": "against the real stack in three engines", "C4": "One stop and restart of the database behind the running API", "C5": "Source checks: planning documents" } }
+      ],
+      "patterns": { "A(02|03|04|05|06|07|08|09|10|11|12|14|15)": ["stage:m23-interface", "node:interface-states.test.mjs"] },
+      "assertions": {
+        "A01": ["node:interface-states.test.mjs"],
+        "A05": ["stage:m23-interface", "spec:operational-kpis", "spec:notifications"], "A10": ["stage:m23-interface", "spec:organizations"], "A12": ["stage:m23-interface", "spec:auth"],
+        "A13": ["stage:m23-interface", "node:interface-states.test.mjs", "stage:m23-outage"],
+        "A16": ["stage:browsers-chromium", "stage:browsers-firefox", "stage:browsers-webkit", "stage:incidents"],
+        "C3": ["stage:browsers-chromium", "stage:browsers-firefox", "stage:browsers-webkit", "stage:incidents", "stage:g17-full"], "C4": ["stage:m23-outage"], "C5": ["stage:source-checks"]
+      }
+    },
+    "G24": {
+      "source": [
+        { "file": "docs/DEMO_SCENARIOS.md", "pattern": "^## Scenario (D\\d\\d):" },
+        { "file": "docs/ROADMAP.md", "anchors": { "M24-01": "M24-01 Freeze deterministic demonstration fixtures", "M24-02": "M24-02 Run end-to-end scenario suite", "M24-03": "M24-03 Audit docs and test evidence", "M24-04": "M24-04 Run final accessibility tests and release assessment" } }
+      ],
+      "patterns": { "D\\d\\d": ["stage:m24-scenarios"] },
+      "assertions": {
+        "M24-01": ["stage:m24-scenarios", "stage:node-tests"], "M24-02": ["stage:m24-scenarios"], "M24-03": ["stage:source-checks", "pending:closing memo and historical snapshot review"],
+        "M24-04": ["stage:m24-scenarios", "pending:manual screen reader and zoom pass"]
+      }
+    }
+  }
+}

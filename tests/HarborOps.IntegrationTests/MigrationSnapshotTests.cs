@@ -35,7 +35,8 @@ public sealed class MigrationSnapshotTests
                 "20261112090000_M15MembershipFeedIndexes",
                 "20261118190000_M18IncidentLifecycle",
                 "20261224120000_M14PortCoordinates",
-                "20261225120000_M9ReconciliationClosure" },
+                "20261225120000_M9ReconciliationClosure",
+                "20261225130000_M21TrackingClaimOrder" },
             db.Database.GetMigrations().ToArray());
     }
 

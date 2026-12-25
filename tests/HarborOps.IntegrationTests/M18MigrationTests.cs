@@ -97,7 +97,8 @@ public sealed class M18MigrationTests
         Assert.Equal(new[]
         {
             "20261224120000_M14PortCoordinates",
-            "20261225120000_M9ReconciliationClosure"
+            "20261225120000_M9ReconciliationClosure",
+            "20261225130000_M21TrackingClaimOrder"
         }, all.Skip(known + 1));
         Assert.Equal(all.Count, all.Distinct().Count());
         Assert.Equal(all.OrderBy(x => x, StringComparer.Ordinal), all);

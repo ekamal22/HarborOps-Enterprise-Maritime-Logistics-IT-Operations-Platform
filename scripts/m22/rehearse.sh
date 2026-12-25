@@ -167,6 +167,7 @@ secrets_hidden() {
     docker inspect "$id" >> "$WORK/exposed"; docker logs "$id" >> "$WORK/exposed" 2>&1
   done
   cat "$HOME_A"/*.env "$HOME_A"/history.tsv "$HOME_A"/releases/*/*.* "$RUN"/logs/*.log >> "$WORK/exposed" 2>/dev/null
+  grep -q POSTGRES_PASSWORD_FILE "$WORK/exposed"; grep -q "Application started" "$WORK/exposed" # the material was collected
   local name value
   for name in "$HOME_A"/secrets/*; do
     value="$(tr -d '\r\n' < "$name")"; ((${#value} >= 24))

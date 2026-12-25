@@ -57,6 +57,7 @@ printf 'id\tresult\tseconds\tdescription\n' > "$RUN/results.tsv"
 
 check() { # id description function [args]
   local id="$1" text="$2" began rc; shift 2
+  (($# > 0)) || die "check $id has no command to run"
   began=$(date +%s)
   ( set -e; "$@" ) > "$RUN/logs/$id.log" 2>&1
   rc=$?
@@ -441,7 +442,7 @@ replay_safety() {
 check X05 "replayed delivery and reprocessing stay rejected; expired lease is recoverable" replay_safety
 representative() {
   t "SELECT s.reference_code||'/'||p.observed_state||'/'||p.event_count FROM shipment_tracking_projections p JOIN shipments s ON s.id=p.shipment_id AND s.organization_id=p.organization_id" | grep -x 'SHIP-001/EquipmentIn/4'
-  t "SELECT string_agg(state||'='||n, ',' ORDER BY state) FROM (SELECT state,count(*) n FROM tracking_inbox_work_items GROUP BY state) s" | grep -x 'Leased=1,NeedsReconciliation=1,Pending=2,Processed=4,RetryWaiting=1'
+  t "SELECT string_agg(state||'='||n, ',' ORDER BY state) FROM (SELECT state,count(*) n FROM tracking_inbox_work_items GROUP BY state) s" | grep -x 'DeadLetter=1,Leased=1,Pending=3,Processed=4,RetryWaiting=1'
   t "SELECT from_status||'>'||to_status FROM shipment_status_changes WHERE shipment_id='00000000-0000-4000-8000-000000000071' ORDER BY version DESC LIMIT 1" | grep -x 'Booked>InTransit'
   [[ "$(t 'SELECT count(*) FROM audit_entries')" -gt 10 ]]
   t "SELECT string_agg(state||'/'||peak_severity, ',' ORDER BY id) FROM it_incidents" |
@@ -496,6 +497,15 @@ coordinates() {
   tx_expect 23514 "UPDATE ports SET latitude=90.000001 WHERE latitude IS NOT NULL"
 }
 check X11 "restored port coordinates, their pair and range rule, and names-only audit" coordinates
+report_members() {
+  local member="INSERT INTO operational_kpi_members (organization_id,report_id,metric_code,member_key,shipment_id) VALUES ('$ORG_A'"
+  local report=00000000-0000-4000-8000-0000000000f6 shipment=00000000-0000-4000-8000-000000000071
+  local missing=00000000-0000-4000-8000-0000000000ef
+  tx_expect 23503 "$member,'$missing','K01','$missing','$shipment')"
+  tx_expect 23503 "$member,'$report','K01','$missing','$missing')"
+  [[ "$(t "BEGIN; DELETE FROM operational_kpi_reports WHERE id='$report'; SELECT 'left=' || count(*) FROM operational_kpi_members WHERE report_id='$report'; ROLLBACK")" == left=0 ]]
+}
+check X12 "restored report members stay tied to their report and shipment without foreign keys" report_members
 
 api_smoke() {
   local i
@@ -503,7 +513,7 @@ api_smoke() {
   M10CorrectionProof__Key="$HARBOROPS_M10_CORRECTION_PROOF_KEY" \
     docker run -d --name ho-m19-api-smoke --network "$NET" --read-only --tmpfs /tmp --cap-drop ALL \
       -e ConnectionStrings__HarborOps -e M10CorrectionProof__Key -e Identity__KeyRingPath=/tmp/keys \
-      -e Identity__AllowInsecureLoopbackHttp=true "$API_IMAGE"
+      -e Identity__AllowInsecureLoopbackHttp=true -e M13__EnableIdleCleanup=false "$API_IMAGE"
   for i in $(seq 1 60); do
     docker exec ho-m19-r1 wget --header "Host: localhost" -qO- http://ho-m19-api-smoke:8080/health/ready && break; sleep 1
   done
@@ -603,6 +613,13 @@ orphan_row() {
   as_replica "INSERT INTO auth_sessions SELECT (jsonb_populate_record(s, jsonb_build_object('id','00000000-0000-4000-8000-0000000000ee','user_id','00000000-0000-4000-8000-0000000000ef'))).* FROM auth_sessions s LIMIT 1"
   expect_fail "orphan rows" verify_now
   as_replica "DELETE FROM auth_sessions WHERE id='00000000-0000-4000-8000-0000000000ee'"
+  # Members without foreign keys, one for a missing report and one for a missing shipment.
+  local column key=00000000-0000-4000-8000-0000000000ee
+  for column in report shipment; do
+    as_replica "INSERT INTO operational_kpi_members SELECT (jsonb_populate_record(m, jsonb_build_object('member_key','$key','${column}_id','$key'))).* FROM operational_kpi_members m LIMIT 1"
+    expect_fail "report members without their $column" verify_now
+    as_replica "DELETE FROM operational_kpi_members WHERE member_key='$key'"
+  done
   verify_now
 }
 extra_grant() {
@@ -665,7 +682,7 @@ role_gone() {
   expect_fail "grants MISMATCH" verify_now
 }
 check N06 "tampered row is detected by content hash" tampered_row
-check N07 "orphaned foreign key row is detected by independent revalidation" orphan_row
+check N07 "orphaned rows are detected, with or without a declared foreign key" orphan_row
 check N08 "extra runtime grant is detected by fingerprint and by live probe" extra_grant
 check N09 "disabled immutability trigger is detected" disabled_trigger
 check N10 "missing runtime role is detected" role_gone

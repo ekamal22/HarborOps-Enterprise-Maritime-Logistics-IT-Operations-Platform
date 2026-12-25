@@ -61,6 +61,18 @@ BEGIN
                WHERE x.organization_id=v.organization_id AND x.shipment_id=v.shipment_id);
         IF bad > 0 THEN problems := problems || format('%s input versions disagree with effects; ', bad); END IF;
     END IF;
+    -- Report members have no foreign key to their report or shipment; triggers
+    -- enforce both on write, so the stored rows are checked here directly.
+    IF to_regclass('public.operational_kpi_members') IS NOT NULL THEN
+        SELECT count(*) INTO bad FROM public.operational_kpi_members m
+         WHERE NOT EXISTS (SELECT 1 FROM public.operational_kpi_reports r
+                            WHERE r.id=m.report_id AND r.organization_id=m.organization_id);
+        IF bad > 0 THEN problems := problems || format('%s report members without their report; ', bad); END IF;
+        SELECT count(*) INTO bad FROM public.operational_kpi_members m
+         WHERE NOT EXISTS (SELECT 1 FROM public.shipments s
+                            WHERE s.organization_id=m.organization_id AND s.id=m.shipment_id);
+        IF bad > 0 THEN problems := problems || format('%s report members without their shipment; ', bad); END IF;
+    END IF;
     IF problems <> '' THEN RAISE EXCEPTION 'integrity failed: %', problems; END IF;
     RAISE NOTICE 'integrity ok: % foreign keys, % check constraints', fk_count, ck_count;
 END $check$;

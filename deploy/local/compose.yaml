@@ -1,0 +1,245 @@
+# Hardened local deployment profile (D-007). Started through deploy/local/deploy.sh, which
+# supplies every variable below. Independent of the accepted default compose.yaml.
+# Only the web service is published, on 127.0.0.1. The backend network has no internet route.
+name: ${HARBOROPS_PROJECT:?use deploy/local/deploy.sh}
+
+# Marks everything created from one deployment home. deploy.sh refuses a project name that is used
+# by resources without this mark.
+x-owner: &owner
+  ho.harborops.home: ${HARBOROPS_HOME_ID:?}
+
+x-hardening: &hardening
+  labels: *owner
+  pull_policy: never
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  ulimits:
+    core: 0
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+
+# Overrides for the tags in the Dockerfiles, so a build cannot pick up a moved tag.
+# When a Dockerfile base image changes, update its digest here in the same commit.
+x-base-images:
+  dotnet-sdk: &dotnet-sdk docker-image://mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60
+
+services:
+  postgres:
+    <<: *hardening
+    image: ${HARBOROPS_PROJECT}-postgres:${HARBOROPS_RELEASE:?}
+    build:
+      context: ../..
+      labels: *owner
+      dockerfile: docker/postgres/Dockerfile
+      args:
+        SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA:?}
+      additional_contexts:
+        "postgres:16.15-alpine3.24": docker-image://postgres:16.15-alpine3.24@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+    user: "70:70"
+    entrypoint: ["/bin/sh", "/run/harborops/start.sh", "postgres"]
+    environment:
+      POSTGRES_DB: harborops
+      POSTGRES_USER: harborops
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - ./start.sh:/run/harborops/start.sh:ro
+      - db:/var/lib/postgresql/data
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+      - /var/run/postgresql:uid=70,gid=70,mode=0775,size=1m
+    shm_size: 128m
+    mem_limit: 768m
+    cpus: 2
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "harborops", "-d", "harborops"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    stop_grace_period: 60s
+    networks: [backend]
+
+  migrator:
+    <<: *hardening
+    image: ${HARBOROPS_PROJECT}-api:${HARBOROPS_RELEASE}
+    restart: "no"
+    user: "1654:1654"
+    entrypoint: ["/bin/sh", "/run/harborops/start.sh", "migrator"]
+    environment:
+      HARBOROPS_DB_CONNECTION: Host=postgres;Port=5432;Database=harborops;Username=harborops
+      Identity__AllowInsecureLoopbackHttp: "true"
+      Identity__KeyRingPath: /tmp/keys
+    secrets: [db_password, api_db_password, worker_db_password, m10_proof_key, m12_proof_key]
+    volumes:
+      - ./start.sh:/run/harborops/start.sh:ro
+    tmpfs: ["/tmp:mode=1777,size=64m"]
+    mem_limit: 512m
+    cpus: 2
+    pids_limit: 256
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  api:
+    <<: *hardening
+    image: ${HARBOROPS_PROJECT}-api:${HARBOROPS_RELEASE}
+    build:
+      context: ../..
+      labels: *owner
+      dockerfile: src/HarborOps.Api/Dockerfile
+      args:
+        SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA}
+      additional_contexts:
+        "mcr.microsoft.com/dotnet/sdk:10.0": *dotnet-sdk
+        "mcr.microsoft.com/dotnet/aspnet:10.0": docker-image://mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb
+    user: "1654:1654"
+    entrypoint: ["/bin/sh", "/run/harborops/start.sh", "api"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      HARBOROPS_DB_CONNECTION: Host=postgres;Port=5432;Database=harborops;Username=harborops_api
+      Identity__AllowInsecureLoopbackHttp: "true"
+      Identity__KeyRingPath: /keys
+      # The web container, and the gateway through which the host reaches it.
+      Identity__TrustedLocalHttpPeers: ${HARBOROPS_SUBNET:?}.10,${HARBOROPS_SUBNET}.129
+      ReverseProxy__KnownProxies__0: ${HARBOROPS_SUBNET}.10
+      # Optional background work stays off in this profile.
+      M10__EnableProjector: "false"
+      M11__EnableEvaluator: "false"
+      M13__EnableIdleCleanup: "false"
+      M15__EnableDelivery: "false"
+    secrets: [api_db_password, m10_proof_key, m12_proof_key]
+    volumes:
+      - ./start.sh:/run/harborops/start.sh:ro
+      - keys:/keys
+    tmpfs: ["/tmp:mode=1777,size=64m"]
+    mem_limit: 768m
+    cpus: 2
+    pids_limit: 256
+    healthcheck:
+      # The image has no HTTP client; bash can open the socket itself.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '^HTTP/1.1 200' <&3
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    networks: [backend]
+
+  web:
+    <<: *hardening
+    image: ${HARBOROPS_PROJECT}-web:${HARBOROPS_RELEASE}
+    build:
+      context: ../..
+      labels: *owner
+      dockerfile: web/Dockerfile
+      args:
+        SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA}
+      additional_contexts:
+        "node:22-alpine": docker-image://node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+        "nginx:1.30.9-alpine": docker-image://nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    user: "101:101"
+    ports:
+      - "127.0.0.1:${HARBOROPS_WEB_PORT:?}:80"
+    tmpfs: ["/tmp:mode=1777,size=64m"]
+    mem_limit: 128m
+    cpus: 1
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      backend:
+        ipv4_address: ${HARBOROPS_SUBNET}.10
+      edge: {}
+
+  # Off by default: the M9 transport-backlog hold applies. See docs/OPERATIONS.md first.
+  worker:
+    <<: *hardening
+    profiles: ["worker"]
+    image: ${HARBOROPS_PROJECT}-worker:${HARBOROPS_RELEASE}
+    build:
+      context: ../..
+      labels: *owner
+      dockerfile: src/HarborOps.Worker/Dockerfile
+      args:
+        SOURCE_REVISION: ${HARBOROPS_SOURCE_SHA}
+      additional_contexts:
+        "mcr.microsoft.com/dotnet/sdk:10.0": *dotnet-sdk
+        "mcr.microsoft.com/dotnet/runtime:10.0": docker-image://mcr.microsoft.com/dotnet/runtime:10.0@sha256:5248d1fe87c7a74753b99db96a1509850cd22329285e614a2b58a21956ab785d
+    user: "1654:1654"
+    entrypoint: ["/bin/sh", "/run/harborops/start.sh", "worker"]
+    environment:
+      HARBOROPS_DB_CONNECTION: Host=postgres;Port=5432;Database=harborops;Username=harborops_worker
+    secrets: [worker_db_password]
+    volumes:
+      - ./start.sh:/run/harborops/start.sh:ro
+    tmpfs: ["/tmp:mode=1777,size=64m"]
+    mem_limit: 256m
+    cpus: 1
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/run/harborops/start.sh", "worker", "--readiness"]
+      interval: 20s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    networks: [backend]
+
+secrets:
+  db_password:
+    file: ${HARBOROPS_SECRETS_DIR:?}/db_password
+  api_db_password:
+    file: ${HARBOROPS_SECRETS_DIR}/api_db_password
+  worker_db_password:
+    file: ${HARBOROPS_SECRETS_DIR}/worker_db_password
+  m10_proof_key:
+    file: ${HARBOROPS_SECRETS_DIR}/m10_proof_key
+  m12_proof_key:
+    file: ${HARBOROPS_SECRETS_DIR}/m12_proof_key
+
+# External, so that no Compose command, including "down -v", can delete them.
+volumes:
+  db:
+    name: ${HARBOROPS_DB_VOLUME:?}
+    external: true
+  keys:
+    name: ${HARBOROPS_KEYS_VOLUME:?}
+    external: true
+
+networks:
+  backend:
+    labels: *owner
+    internal: true
+    ipam:
+      config:
+        - subnet: ${HARBOROPS_SUBNET}.0/25
+  edge:
+    labels: *owner
+    ipam:
+      config:
+        - subnet: ${HARBOROPS_SUBNET}.128/25
+          gateway: ${HARBOROPS_SUBNET}.129

@@ -198,6 +198,11 @@ public static class AuditRoleProvisioner
                             GRANT EXECUTE ON FUNCTION m13_prune_expired_idle(integer)
                                 TO harborops_api;
                         END IF;
+                        IF to_regprocedure('public.m13_expired_backlog()')
+                            IS NOT NULL THEN
+                            GRANT EXECUTE ON FUNCTION m13_expired_backlog()
+                                TO harborops_api;
+                        END IF;
                         IF to_regprocedure('public.m13_tenant_quota(uuid)')
                             IS NOT NULL THEN
                             GRANT EXECUTE ON FUNCTION m13_tenant_quota(uuid)

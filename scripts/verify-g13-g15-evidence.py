@@ -496,7 +496,7 @@ def main() -> int:
     scan = scan_evidence(artifacts["dependency-security"])
     browsers = browser_result(artifacts["m15-browser"])
     mutations = {
-        "g13-mutations": mutation_result(artifacts["g13-mutations"], "g13-mutations", 46),
+        "g13-mutations": mutation_result(artifacts["g13-mutations"], "g13-mutations", 50),
         "g13-security-mutations": mutation_result(
             artifacts["g13-security-mutations"], "g13-security-mutations", 4),
         "g15-mutations": mutation_result(
@@ -535,9 +535,9 @@ def main() -> int:
         "TenantLiveReportCountRequiresAuthorityAndExcludesOtherTenantsAndExpiredRows",
         "InterruptedIdleCleanupRollsBackWithoutRemovingReportsOrBusinessEvidence",
         "OneUserIsLimitedToTwoActiveReportsAcrossSessionsInsideTheTenantLimit",
-        "IdleCleanupIsOffByDefaultAndRunsOnlyWhenExplicitlyEnabled",
+        "IdleCleanupRunsByDefaultReportsItsBacklogAndStopsWhenDisabled",
         "ScopedReadersAndQuotaFunctionsRequireSignedReportingAuthority",
-        "M15DeliveryAndM13IdleCleanupRequireExplicitOptIn",
+        "M15DeliveryRequiresOptInAndM13IdleCleanupRequiresOptOut",
         "RecipientCapOfOneThousandQuarantinesWithoutPartialReceiptsAndDeliversAtExactlyTheCap",
         "DispatcherStatementTimeoutIsACountedRetryAndNeverBlocksLaterEvents",
         "AcknowledgingAnAlertNeverChangesM11StateAndAlertVisibilityGrantsNoMutationOrExport",

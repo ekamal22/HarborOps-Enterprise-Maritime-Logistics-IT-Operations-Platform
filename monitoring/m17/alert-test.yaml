@@ -743,3 +743,71 @@ tests:
           - exp_labels: {severity: critical}
             exp_annotations:
               summary: "Two consecutive recent PostgreSQL readiness samples failed"
+
+  # Report snapshot cleanup: a working sweeper at its limits is quiet.
+  - interval: 15s
+    input_series:
+      - series: 'harborops_reporting_expired_snapshots'
+        values: '128x80'
+      - series: 'harborops_reporting_expired_snapshot_age_seconds'
+        values: '900x80'
+      - series: 'harborops_reporting_cleanup_sample_unix_seconds'
+        values: '0+15x80'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: HarborOpsReportCleanupBacklog
+        exp_alerts: []
+
+  # Report snapshot cleanup: an old expired snapshot fires.
+  - interval: 15s
+    input_series:
+      - series: 'harborops_reporting_expired_snapshots'
+        values: '1x80'
+      - series: 'harborops_reporting_expired_snapshot_age_seconds'
+        values: '901x80'
+      - series: 'harborops_reporting_cleanup_sample_unix_seconds'
+        values: '0+15x80'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: HarborOpsReportCleanupBacklog
+        exp_alerts:
+          - exp_labels: {severity: degraded}
+            exp_annotations:
+              summary: "Expired report snapshots are not being removed in time"
+              remedy: "Oldest expired snapshot under 15 minutes, backlog within one sweep, and a recent completed sweep"
+
+  # Report snapshot cleanup: a backlog larger than one sweep fires.
+  - interval: 15s
+    input_series:
+      - series: 'harborops_reporting_expired_snapshots'
+        values: '129x80'
+      - series: 'harborops_reporting_expired_snapshot_age_seconds'
+        values: '10x80'
+      - series: 'harborops_reporting_cleanup_sample_unix_seconds'
+        values: '0+15x80'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: HarborOpsReportCleanupBacklog
+        exp_alerts:
+          - exp_labels: {severity: degraded}
+            exp_annotations:
+              summary: "Expired report snapshots are not being removed in time"
+              remedy: "Oldest expired snapshot under 15 minutes, backlog within one sweep, and a recent completed sweep"
+
+  # Report snapshot cleanup: a sweeper that stopped completing fires.
+  - interval: 15s
+    input_series:
+      - series: 'harborops_reporting_expired_snapshots'
+        values: '0x80'
+      - series: 'harborops_reporting_expired_snapshot_age_seconds'
+        values: '0x80'
+      - series: 'harborops_reporting_cleanup_sample_unix_seconds'
+        values: '0x80'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: HarborOpsReportCleanupBacklog
+        exp_alerts:
+          - exp_labels: {severity: degraded}
+            exp_annotations:
+              summary: "Expired report snapshots are not being removed in time"
+              remedy: "Oldest expired snapshot under 15 minutes, backlog within one sweep, and a recent completed sweep"

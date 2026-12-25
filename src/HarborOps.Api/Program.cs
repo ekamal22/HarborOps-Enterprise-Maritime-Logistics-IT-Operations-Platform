@@ -51,11 +51,12 @@ if (string.IsNullOrWhiteSpace(connectionString))
 // Reject invalid intake quotas before the API can accept any request.
 _ = TrackingInboxStore.ReadPendingLimit(builder.Configuration);
 builder.Services.AddHarborOpsPersistence(connectionString);
-// The narrow idle sweeper is opt-in (default off) and, when enabled, runs only
-// under the dedicated restricted API login. It removes expired reporting
-// snapshots, never notification or M11 history. Request-scoped bounded expiry
-// handling during report builds stays active regardless of this switch.
-if (builder.Configuration.GetValue<bool>("M13:EnableIdleCleanup") &&
+// Expired reporting snapshots are derived data and are removed within the approved
+// interval even when nobody builds a report. The sweeper is on unless explicitly
+// disabled and runs only under the dedicated restricted API login. It never touches
+// notification or M11 history. Request-scoped expiry handling during report builds
+// stays active regardless of this switch.
+if (builder.Configuration.GetValue("M13:EnableIdleCleanup", true) &&
     string.Equals(new Npgsql.NpgsqlConnectionStringBuilder(connectionString).Username,
     "harborops_api", StringComparison.Ordinal))
     builder.Services.AddHostedService<OperationalKpiCleanupService>();

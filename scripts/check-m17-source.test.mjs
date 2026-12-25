@@ -172,7 +172,8 @@ test("all six approved local alert categories are represented without external r
   for (const name of [
     "HarborOpsElevatedApiFailureRate", "HarborOpsHighApiP95",
     "HarborOpsDatabaseUnavailable", "HarborOpsTrackingBacklogStale",
-    "HarborOpsMonitoringMissing", "HarborOpsExporterDrops"
+    "HarborOpsMonitoringMissing", "HarborOpsExporterDrops",
+    "HarborOpsReportCleanupBacklog"
   ]) assert.ok(text.includes("alert: " + name), name);
   assert.match(text, /keep_firing_for:\s*5m/);
   assert.match(text, /keep_firing_for:\s*10m/);

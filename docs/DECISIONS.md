@@ -181,3 +181,7 @@ M10-L01 through M10-L14 were approved with modifications to **L07** and **L14**,
 **L14:** Ordinary API-role direct correction INSERT is no longer authorized as the target contract. The replacement constrained database operation must validate live authority and nonforgeable request provenance, even against a database-credential-only attacker who can read session IDs. Worker and projector rights stay restricted. Existing M16 audit and M9 operational boundaries remain unchanged.
 
 The [targeted remediation plan](M10_G10_L07_L14_REMEDIATION_PLAN.md) specified executable safeguards. [Final remediation evidence](M10_G10_FINAL_MERGE_READINESS_20261107.md) and [G10 closure](M10_G10_GATE_CLOSURE_20261107.md) establish S01 and S25 conformance and accepted integration in PR #28. The policy selection alone was not test proof; its implemented controls were separately verified. No deployment or release is authorized.
+
+## M17 telemetry start-up collection and readiness cancellation limit, delegated decision 2026-12-25
+
+With telemetry enabled the API makes one full garbage collection after its first readiness probe. This moves the first full collection out of the load phase and lowers the peak heap. It does not make telemetry lighter, and the P09 limits are unchanged and still to be re-measured before G24. For the readiness check only, a provider cancellation timeout of zero is replaced by 300 ms and minus one is kept. See the [result](M17_G17_P09_OPTIMIZATION_RESULT_20261225.md).

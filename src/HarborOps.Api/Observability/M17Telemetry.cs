@@ -75,8 +75,11 @@ public static class M17Telemetry
         if (selected is not RouteEndpoint endpoint)
             return "unmatched";
         var route = endpoint.RoutePattern.RawText;
-        return string.IsNullOrWhiteSpace(route) || route.Length > 120 ||
-            route.Any(char.IsControl) ? "other" : route;
+        if (string.IsNullOrWhiteSpace(route) || route.Length > 120) return "other";
+        // A plain loop: this runs for every request, and a LINQ query over a string allocates its enumerator.
+        foreach (var character in route)
+            if (char.IsControl(character)) return "other";
+        return route;
     }
 
     // The closed set of values the "operation" label can ever take. It is the single source for both the
@@ -106,10 +109,21 @@ public static class M17Telemetry
         return OtherOperation;
     }
 
+    // The closed set of values the "status_class" label can take, as constants so that no string is built per request.
+    private static string StatusClass(int code) => (code / 100) switch
+    {
+        1 => "1xx",
+        2 => "2xx",
+        3 => "3xx",
+        4 => "4xx",
+        5 => "5xx",
+        _ => "other"
+    };
+
     public static void ObserveRequest(HttpContext context, TimeSpan elapsed, Endpoint? routedBeforeHandling = null)
     {
         var code = context.Response.StatusCode;
-        var statusClass = code is >= 100 and < 600 ? $"{code / 100}xx" : "other";
+        var statusClass = StatusClass(code);
         var operation = Operation(routedBeforeHandling ?? context.GetEndpoint());
         RequestDuration.Record(Math.Max(0, elapsed.TotalSeconds),
             new KeyValuePair<string, object?>("operation", operation),

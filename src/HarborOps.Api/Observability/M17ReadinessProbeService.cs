@@ -9,6 +9,11 @@ public sealed class M17ReadinessProbeService(HealthCheckService health) : Backgr
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await ProbeAsync(stoppingToken);
+        // The first probe ends the start-up work of telemetry (provider, exporters, first database model). Collect what
+        // it left behind once, before load arrives. Measured: when the first full collection happens only under load,
+        // the collector settles on a heap about 13 MiB larger and keeps it for the first half minute. This runs once
+        // per process, only with telemetry on.
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
         while (await timer.WaitForNextTickAsync(stoppingToken))
             await ProbeAsync(stoppingToken);

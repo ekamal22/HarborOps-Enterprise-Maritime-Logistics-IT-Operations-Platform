@@ -118,7 +118,10 @@ public sealed class DatabaseReadinessCheck(DbContextOptions<HarborOpsDbContext> 
         builder.Timeout = builder.Timeout is > 0 and <= ProviderConnectSeconds ? builder.Timeout : ProviderConnectSeconds;
         builder.CommandTimeout = builder.CommandTimeout is > 0 and <= ProviderCommandSeconds
             ? builder.CommandTimeout : ProviderCommandSeconds;
-        builder.CancellationTimeout = builder.CancellationTimeout is >= 0 and <= ProviderCancellationMilliseconds
+        // The cancellation wait counts differently: minus one skips it, which is tighter than any ceiling and is kept.
+        // Zero sets no limit of its own. The provider then waits a second full command timeout for the answer to its
+        // cancel request, which outlasts the hard limit, so the abandoned connection stays open after the check answered.
+        builder.CancellationTimeout = builder.CancellationTimeout is -1 or (> 0 and <= ProviderCancellationMilliseconds)
             ? builder.CancellationTimeout : ProviderCancellationMilliseconds;
         return builder.ConnectionString;
     }

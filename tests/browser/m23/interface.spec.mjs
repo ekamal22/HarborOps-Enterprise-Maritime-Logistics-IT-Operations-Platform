@@ -33,7 +33,7 @@ const openSupport = (page, locale, overrides) => openManager(page, locale, overr
 async function openManager(page, locale = "en", overrides = {}, role = "Manager") {
   const api = await open(page, { role, locale, overrides });
   await expect(page.locator("#current-organization")).toHaveValue(ORG);
-  await expect(page.getByTestId("section-navigation")).toBeVisible();
+  await expect(page.getByTestId("incident-workspace")).toBeVisible();
   return api;
 }
 const overflow = page => page.evaluate(() => {

@@ -1,0 +1,109 @@
+{
+  "schema": "harborops-demonstration-dataset",
+  "version": "1.0.0",
+  "provenance": "Fictional and simulated. No live vessel, carrier or customer data.",
+  "timeModel": "Every *Minutes value is an offset from the anchor instant recorded when the load starts.",
+  "organizations": [
+    { "key": "alpha", "slug": "m24-alpha", "displayName": "Alpha Demonstration Logistics", "administrator": "alphaAdministrator" },
+    { "key": "beta", "slug": "m24-beta", "displayName": "Beta Demonstration Freight", "administrator": "betaAdministrator" }
+  ],
+  "users": [
+    { "key": "alphaAdministrator", "email": "m24-alpha-administrator@example.test", "displayName": "Alpha Administrator (simulated)", "organization": "alpha", "role": "Administrator" },
+    { "key": "alphaManager", "email": "m24-alpha-manager@example.test", "displayName": "Alpha Manager (simulated)", "organization": "alpha", "role": "Manager" },
+    { "key": "alphaAnalyst", "email": "m24-alpha-analyst@example.test", "displayName": "Alpha Analyst (simulated)", "organization": "alpha", "role": "Analyst" },
+    { "key": "alphaSupport", "email": "m24-alpha-support@example.test", "displayName": "Alpha Support (simulated)", "organization": "alpha", "role": "Support" },
+    { "key": "alphaAuditor", "email": "m24-alpha-auditor@example.test", "displayName": "Alpha Auditor (simulated)", "organization": "alpha", "role": "Auditor" },
+    { "key": "betaAdministrator", "email": "m24-beta-administrator@example.test", "displayName": "Beta Administrator (simulated)", "organization": "beta", "role": "Administrator" },
+    { "key": "betaManager", "email": "m24-beta-manager@example.test", "displayName": "Beta Manager (simulated)", "organization": "beta", "role": "Manager" },
+    { "key": "betaAnalyst", "email": "m24-beta-analyst@example.test", "displayName": "Beta Analyst (simulated)", "organization": "beta", "role": "Analyst" },
+    { "key": "betaSupport", "email": "m24-beta-support@example.test", "displayName": "Beta Support (simulated)", "organization": "beta", "role": "Support" },
+    { "key": "betaAuditor", "email": "m24-beta-auditor@example.test", "displayName": "Beta Auditor (simulated)", "organization": "beta", "role": "Auditor" }
+  ],
+  "ports": [
+    { "organization": "alpha", "referenceCode": "ALPHA-ISTANBUL", "name": "Istanbul (simulated)", "countryCode": "TR", "unLocode": "TRIST" },
+    { "organization": "alpha", "referenceCode": "ALPHA-ROTTERDAM", "name": "Rotterdam (simulated)", "countryCode": "NL", "unLocode": "NLRTM" },
+    { "organization": "alpha", "referenceCode": "ALPHA-PIRAEUS", "name": "Piraeus transshipment (simulated)", "countryCode": "GR", "unLocode": "GRPIR" },
+    { "organization": "beta", "referenceCode": "BETA-ISTANBUL", "name": "Istanbul (simulated)", "countryCode": "TR", "unLocode": "TRIST" },
+    { "organization": "beta", "referenceCode": "BETA-ROTTERDAM", "name": "Rotterdam (simulated)", "countryCode": "NL", "unLocode": "NLRTM" }
+  ],
+  "vessels": [
+    { "organization": "alpha", "referenceCode": "ALPHA-VESSEL-1", "name": "Simulated Vessel Marmara", "flagCountryCode": "TR" },
+    { "organization": "beta", "referenceCode": "BETA-VESSEL-1", "name": "Simulated Vessel Maas", "flagCountryCode": "NL" }
+  ],
+  "voyages": [
+    { "organization": "alpha", "referenceCode": "ALPHA-VOYAGE-1", "vessel": "ALPHA-VESSEL-1", "origin": "ALPHA-ISTANBUL", "destination": "ALPHA-ROTTERDAM", "plannedDepartureMinutes": -2880, "plannedArrivalMinutes": 7200 },
+    { "organization": "beta", "referenceCode": "BETA-VOYAGE-1", "vessel": "BETA-VESSEL-1", "origin": "BETA-ISTANBUL", "destination": "BETA-ROTTERDAM", "plannedDepartureMinutes": -2880, "plannedArrivalMinutes": 7200 }
+  ],
+  "containers": [
+    { "organization": "alpha", "referenceCode": "ALPHA-BOX-1", "identifierKind": "Synthetic", "containerIdentifier": "SYN-BOX-ALPHA1", "equipmentType": "Dry40" },
+    { "organization": "beta", "referenceCode": "BETA-BOX-1", "identifierKind": "Synthetic", "containerIdentifier": "SYN-BOX-BETA1", "equipmentType": "Dry20" }
+  ],
+  "shipments": [
+    { "organization": "alpha", "referenceCode": "ALPHA-ONTIME", "displayName": "On time demonstration", "origin": "ALPHA-ISTANBUL", "destination": "ALPHA-ROTTERDAM", "plannedDepartureMinutes": -2880, "plannedArrivalMinutes": 7200, "transitions": ["Booked", "InTransit"] },
+    { "organization": "alpha", "referenceCode": "ALPHA-OVERDUE", "displayName": "Schedule overdue demonstration", "origin": "ALPHA-ISTANBUL", "destination": "ALPHA-ROTTERDAM", "plannedDepartureMinutes": -10080, "plannedArrivalMinutes": -1440, "transitions": ["Booked", "InTransit"] },
+    { "organization": "alpha", "referenceCode": "ALPHA-LATE", "displayName": "Recorded late arrival demonstration", "origin": "ALPHA-ISTANBUL", "destination": "ALPHA-ROTTERDAM", "plannedDepartureMinutes": -10080, "plannedArrivalMinutes": -2880, "transitions": ["Booked", "InTransit", "Arrived"] },
+    { "organization": "alpha", "referenceCode": "ALPHA-COMPLETED", "displayName": "Completed on time demonstration", "origin": "ALPHA-ISTANBUL", "destination": "ALPHA-ROTTERDAM", "plannedDepartureMinutes": -10080, "plannedArrivalMinutes": 1440, "transitions": ["Booked", "InTransit", "Arrived", "Completed"] },
+    { "organization": "alpha", "referenceCode": "ALPHA-CANCELLED", "displayName": "Cancelled demonstration", "origin": "ALPHA-ISTANBUL", "destination": "ALPHA-PIRAEUS", "plannedDepartureMinutes": 1440, "plannedArrivalMinutes": 4320, "transitions": ["Booked", "Cancelled"] },
+    { "organization": "alpha", "referenceCode": "ALPHA-DRAFT", "displayName": "Draft demonstration", "origin": "ALPHA-PIRAEUS", "destination": "ALPHA-ROTTERDAM", "plannedDepartureMinutes": 1440, "plannedArrivalMinutes": 7200, "transitions": [] },
+    { "organization": "alpha", "referenceCode": "ALPHA-ARCHIVED", "displayName": "Archived demonstration", "origin": "ALPHA-ISTANBUL", "destination": "ALPHA-ROTTERDAM", "plannedDepartureMinutes": 1440, "plannedArrivalMinutes": 7200, "transitions": [], "archived": true },
+    { "organization": "alpha", "referenceCode": "ALPHA-TRACKED", "displayName": "Tracked equipment demonstration", "origin": "ALPHA-ISTANBUL", "destination": "ALPHA-ROTTERDAM", "plannedDepartureMinutes": -2880, "plannedArrivalMinutes": 7200, "transitions": ["Booked", "InTransit"], "container": "ALPHA-BOX-1", "voyage": "ALPHA-VOYAGE-1", "assignmentStartMinutes": -4320 },
+    { "organization": "beta", "referenceCode": "BETA-ONTIME", "displayName": "Beta on time demonstration", "origin": "BETA-ISTANBUL", "destination": "BETA-ROTTERDAM", "plannedDepartureMinutes": -2880, "plannedArrivalMinutes": 7200, "transitions": ["Booked", "InTransit"] }
+  ],
+  "sources": [
+    { "organization": "alpha", "key": "alphaSimulator", "sourceCode": "m24_simulator", "displayName": "Simulated tracking source (Alpha)" },
+    { "organization": "beta", "key": "betaSimulator", "sourceCode": "m24_simulator", "displayName": "Simulated tracking source (Beta)" }
+  ],
+  "events": [
+    { "source": "alphaSimulator", "id": "SIM-DATASET-OUT", "eventFamily": "Equipment", "eventCode": "GTOT", "occurredMinutes": -1200, "equipment": "SYN-BOX-ALPHA1", "note": "occurs second, received first" },
+    { "source": "alphaSimulator", "id": "SIM-DATASET-IN", "eventFamily": "Equipment", "eventCode": "GTIN", "occurredMinutes": -2400, "equipment": "SYN-BOX-ALPHA1", "note": "occurs first, received second" },
+    { "source": "alphaSimulator", "id": "SIM-DATASET-IN", "eventFamily": "Equipment", "eventCode": "GTIN", "occurredMinutes": -2400, "equipment": "SYN-BOX-ALPHA1", "note": "exact replay", "expectDuplicate": true },
+    { "source": "alphaSimulator", "id": "SIM-DATASET-IN-CORRECTED", "eventFamily": "Equipment", "eventCode": "GTIN", "occurredMinutes": -2100, "equipment": "SYN-BOX-ALPHA1", "note": "replacement used by the linked correction" },
+    { "source": "alphaSimulator", "id": "SIM-DATASET-DEPARTURE", "eventFamily": "Transport", "eventCode": "DEPA", "occurredMinutes": -2300, "transport": "SIM-VESSEL-1", "note": "parked by policy: transport reconciliation is not enabled" }
+  ],
+  "corrections": [
+    { "shipment": "ALPHA-TRACKED", "target": "SIM-DATASET-IN", "replacement": "SIM-DATASET-IN-CORRECTED", "reason": "Simulated gate-in time corrected by the terminal" }
+  ],
+  "expected": {
+    "alpha": {
+      "shipments": {
+        "ALPHA-ARCHIVED": { "workflowStatus": "Draft", "recordStatus": "Archived", "exceptions": [] },
+        "ALPHA-CANCELLED": { "workflowStatus": "Cancelled", "recordStatus": "Active", "exceptions": [] },
+        "ALPHA-COMPLETED": { "workflowStatus": "Completed", "recordStatus": "Active", "exceptions": [] },
+        "ALPHA-DRAFT": { "workflowStatus": "Draft", "recordStatus": "Active", "exceptions": [] },
+        "ALPHA-LATE": { "workflowStatus": "Arrived", "recordStatus": "Active", "exceptions": ["RecordedArrivalLate:Active:Open"] },
+        "ALPHA-ONTIME": { "workflowStatus": "InTransit", "recordStatus": "Active", "exceptions": [] },
+        "ALPHA-OVERDUE": { "workflowStatus": "InTransit", "recordStatus": "Active", "exceptions": ["ArrivalScheduleOverdue:Active:Open"] },
+        "ALPHA-TRACKED": { "workflowStatus": "InTransit", "recordStatus": "Active", "exceptions": [] }
+      },
+      "tracking": {
+        "ALPHA-TRACKED": {
+          "observedTrackingState": "EquipmentOut",
+          "correctionGeneration": 1,
+          "timeline": [
+            { "id": "SIM-DATASET-IN", "code": "GTIN", "occurredMinutes": -2400, "superseded": true },
+            { "id": "SIM-DATASET-IN-CORRECTED", "code": "GTIN", "occurredMinutes": -2100, "superseded": false },
+            { "id": "SIM-DATASET-OUT", "code": "GTOT", "occurredMinutes": -1200, "superseded": false }
+          ]
+        }
+      },
+      "queue": { "Processed": 3, "NeedsReconciliation": 1 },
+      "kpis": {
+        "D01": 7, "K01": 5, "K02:Draft": 1, "K02:Booked": 0, "K02:InTransit": 3, "K02:Arrived": 1, "K02:Completed": 1, "K02:Cancelled": 1,
+        "K03": 1, "K04": 1, "D05": 1, "K05": 1, "K06": 1, "K07": 1, "K08": 1, "K09": 0, "K10": 0, "K11": 2,
+        "K12:ArrivalScheduleOverdue": 1, "K12:RecordedArrivalLate": 1, "D13": 5, "K13": 5, "K14": 0
+      }
+    },
+    "beta": {
+      "shipments": {
+        "BETA-ONTIME": { "workflowStatus": "InTransit", "recordStatus": "Active", "exceptions": [] }
+      },
+      "tracking": {},
+      "queue": {},
+      "kpis": {
+        "D01": 1, "K01": 1, "K02:Draft": 0, "K02:Booked": 0, "K02:InTransit": 1, "K02:Arrived": 0, "K02:Completed": 0, "K02:Cancelled": 0,
+        "K03": 0, "K04": 0, "D05": 0, "K05": 0, "K06": 0, "K07": 0, "K08": 0, "K09": 0, "K10": 0, "K11": 0,
+        "K12:ArrivalScheduleOverdue": 0, "K12:RecordedArrivalLate": 0, "D13": 1, "K13": 1, "K14": 0
+      }
+    }
+  }
+}

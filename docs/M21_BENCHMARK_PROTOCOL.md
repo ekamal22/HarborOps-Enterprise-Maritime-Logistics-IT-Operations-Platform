@@ -92,3 +92,17 @@ These follow from approved settings and are not defects to tune away here. The m
 - **Free-text search reads the whole tenant** when few or no rows match, in parallel workers. Its cost grows with the tenant's shipment count, and concurrent misses compete for CPU. A trigram index is the known remedy, but it adds an extension and write cost, so it waits until the measured text classes need it.
 - **Exports stop at 5,000 rows, 10 MiB or 25 seconds.** Larger result sets are refused, not truncated.
 - **The default intake check counts unresolved rows** of the tenant for each new event, at most 10,000 index entries.
+
+## Checks before the measurement, 2026-12-25
+
+These prove function only. The machine was shared with other work.
+
+| Check | Result |
+| --- | --- |
+| Rehearsal 1 at `f0f60b4a` | FAILED on R1 alone: blocking steps of the runner starved the resource sampler. The sampler now runs in its own process. Archive SHA-256 `015d37922a11c11813252a1bbfac7eceaf88af036c7a690ee2eaec0893b8a41f` |
+| Rehearsal 2 at `5556164a` | REHEARSAL_FUNCTIONAL_PASS, 44 of 44 checks, 5.1 minutes. Archive SHA-256 `8c83f62ce32d6a516d02c6682e233371ffae0353fc7f05281dcbb8457c51229c` |
+| Affected PostgreSQL test classes at `f0f60b4a` | 70 of 75 passed. Three needed a runner setting, one held an old migration count, one was an error in the new test |
+| The three classes with those failures and the migration list, at `5556164a` | 8 of 8 passed, none skipped. Only test code changed between the two commits under `src` and `tests` |
+| Harness tests, `node --test scripts/g21/g21.test.mjs` | 51 of 51 passed |
+
+Plan probes, test results and logs: archive SHA-256 `9d8c74e0bcbd5985dada5167c64a43961b2306655539131179b58263edb9357b`. The rehearsals ran before the per-user request limits of M20-04 were on this branch, so the harness has not yet met those limits on a running product.

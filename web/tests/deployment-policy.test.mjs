@@ -33,9 +33,30 @@ test("hosting, publishing and non-loopback changes are detected", () => {
     ["infra/main.tf", ""], ["web/vercel.json", "{}"], ["CNAME", ""],
     ["compose.yaml", '    ports:\n      - "5173:80"'],
     ["compose.yaml", '    ports: ["0.0.0.0:5173:80"]'],
+    ["docker-compose.yml", '    ports:\n      - "0.0.0.0:80:80"'],
+    ["compose.yaml", "    ports:\n      - 8080:80"],
+    ["compose.yaml", "    ports:\n      - '8080:80'"],
+    ["compose.yaml", "    ports: [ 8080:80 ]"],
+    ["compose.yaml", '    ports:\n    - "8080"'],
+    ["compose.yaml", "    ports:\n      - target: 80\n        published: 8080"],
+    ["compose.yaml", "    ports:\n      - {target: 80, published: 8080}"],
+    ["compose.yaml", "    ports:\n      - target: 80\n        host_ip: 0.0.0.0\n        published: 8080"],
+    ["compose.yaml", "    ports: *shared"],
+    ["compose.yaml", "    network_mode: host"],
+    ["tools/compose.show.yml", '    ports:\n      - "80:80"'],
+    ["scripts/a.sh", "docker compose -f compose.yaml push"],
+    ["scripts/a.sh", "docker buildx build -o type=registry ."],
+    ["scripts/a.sh", "docker buildx build --output=type=image,push=true ."],
+    ["scripts/a.sh", "docker buildx build \\\n  --push ."],
+    ["release.sh", "docker push example/api"],
+    ["web/publish.js", 'execSync("docker push example/web")'],
+    ["web/publish.js", 'spawnSync("docker", ["push", "example/web"])'],
+    ["Makefile", "publish:\n\tdocker push example/api"],
     ["web/Dockerfile", "COPY web/nginx.hosted.conf.template /etc/nginx/"],
   ]) assert.equal(repositoryProblems([file], () => text).length, 1, `${file}: ${text}`);
-  assert.deepEqual(repositoryProblems(["compose.yaml"], () => '    ports:\n      - "127.0.0.1:5173:80"'), []);
+  for (const text of ['    ports:\n      - "127.0.0.1:5173:80"', "    ports: ['127.0.0.1:1:1', \"127.0.0.1:2:2\"]",
+    "    ports:\n      - target: 80\n        host_ip: 127.0.0.1\n        published: 8080\n    user: root"])
+    assert.deepEqual(repositoryProblems(["compose.yaml"], () => text), [], text);
 });
 
 test("every external base image of the deployed services is pinned by digest", () => {

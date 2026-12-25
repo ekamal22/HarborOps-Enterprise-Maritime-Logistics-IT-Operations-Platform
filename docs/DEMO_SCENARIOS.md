@@ -5,7 +5,9 @@
 
 ## Demo dataset contract
 
-The planned final demonstration dataset will contain two isolated organizations, role-specific users, realistic-looking but fictional ports/routes/containers, event histories, expected KPI values and service incidents. Those full business entities and datasets are not implemented at M2. G2 separately verified two synthetic organizations and role-specific users in disposable test fixtures.
+The demonstration dataset is [`scripts/m24/dataset/v1.json`](../scripts/m24/dataset/v1.json), version 1.0.0. It holds two isolated organizations with one user per role, fictional ports, vessels, voyages, containers and shipments, simulated tracking events (one reversed pair, one replay, one linked correction, one parked transport event) and the expected states and KPI values. Its content hash is tracked in `scripts/m24/lib/dataset.mjs`. All instants are offsets from an anchor recorded when the load starts, because the delay rules and KPIs use the database clock.
+
+[`scripts/m24/load-dataset.mjs`](../scripts/m24/load-dataset.mjs) loads it through the account and organization commands and the public API. Only the simulated event source is inserted with SQL, because its supported command shows a new secret only on an interactive terminal. The loader refuses every database that is not a freshly initialised, labelled `ho-m24` verification stack. The dataset holds no service incident: D05 creates its own.
 
 No live customer or carrier data is required. The seed version and expected outputs must be tracked with the code.
 
@@ -19,7 +21,9 @@ This demonstration is separate from the later complete business scenarios D01-D0
 
 G2 verified local organization bootstrap for two synthetic tenants, five fixed role permissions, an authenticated organization switch, denial of foreign organization and member IDs, last-administrator protection, suspension and revocation across browser sessions, and database outage/recovery with durable authorization denial. The [G2 executed record](M2_EXECUTED_VERIFICATION.md) identifies the tested revision and exact suites. These fixtures are not a permanent production tenant seed and do not imply that port, vessel or shipment reference data already exists.
 
-## Known gaps between D01-D06 and the product, 2026-12-25
+## Known gaps between the original D01-D06 wording and the product, 2026-12-25
+
+This comparison was made against the original wording, before the rewording described in [Scenario wording](#scenario-wording) below.
 
 None of D01 to D06 has been executed as a full product demonstration. A comparison with the source found steps that the product cannot perform as written. They are **NOT MET** until the step is built, or reworded by a recorded decision before G24.
 
@@ -29,7 +33,11 @@ None of D01 to D06 has been executed as a full product demonstration. A comparis
 | D02 step 2 | The product computes no arrival estimate; ETA is always empty |
 | D05 steps 2 and 3 | The default stack starts no tracking worker (it needs `compose.m9.worker.yaml`), and M18 is off without its [opt-in override](OPERATIONS.md). An incident is opened by a person, not by monitoring |
 | D05 step 7 | Incidents on `notifications` and `tracking_held` cannot be resolved or closed; see [Decisions](DECISIONS.md) |
-| Dataset, D06 | The demonstration dataset (M24) and backup and restore (M19) are not on `main` |
+| Dataset, D06 | The demonstration dataset (M24) and backup and restore (M19) were not on `main` when this comparison was made |
+
+## Scenario wording
+
+D01, D02 and D05 were reworded on 2026-12-25 to show what the product really does. The [decision record](DECISIONS.md#m24-demonstration-scenario-wording-delegated-decision-2026-12-25) quotes the original steps and names what is no longer demonstrated. The reworded scenarios do not meet the original wording. [M24 preparation](M24_RELEASE_SCENARIOS_PREPARATION_20261225.md) records how they are run and what has been observed.
 
 ## Scenario D01: Shipment from registration to arrival
 
@@ -37,21 +45,21 @@ None of D01 to D06 has been executed as a full product demonstration. A comparis
 
 1. Create shipment with origin Istanbul and destination Rotterdam.
 2. Link container and voyage with an expected arrival window.
-3. Submit departure and transshipment events through simulator.
-4. Inspect event provenance, timeline ordering, and current state.
-5. Complete arrival milestone.
+3. Submit gate, departure and transshipment events through the simulator. All are durably received. The gate events are processed; the departure and transshipment events wait visibly for reconciliation.
+4. Inspect event provenance, timeline ordering, and current state of the gate events.
+5. Record the departure, arrival and completion in the shipment workflow.
 6. Confirm the active/completed shipment counts update with documented KPI rules.
 
-**Pass condition:** API, persisted events, timeline, and dashboard agree.
+**Pass condition:** API, persisted events, timeline, and dashboard agree. Transport events are neither lost nor shown as resolved.
 
 ## Scenario D02: Delayed milestone and alert
 
-1. Start from a known on-time shipment.
-2. Inject a late arrival estimate that meets the documented delay rule.
-3. Confirm an exception is generated with an explanation.
+1. Start from a shipment inside the documented 60 minute tolerance. Evaluation raises no exception.
+2. Let the tolerance end and record the arrival. No arrival estimate is entered or calculated.
+3. Confirm one recorded late arrival exception is generated with an explanation.
 4. Verify only appropriately authorized recipients see the notification.
 5. Acknowledge and investigate the exception.
-6. Replay the same event; confirm no duplicate exception or alert.
+6. Repeat the evaluation and the same recorded transition; confirm no duplicate exception or alert.
 
 **Pass condition:** Delay classification, recipient routing, and replay behavior are correct.
 
@@ -71,7 +79,7 @@ None of D01 to D06 has been executed as a full product demonstration. A comparis
 2. Authenticate as a user limited to organization Beta.
 3. Attempt direct lookup, list filtering, export, route map, and modification using Alpha identifiers.
 4. Verify no sensitive data is returned and no changes are made.
-5. Confirm audit behavior follows the security policy.
+5. Confirm audit behavior follows the security policy: the Alpha audit trail holds the change made by its own user and nothing by the Beta user, and the Beta user cannot read it. Denied shipment reads are not claimed to be audited.
 
 **Pass condition:** All foreign-resource attempts are denied without leakage.
 
@@ -79,15 +87,15 @@ None of D01 to D06 has been executed as a full product demonstration. A comparis
 
 ## Scenario D05: Infrastructure incident
 
-1. Run the fully instrumented local stack.
-2. Interrupt the worker after it records an event inbox receipt.
-3. Verify monitoring detects the condition and an incident is opened.
-4. Inspect correlated structured logs and processing lag.
+1. Run the local stack with the incident feature switched on.
+2. Stop the worker, then submit an event. The API records its receipt durably and the event waits.
+3. Read the waiting event and its age from the tracking queue. An authorized Support user opens the incident by hand.
+4. Record the processing lag and the receipt in the incident and inspect the worker log.
 5. Restore the worker.
-6. Verify the event is processed exactly once in business effects.
-7. Complete root-cause analysis and close the incident with evidence.
+6. Verify the event is processed exactly once in business effects, also after a replay.
+7. Record the root cause. Recovery of this service cannot be verified, so the product refuses it and the incident stays open in Monitoring.
 
-**Pass condition:** No silent data loss, no duplicate business effect, and complete incident trail.
+**Pass condition:** No silent data loss, no duplicate business effect, and a complete incident trail that states why the incident is still open.
 
 ## Scenario D06: Recovery rehearsal
 

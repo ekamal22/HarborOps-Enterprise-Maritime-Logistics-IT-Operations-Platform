@@ -125,7 +125,7 @@ public sealed class M18MigrationTests
         var before = await Fingerprint(scratch);
 
         await using (var db = scratch.Context())
-            await db.Database.MigrateAsync();
+            await db.Database.GetService<IMigrator>().MigrateAsync(Head);
 
         Assert.Equal(Head, await scratch.Scalar<string>("SELECT \"MigrationId\" FROM \"__EFMigrationsHistory\" ORDER BY \"MigrationId\" DESC LIMIT 1"));
         Assert.Equal(before, await Fingerprint(scratch));
@@ -139,7 +139,7 @@ public sealed class M18MigrationTests
         Assert.Equal(1L, await scratch.Scalar<long>("SELECT count(*) FROM pg_trigger WHERE tgname='m16_audit_no_change'"));
         Assert.Equal(1L, await scratch.Scalar<long>("SELECT count(*) FROM pg_proc WHERE proname='m16_audit_capture'"));
         // a second application is a no-op
-        await using (var again = scratch.Context()) await again.Database.MigrateAsync();
+        await using (var again = scratch.Context()) await again.Database.GetService<IMigrator>().MigrateAsync(Head);
         Assert.Equal(before, await Fingerprint(scratch));
     }
 

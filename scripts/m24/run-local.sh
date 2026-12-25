@@ -48,6 +48,7 @@ drop_lock() {
   have_lock=0
   echo "$(date -Iseconds) lock released"
 }
+# Functions run by step execute with errexit off, so each of their commands needs its own check.
 step() {
   local label="$1" rc=0 start=$SECONDS; shift
   echo "$(date -Iseconds) start $label"
@@ -89,14 +90,14 @@ prepare_web() {
   grep -q '^ENV VITE_M18_ENABLED=true$' "$HARBOROPS_M24_WEB_DOCKERFILE"
 }
 up() {
-  prepare_web
+  prepare_web || return 1
   [[ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" ]] || { echo "volumes of an earlier run exist"; return 1; }
   stack_started=1
   compose up -d --build --wait --wait-timeout 300
 }
 # Restarting the API resets its in-memory request limits.
 restart_api() {
-  compose restart api
+  compose restart api || return 1
   for _ in $(seq 1 60); do
     docker exec "$project-web-1" wget -q -O /dev/null http://127.0.0.1/api/v1/system/baseline && return 0
     sleep 1
@@ -192,12 +193,13 @@ stage_release() {
 # D06. Runs on an untouched load, so the tracked expected state is the reference for both databases.
 recovery_restore() {
   local scripts="$1" backup
-  bash "$scripts/db-backup.sh" --container "$project-postgres-1" --out "$private/backups"
+  bash "$scripts/db-backup.sh" --container "$project-postgres-1" --out "$private/backups" || return 1
   backup="$(find "$private/backups" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)"
+  [[ -n "$backup" ]] || { echo "no backup was written"; return 1; }
   RESTORE_DB_PASSWORD="$HARBOROPS_DB_PASSWORD" bash "$scripts/db-restore.sh" --backup "$backup" --target ho-m24-restore --create \
     --image ho-m24-postgres:16.15-rootless --network "${project}_internal" \
-    --expect-sums-sha256 "$(sha256sum "$backup/SHA256SUMS" | cut -d' ' -f1)" --migrator-image "$project-api"
-  bash "$scripts/db-verify.sh" --backup "$backup" --target ho-m24-restore
+    --expect-sums-sha256 "$(sha256sum "$backup/SHA256SUMS" | cut -d' ' -f1)" --migrator-image "$project-api" || return 1
+  bash "$scripts/db-verify.sh" --backup "$backup" --target ho-m24-restore || return 1
   cp "$backup/data.tsv" "$backup/migrations.txt" "$backup/manifest.txt" "$backup/SHA256SUMS" "$evidence/recovery/"
 }
 recovery_api() {
@@ -206,7 +208,7 @@ recovery_api() {
     -e Identity__AllowInsecureLoopbackHttp=true -e Identity__TrustedLocalHttpPeers=172.30.224.1 -e Identity__KeyRingPath=/tmp/keys \
     -e ConnectionStrings__HarborOps="Host=ho-m24-restore;Port=5432;Database=harborops;Username=harborops_api;Password=$HARBOROPS_API_DB_PASSWORD" \
     -e Cors__AllowedOrigins__0=http://localhost:5225 -e M10CorrectionProof__Key="$HARBOROPS_M10_CORRECTION_PROOF_KEY" \
-    -e M12ExportProof__Key="$HARBOROPS_M12_EXPORT_PROOF_KEY" "$project-api"
+    -e M12ExportProof__Key="$HARBOROPS_M12_EXPORT_PROOF_KEY" "$project-api" || return 1
   for _ in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:5225/health/ready && return 0; sleep 1; done
   docker logs ho-m24-restore-api; return 1
 }

@@ -23,6 +23,7 @@ public sealed class M18MigrationTests
 {
     private const string Previous = "20261112090000_M15MembershipFeedIndexes";
     private const string Head = "20261118190000_M18IncidentLifecycle";
+    private const string Latest = "20261225140000_M13MemberSetIntegrity";
 
     private sealed class Scratch : IAsyncDisposable
     {
@@ -87,13 +88,14 @@ public sealed class M18MigrationTests
     }
 
     [Fact]
-    public async Task MigrationOrderIsUnchangedBeforeM18AndM18IsTheOnlyNewMigration()
+    public async Task MigrationOrderIsUnchangedBeforeM18AndOnlyReportMemberIntegrityFollowsIt()
     {
         await using var scratch = await Scratch.Create();
         await using var db = scratch.Context();
         var all = db.Database.GetMigrations().ToList();
-        Assert.Equal(Head, all[^1]);
-        Assert.Equal(Previous, all[^2]);
+        Assert.Equal(Latest, all[^1]);
+        Assert.Equal(Head, all[^2]);
+        Assert.Equal(Previous, all[^3]);
         Assert.Equal(all.Count, all.Distinct().Count());
         Assert.Equal(all.OrderBy(x => x, StringComparer.Ordinal), all);
     }
@@ -126,7 +128,7 @@ public sealed class M18MigrationTests
         await using (var db = scratch.Context())
             await db.Database.MigrateAsync();
 
-        Assert.Equal(Head, await scratch.Scalar<string>("SELECT \"MigrationId\" FROM \"__EFMigrationsHistory\" ORDER BY \"MigrationId\" DESC LIMIT 1"));
+        Assert.Equal(Latest, await scratch.Scalar<string>("SELECT \"MigrationId\" FROM \"__EFMigrationsHistory\" ORDER BY \"MigrationId\" DESC LIMIT 1"));
         Assert.Equal(before, await Fingerprint(scratch));
         Assert.Equal(auditBefore, await scratch.Scalar<long>("SELECT count(*) FROM audit_entries"));
         foreach (var table in M18DatabaseTests.Tables)

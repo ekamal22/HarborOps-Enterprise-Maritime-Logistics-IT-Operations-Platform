@@ -152,6 +152,55 @@ public sealed class M13ConcurrentAcceptanceTests
     public Task RealisticTenantBesideLargerNeighboursStillAdmitsFourOfEightBuilders() =>
         RunRealisticTenantAsync(40_000, builders: 8, expectReports: true, neighbours: [85_000, 85_000]);
 
+    // One organization's builds must not cost another its reports. Two organizations of
+    // the supported size start their four builds at the same instant, and all eight
+    // must complete. With a foreign key check per member row, all eight timed out.
+    [ExclusiveM13PostgresFact]
+    public Task TwoRealisticOrganizationsBuildingTogetherBothReceiveAllTheirReports() =>
+        RunOrganizationsTogetherAsync(2);
+
+    private static async Task RunOrganizationsTogetherAsync(int organizations)
+    {
+        var roles = await M10RuntimeIdentityTests.ProvisionAsync();
+        var start = new Rendezvous(organizations);
+        var finish = new Rendezvous(organizations);
+        var runs = new List<Task>();
+        for (var i = 0; i < organizations; i++)
+        {
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            runs.Add(Task.Run(async () =>
+            {
+                try
+                {
+                    await RunRealisticTenantAsync(40_000, builders: 4, expectReports: true,
+                        roles: roles, beforeBuilds: () => { ready.TrySetResult(); return start.ArriveAsync(); },
+                        afterBuilds: finish.ArriveAsync);
+                }
+                catch (Exception e)
+                {
+                    start.Abort(e);
+                    finish.Abort(e);
+                    throw;
+                }
+            }));
+            // Seed one organization after the other; only the builds overlap.
+            await Task.WhenAny(runs[^1], ready.Task);
+        }
+        await Task.WhenAll(runs);
+    }
+
+    private sealed class Rendezvous(int parties)
+    {
+        private readonly TaskCompletionSource all = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int arrived;
+        public Task ArriveAsync()
+        {
+            if (Interlocked.Increment(ref arrived) == parties) all.TrySetResult();
+            return all.Task;
+        }
+        public void Abort(Exception reason) => all.TrySetException(reason);
+    }
+
     private static async Task SeedNeighbourAsync(string adminConnection,
         ReferenceDataHttpTests.ApiFactory factory, int shipments)
     {
@@ -177,10 +226,11 @@ public sealed class M13ConcurrentAcceptanceTests
     }
 
     private static async Task RunRealisticTenantAsync(int shipments, int builders, bool expectReports,
-        int[]? neighbours = null)
+        int[]? neighbours = null, M10RuntimeIdentityTests.Roles? roles = null,
+        Func<Task>? beforeBuilds = null, Func<Task>? afterBuilds = null)
     {
         const string password = "Synthetic-reference-integration-passphrase-123";
-        var roles = await M10RuntimeIdentityTests.ProvisionAsync();
+        roles ??= await M10RuntimeIdentityTests.ProvisionAsync();
         using var seedFactory = new ReferenceDataHttpTests.ApiFactory(roles.Admin);
         foreach (var size in neighbours ?? [])
             await SeedNeighbourAsync(roles.Admin, seedFactory, size);
@@ -268,6 +318,7 @@ public sealed class M13ConcurrentAcceptanceTests
                 await ReferenceDataHttpTests.Select(client, f.A);
                 clients.Add(client);
             }
+            if (beforeBuilds is not null) await beforeBuilds();
             var clock = Stopwatch.StartNew();
             var outcomes = await Task.WhenAll(clients.Select(async client =>
             {
@@ -290,6 +341,7 @@ public sealed class M13ConcurrentAcceptanceTests
             Console.WriteLine($"G13_REALISTIC shipments={shipments} outcomes={summary} codes={codes} " +
                 $"reports={outcomes.Count(x => x.Status == HttpStatusCode.OK)} elapsed_ms={clock.Elapsed.TotalMilliseconds:F0} " +
                 $"per_request_ms=[{string.Join(",", outcomes.Select(x => x.Ms.ToString("F0")))}]");
+            if (afterBuilds is not null) await afterBuilds();
             var reports = new List<Guid>();
             foreach (var outcome in outcomes)
             {

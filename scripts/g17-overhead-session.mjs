@@ -5,7 +5,8 @@
 //   node scripts/g17-overhead-session.mjs run   --kind rehearsal --run rehearsal-a --sha <40 hex> --out E:\...
 //   node scripts/g17-overhead-session.mjs judge E:\...\n1 E:\...\n2 E:\...\n3
 //
-// Exit codes of run: 0 complete (PASS or FAIL, read attempt.json), 3 preflight refused (not an attempt), 1 aborted.
+// Exit codes of run: 0 complete (PASS or FAIL, read attempt.json), 3 preflight refused (not an attempt), 1 aborted,
+// 4 complete but the disposable stack could not be removed (remove it before the next run, the result stands).
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -32,8 +33,10 @@ assert.match(o.sha??"",/^[0-9a-f]{40}$/);
 assert.match(o.out??"",/^E:[\\/]/i,"Evidence belongs on E:");
 assert.ok(!fs.existsSync(o.out),"Evidence is never overwritten");
 const project="ho-verify-m17-ho-g17-"+o.run;
-const pwsh=process.env.HARBOROPS_PWSH??"E:\\HarborOps-Verification\\tools\\pwsh\\pwsh.exe";
-assert.ok(fs.existsSync(pwsh),"PowerShell 7 is needed for the ownership-checked cleanup");
+const shell=process.env.HARBOROPS_POWERSHELL??"powershell.exe";
+// Run it, do not just look for the file: an installation with missing libraries still has its executable.
+assert.equal(spawnSync(shell,["-NoProfile","-Command","exit 0"]).status,0,
+  "A working PowerShell is needed for the ownership-checked cleanup: "+shell);
 
 const secret=()=>crypto.randomBytes(24).toString("base64url"),key=()=>crypto.randomBytes(32).toString("base64");
 const environment={...process.env,MSYS_NO_PATHCONV:"1",
@@ -90,7 +93,7 @@ async function ready() {
   }
   throw Error("The isolated API never became ready");
 }
-let failure=null,stackTouched=false;
+let failure=null,stackTouched=false,cleanupFailed=false;
 try {
   for(const [kind,list] of [["container",["ps","-a","-q"]],["network",["network","ls","-q"]]])
     assert.equal(capture("docker",[...list,"--filter","label=com.docker.compose.project="+project]),"",
@@ -117,9 +120,10 @@ try {
 } catch(error) { failure=String(error?.message??error); console.log("ABORTED "+failure); }
 if(stackTouched) {
   if(failure)stage("logs","docker",[...compose,"logs","--no-color","--tail","200","api","otelcol","migrator"],{allowFailure:true});
-  const code=stage("owned-cleanup",pwsh,["-NoProfile","-File","scripts/cleanup-g17-owned.ps1","-ProjectName",project,
+  const code=stage("owned-cleanup",shell,["-NoProfile","-ExecutionPolicy","Bypass","-File","scripts/cleanup-g17-owned.ps1","-ProjectName",project,
     "-EvidenceDirectory",path.join(o.out,"cleanup"),"-StopRunning"],{allowFailure:true});
-  if(code!==0)console.log("CLEANUP_FAILED inspect "+project);
+  cleanupFailed=code!==0;
+  if(cleanupFailed)console.log("CLEANUP_FAILED inspect "+project);
 }
 
 const rawFile=path.join(o.out,"m17-performance-raw.json"),memoryFile=path.join(o.out,"m17-cardinality-memory-results.json");
@@ -128,7 +132,7 @@ const attempt=classifyAttempt(o.kind,raw);
 if(attempt.state==="complete"&&attempt.result==="PASS")
   stage("independent-p09-raw-math-recalculation",process.execPath,["scripts/check-g17-p09-review.mjs"],{allowFailure:true});
 const record={schema_version:1,protocol:"docs/M17_G17_P09_OPTIMIZATION_PROTOCOL_20261225.md",kind:o.kind,run:o.run,
-  sha:o.sha,project,...attempt,abort_reason:failure,
+  sha:o.sha,project,...attempt,abort_reason:failure,cleanup_failed:cleanupFailed,
   cardinality_memory_result:fs.existsSync(memoryFile)?read(memoryFile).result:null,
   stages,finished_at_utc:new Date().toISOString(),gate_acceptance:"NOT_ACCEPTED"};
 write(path.join(o.out,"attempt.json"),record);
@@ -140,4 +144,4 @@ for(const e of fs.readdirSync(o.out,{recursive:true,withFileTypes:true}))
   if(e.isFile())fs.chmodSync(path.join(e.parentPath,e.name),0o444);
 console.log("ATTEMPT "+o.run+" kind="+o.kind+" state="+attempt.state+" counted="+attempt.counted+
   " result="+(o.kind==="rehearsal"&&attempt.result?"recorded-not-counted":attempt.result));
-process.exit(attempt.state==="complete"?0:1);
+process.exit(attempt.state!=="complete"?1:cleanupFailed?4:0);

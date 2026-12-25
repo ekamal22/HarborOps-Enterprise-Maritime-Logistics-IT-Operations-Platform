@@ -135,6 +135,20 @@ FR-020 (root cause and remediation actions) is met for these services for tracki
 
 The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-S01-A01 stays NOT MET as a disclosed deviation with P01-P20 approved under the delegated authority, an unsigned automated review stands in place of the signed independent review, and the release limitation above is accepted. Integrated afterwards by PR #58, merge commit `8b344426`; default off. See the [gate closure](M18_G18_GATE_CLOSURE_20261224.md).
 
+## M24 demonstration scenario wording, delegated decision 2026-12-25
+
+Decided under the delegated program authorization dated 2026-12-25. This is not an independent review or a G24 acceptance, and it does not state that the original wording was met. The accepted decisions below stay in force; the scenarios change instead.
+
+| Scenario | Original wording | Accepted decision it meets | No longer demonstrated |
+| --- | --- | --- | --- |
+| D01 | "Submit departure and transshipment events through simulator." and "Complete arrival milestone." | M9 local contract and transport-backlog condition: transport events are parked in `NeedsReconciliation` | A departure or transshipment event in the shipment timeline, and a workflow status driven by an event. Departure and arrival are recorded by a person |
+| D02 | "Start from a known on-time shipment.", "Inject a late arrival estimate that meets the documented delay rule." and "Replay the same event; confirm no duplicate exception or alert." | M10 and M11 rules: an ETA is never inferred or stored | Any reaction to an arrival estimate. The delay is a recorded late arrival, and the replay is a repeated evaluation and a repeated transition |
+| D05 | "Run the fully instrumented local stack.", "Interrupt the worker after it records an event inbox receipt.", "Verify monitoring detects the condition and an incident is opened." and "Complete root-cause analysis and close the incident with evidence." | M8 receipt design (the API records receipts, not the worker), M18 human confirmation for opening an incident, and the M18 release limitation for `tracking_held` | Alert detection of a stopped worker, automatic incident creation, resolution and closure. The worker backlog alert needs a running worker, so it does not cover this case. The metrics and tracing stack is not part of this scenario |
+
+**Simulator:** `scripts/m24/lib/simulator.mjs` supplies the versioned simulated event source that the product scope asks for. It is a finite client of the ordinary ingestion interface with at most 12 events and 4 transport events per run, sends only to a loopback address and labels every event `SIM-`. It has no loop or schedule. Sustained transport ingestion or processing stays disabled.
+
+D03, D04 and D06 keep their steps. The audit step of D04 now states what the M16 policy covers.
+
 ## Milestone decisions (accepted and open)
 
 | ID | Decision required | Default hypothesis | Required before |

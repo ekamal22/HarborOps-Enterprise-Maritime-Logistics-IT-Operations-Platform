@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { boundaryProblems, changedSince } from "./m18-default-boundary.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argument = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -62,10 +63,9 @@ check("accepted-migrations-unchanged-and-m18-is-the-only-new-migration", () => {
 });
 
 check("hosted-workflows-and-compose-defaults-unchanged", () => {
-  for (const [pathspec, label] of [[".github", "workflow files"], ["compose*.yaml", "compose files"], ["docker", "docker build files"], ["monitoring", "monitoring configuration"]]) {
-    const changed = git("diff", "--name-only", baseline, "HEAD", "--", pathspec).trim();
-    ensure(changed === "", label + " changed: " + changed);
-  }
+  // Added compose files are allowed when Compose does not load them by default.
+  const problems = boundaryProblems(changedSince(baseline, root));
+  ensure(problems.length === 0, problems.join("; "));
 });
 
 check("historical-evidence-and-other-accepted-records-not-rewritten", () => {

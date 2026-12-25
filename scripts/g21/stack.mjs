@@ -14,8 +14,8 @@ export const ORIGIN = "http://localhost:18221";
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const environment = extra => ({ ...process.env, MSYS_NO_PATHCONV: "1", ...extra });
-export const run = (file, args, options = {}) => execFileSync(file, args,
-  { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28, ...options, env: environment(options.env) }).trim();
+export const run = (file, args, options = {}) => (execFileSync(file, args,
+  { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28, ...options, env: environment(options.env) }) ?? "").trim();
 export const docker = (...args) => run("docker", args);
 export function logsOf(name, since) {
   const r = spawnSync("docker", ["logs", ...(since ? ["--since", since] : ["--timestamps"]), name], { encoding: "utf8", maxBuffer: 1 << 28, env: environment() });

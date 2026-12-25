@@ -85,11 +85,11 @@ The scripts never run a down migration. **Any** added migration means that rollb
 
 | Behaviour of the down migration | Migrations |
 | --- | --- |
-| Refuses once its records exist, so an in-place downgrade is impossible | M8 tracking inbox, M16 audit entries, M9 worker, M10 projections, M10 correction authority, M11 exceptions, M12 export audit, M15 notifications, M15 feed indexes, M13 KPIs, M18 incidents, M14 port coordinates |
+| Refuses once its records exist, so an in-place downgrade is impossible | M8 tracking inbox, M16 audit entries, M9 worker, M10 projections, M10 correction authority, M11 exceptions, M12 export audit, M15 notifications, M15 feed indexes, M13 KPIs, M18 incidents, M14 port coordinates, M9 reconciliation closure |
 | Runs but discards everything only it stores | Initial bootstrap, identity, organizations, port and vessel references, voyage and container references, shipment lifecycle, assignments, integration sources |
-| Runs without losing rows (it defines functions only) | M13 tenant report capacity |
+| Runs without losing rows (functions, triggers, constraints or indexes only) | M13 tenant report capacity, M13 member set integrity, M21 tracking claim order |
 
-All except M18 and M14 were executed on populated copies in the M19 rehearsal (`docs/M19_EXECUTED_VERIFICATION.md`). M18 and M14 are stated from the guards in their source.
+The entries for M18 incidents, M14 port coordinates, M9 reconciliation closure, M13 member set integrity and M21 tracking claim order are stated from their source. The others were executed on populated copies in the M19 rehearsal (`docs/M19_EXECUTED_VERIFICATION.md`).
 
 ## Teardown
 

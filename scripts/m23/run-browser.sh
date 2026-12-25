@@ -21,7 +21,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 if [ -n "${HARBOROPS_M23_LOCK:-}" ]; then
-  until mkdir "$HARBOROPS_M23_LOCK" 2>/dev/null; do sleep 15; done
+  until mkdir "$HARBOROPS_M23_LOCK" 2>/dev/null; do sleep 3; done
   locked=1
   echo "ho-m23 $(date -Iseconds) $label" > "$HARBOROPS_M23_LOCK/holder"
 fi

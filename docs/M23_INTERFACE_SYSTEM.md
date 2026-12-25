@@ -66,6 +66,7 @@ Rules behind the table:
 5. The route map discards what it showed on any failure, because it is a schematic of records that may have changed.
 6. For every 5xx answer the interface shows the value of `X-Correlation-ID` until it is dismissed. The structured log of the request has the same value (NFR-005).
 7. A draft belongs to one record. Text, codes and an observed status entered for one incident are cleared when another is opened. The observed status is also cleared after each recorded observation, because a remaining "degraded" would count against a later recovery.
+8. A further page of a list belongs to the list its cursor came from. If the list was refreshed in the meantime, the page is dropped, because the rows between the two would be missing without notice.
 
 ## Languages
 

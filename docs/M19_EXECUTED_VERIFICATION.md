@@ -1,6 +1,6 @@
 # M19 recovery and migration rehearsal: executed record
 
-**Status:** local technical rehearsal passed on the M19 branch source. **G19 is not accepted.** No independent review has been performed, and the run must be repeated on the integrated source once later migrations (including M18) are merged.
+**Status:** the local technical rehearsal passed on the M19 branch at `d2491e23` (24 migrations, 70 of 70 checks, see [the current run](#current-run-24-migrations)). **G19 is not accepted.** No independent review has been performed, and the combined campaign on the frozen integrated source has not run.
 
 Plan and assertion inventory: [M19 verification plan](M19_VERIFICATION_PLAN.md). Objectives: [D-008](DECISIONS.md#d-008-backup-retention-and-recovery-objectives). Runbook: [Operations](OPERATIONS.md#database-backup-and-isolated-restore-runbook-m19).
 
@@ -69,7 +69,27 @@ Before the first run, review also found that the harness could have ignored a mi
 
 The rehearsal was extended to M18, M14, the M9 reconciliation closure, the M21 claim order index and the G13 report member integrity change (24 migrations), with coverage that fails on any migration, table, column, function or grant that has no seed or declaration. The sections above describe the earlier 19-migration run and are not results for the current source.
 
-Attempts before the current source:
+### Current run (24 migrations)
+
+| Item | Value |
+| --- | --- |
+| Source revision | `d2491e23ce52db49b88ec904d841aadc91e14bfc`, clean checkout |
+| Date and command | 2026-12-25, `scripts/m19/rehearse.sh` with 400,000 volume rows |
+| Result | 70 checks, 70 PASS, exit 0 |
+| Upgrades | U03 to U26: from each of 24 historical points to head, 51 tables and 170 rows at head |
+| Interrupted upgrades | 14 of 24 migrations recorded (I01, I02) and 20 of 24 (I03); each re-run completed with data intact |
+| Role verification | 123 declared objects, 2,328 live probes over three roles, 15 row level security checks |
+| Report members without foreign keys | On the restored database a member of a missing report or shipment is rejected, deleting a report takes its members, and verification detects members inserted around the triggers (X12, N07) |
+| Secrets and database privileges | No secret in the configuration of any sampled restore container or in the target log (S02); restores from secret files passed (X08, X09); a changed database privilege fails verification (N16) |
+| Volume dataset | 150,256,663-byte database, 11,285,839-byte dump, backup 10 s, restore 36 s or less |
+| Recovery with role verification | 78 s on a machine shared with other work, so a functional check and not a timing measurement |
+| Down-migration survey | 13 refuse to run, 11 run; recovery from a bad upgrade remains a restore |
+
+Because `pg_restore` creates triggers after loading rows, report members are no longer validated during the load now that their two foreign keys are gone. The verification that `db-restore.sh` runs afterwards is what checks them.
+
+Sealed run: `g19\archive-d2491e23-20261225T111617Z`, archive `6aaa84bd95e12a76fb37d07272aff8f4a5f0600dfbf740fc63b718dd1d8056ad`, manifest `e3b5573777c7c575b30bf90c251967760c80c707f5f3a8c5e1d0823d0c27d950`, `results.tsv` `c5e74ce77c3d560d5632920b46b56f79aa98c99e5c0674415490ddbaecb6d532`.
+
+### Attempts before the current source
 
 | Run | Source | Result | Cause |
 | --- | --- | --- | --- |

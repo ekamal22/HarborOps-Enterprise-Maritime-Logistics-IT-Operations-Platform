@@ -84,7 +84,7 @@ sdk() {
     -e HARBOROPS_TEST_DB="Host=127.0.0.1;Port=5432;Database=harborops_integration;Username=harborops" \
     "$sdk_image" bash -c "$*"
 }
-matrix_filter='FullyQualifiedName~M20SecurityFindingTests|FullyQualifiedName~M20PermissionInjectionTests|FullyQualifiedName~IdentitySecurityTests|FullyQualifiedName~G13RateLimitAcceptanceTests|FullyQualifiedName~TrackingRequestLimiterTests'
+matrix_filter='FullyQualifiedName~M20SecurityFindingTests|FullyQualifiedName~M20PermissionInjectionTests|FullyQualifiedName~IdentitySecurityTests|FullyQualifiedName~G13RateLimitAcceptanceTests|FullyQualifiedName~TrackingRequestLimiterTests|FullyQualifiedName~IdentityLifecycleTests|FullyQualifiedName~ShipmentSearchHttpTests|FullyQualifiedName~TrackingProjectionG10Tests|FullyQualifiedName~LargeHistoryUsesTheKeysetIndex'
 stage_matrix() {
   take_lock matrix
   step matrix-database start_pg || return 1
@@ -194,7 +194,11 @@ stage_seal() {
 stages=("$@")
 [[ ${#stages[@]} -gt 0 ]] || stages=(matrix deps secrets images http seal)
 overall=0
+held=0
 for name in "${stages[@]}"; do
+  # Other workstreams poll for the lock every 30 seconds; leave them a turn.
+  [[ "$held" == 1 && "$name" != seal ]] && sleep 90
+  held=1
   before=$overall
   "stage_$name" || overall=1
   [[ "$before" == "$overall" ]] || echo "STAGE FAILED: $name"

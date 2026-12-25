@@ -255,6 +255,11 @@ public sealed class M17ReadinessCancellationTests
     [InlineData("Host=h;Timeout=30;Command Timeout=30;Cancellation Timeout=5000", 3, 3, 300)]
     [InlineData("Host=h;Timeout=3;Command Timeout=3;Cancellation Timeout=300", 3, 3, 300)]
     [InlineData("Host=h", 3, 3, 300)]
+    // Zero sets no cancellation limit, so it is replaced. Minus one skips the wait, so replacing it would raise it.
+    [InlineData("Host=h;Timeout=3;Command Timeout=3;Cancellation Timeout=0", 3, 3, 300)]
+    [InlineData("Host=h;Timeout=3;Command Timeout=3;Cancellation Timeout=-1", 3, 3, -1)]
+    [InlineData("Host=h;Timeout=3;Command Timeout=3;Cancellation Timeout=1", 3, 3, 1)]
+    [InlineData("Host=h;Timeout=3;Command Timeout=3;Cancellation Timeout=301", 3, 3, 300)]
     public void ProviderCeilingsAreLoweredButNeverRaised(string configured, int connectSeconds, int commandSeconds, int cancellationMilliseconds)
     {
         var applied = new Npgsql.NpgsqlConnectionStringBuilder(DatabaseReadinessCheck.CappedConnectionString(configured));
@@ -316,6 +321,174 @@ public sealed class M17ReadinessCancellationTests
         var recovered = await TimedAsync(CheckAgainstDatabase(baseline, LongProviderTimeouts), CancellationToken.None);
         Assert.Equal(HealthStatus.Healthy, recovered.Result.Status);
         Assert.Equal([new Sample("readiness", "healthy")], samples.ToArray());
+    }
+
+    // Relays to the real PostgreSQL until it is silenced. From then on nothing the server sends reaches the client on
+    // the connections already open, and a new connection gets the plain-text answer to its encryption request, so that
+    // the provider really delivers its cancel request. Closing it earlier would make the cancel request fail, and the
+    // provider then breaks the connection at once, whatever the cancellation timeout is. This is the case in which the provider's cancellation timeout
+    // decides how long the wait goes on: the cancel was sent and its result never arrives.
+    private sealed class SilencingRelay : IDisposable
+    {
+        private readonly TcpListener listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource stop = new();
+        private readonly Task loop;
+        private volatile bool silenced;
+        private int open;
+        private int cancelRequests;
+
+        public SilencingRelay(int targetPort)
+        {
+            listener.Start();
+            loop = Task.Run(async () =>
+            {
+                try
+                {
+                    while (!stop.IsCancellationRequested)
+                    {
+                        var client = await listener.AcceptTcpClientAsync(stop.Token);
+                        if (silenced)
+                        {
+                            _ = Task.Run(() => AcceptCancelRequestAsync(client));
+                            continue;
+                        }
+                        Interlocked.Increment(ref open);
+                        _ = Task.Run(() => RelayAsync(client, targetPort));
+                    }
+                }
+                catch (OperationCanceledException) { }
+                catch (ObjectDisposedException) { }
+                catch (SocketException) { }
+            });
+        }
+
+        public int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
+        public int CancelRequests => Volatile.Read(ref cancelRequests);
+        public int OpenClientConnections => Volatile.Read(ref open);
+        public void Silence() => silenced = true;
+
+        public async Task<bool> AllClientConnectionsClosedAsync(TimeSpan limit)
+        {
+            var until = DateTime.UtcNow + limit;
+            while (OpenClientConnections > 0 && DateTime.UtcNow < until) await Task.Delay(50);
+            return OpenClientConnections == 0;
+        }
+
+        // Start-up packets are a four byte length and a four byte code. Only a real cancel request is counted.
+        private async Task AcceptCancelRequestAsync(TcpClient client)
+        {
+            const int cancelRequest = 80877102, encryptionRequest = 80877103, gssRequest = 80877104;
+            try
+            {
+                using (client)
+                {
+                    var stream = client.GetStream();
+                    var header = new byte[8];
+                    while (true)
+                    {
+                        await stream.ReadExactlyAsync(header, stop.Token);
+                        var code = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(4));
+                        if (code is encryptionRequest or gssRequest)
+                        {
+                            await stream.WriteAsync("N"u8.ToArray(), stop.Token);
+                            continue;
+                        }
+                        if (code == cancelRequest)
+                        {
+                            await stream.ReadExactlyAsync(header, stop.Token); // process id and secret key
+                            Interlocked.Increment(ref cancelRequests);
+                        }
+                        return;
+                    }
+                }
+            }
+            catch (Exception) { /* the client went away first */ }
+        }
+
+        private async Task RelayAsync(TcpClient client, int targetPort)
+        {
+            try
+            {
+                using (client)
+                {
+                    using var upstream = new TcpClient();
+                    await upstream.ConnectAsync(IPAddress.Loopback, targetPort, stop.Token);
+                    var back = Task.Run(async () =>
+                    {
+                        var answer = new byte[8192];
+                        int length;
+                        while ((length = await upstream.GetStream().ReadAsync(answer, stop.Token)) > 0)
+                            if (!silenced) await client.GetStream().WriteAsync(answer.AsMemory(0, length), stop.Token);
+                    });
+                    _ = back.ContinueWith(static task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    // The connection counts as open until the CLIENT ends it.
+                    var question = new byte[8192];
+                    int read;
+                    while ((read = await client.GetStream().ReadAsync(question, stop.Token)) > 0)
+                        if (!silenced) await upstream.GetStream().WriteAsync(question.AsMemory(0, read), stop.Token);
+                }
+            }
+            catch (Exception) { /* a reset ends the relay like a close */ }
+            finally { Interlocked.Decrement(ref open); }
+        }
+
+        public void Dispose()
+        {
+            stop.Cancel();
+            listener.Stop();
+            try { loop.Wait(2000); } catch (AggregateException) { }
+            stop.Dispose();
+        }
+    }
+
+    // The command times out at three seconds, the provider sends a cancel request and waits for its result for
+    // "Cancellation Timeout" milliseconds. With zero it waits a second full command timeout instead (Npgsql 10.0.3), so
+    // the check ran into its hard limit and its connection stayed open after it had answered. With the ceiling applied
+    // the provider gives up first: the connection is already closed when the check answers, whatever was configured.
+    [Theory(Timeout = 60000)]
+    [InlineData("")]
+    [InlineData("Cancellation Timeout=0")]
+    [InlineData("Cancellation Timeout=-1")]
+    [InlineData("Cancellation Timeout=60000")]
+    public async Task AnUnansweredCancelRequestLeavesNoConnectionOpenBehindTheAnswer(string configured)
+    {
+        var direct = new Npgsql.NpgsqlConnectionStringBuilder(TestDatabase.ConnectionString()) { Pooling = false };
+        await using (var prepare = new HarborOpsDbContext(
+            new DbContextOptionsBuilder<HarborOpsDbContext>().UseNpgsql(direct.ConnectionString).Options))
+        {
+            await prepare.Database.MigrateAsync();
+            await BootstrapSeeder.SeedAsync(prepare, CancellationToken.None);
+        }
+        using var relay = new SilencingRelay(direct.Port);
+        var viaRelay = new Npgsql.NpgsqlConnectionStringBuilder(direct.ConnectionString) { Port = relay.Port };
+
+        await using var locker = new Npgsql.NpgsqlConnection(direct.ConnectionString);
+        await locker.OpenAsync();
+        await using (var begin = new Npgsql.NpgsqlCommand("BEGIN; LOCK TABLE bootstrap_records IN ACCESS EXCLUSIVE MODE;", locker))
+            await begin.ExecuteNonQueryAsync();
+        try
+        {
+            using var listener = new MeterListener();
+            var samples = Listen(listener);
+            var running = TimedAsync(CheckAgainstDatabase(viaRelay, LongProviderTimeouts + ";" + configured), CancellationToken.None);
+            // The baseline query is blocked by the lock by now. Whatever the server still says is lost.
+            await Task.Delay(TimeSpan.FromSeconds(1.5));
+            Assert.Equal(1, relay.OpenClientConnections);
+            relay.Silence();
+
+            var outcome = await running;
+            Assert.Equal(HealthStatus.Unhealthy, outcome.Result.Status);
+            Assert.True(outcome.Elapsed < EnforcedBound, $"readiness took {outcome.Elapsed.TotalSeconds:F2}s");
+            Assert.Equal([new Sample("readiness", "unavailable")], samples.ToArray());
+            Assert.True(relay.CancelRequests == 1, "the provider must have delivered its cancel request, or this case proves nothing");
+            Assert.True(await relay.AllClientConnectionsClosedAsync(TimeSpan.FromMilliseconds(500)),
+                $"the check answered after {outcome.Elapsed.TotalSeconds:F2}s and its connection was still open half a second later");
+        }
+        finally
+        {
+            await using var rollback = new Npgsql.NpgsqlCommand("ROLLBACK;", locker);
+            await rollback.ExecuteNonQueryAsync();
+        }
     }
 
     // Forwards to the real PostgreSQL after a fixed delay, so a connection can be slow without being refused.

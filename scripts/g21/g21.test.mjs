@@ -128,7 +128,7 @@ function goodRun(profile) {
     facts: { idle: { pass: true }, mixedPendingAtEnd: 5, exportAuditRows: samples.filter(x => x.stage === "export" && x.status === 200).length, deepOrderViolations: 0,
       capacity: { unresolved: plan.pendingLimit, status: 503, code: "intake_capacity_exceeded", stored: 0, afterStatus: 202 }, leasedAtKill: 4, deadLetters: 0,
       projection: { shipments: plan.projection.minimumShipments, wrong: 0, seconds: plan.projection.minimumShipments / 3 },
-      plans: { claim: { before: { buffers: 900 }, after: { buffers: 5 } } }, unexpectedRestarts: 0, oomKilled: 0 } };
+      plans: { claim: { before: { buffers: 900 }, after: { buffers: 5, nodes: ["Limit", "LockRows", "Index Scan " + CLAIM_INDEX] } } }, unexpectedRestarts: 0, oomKilled: 0 } };
 }
 
 test("a complete, correct and fast run passes; a rehearsal never reports a performance pass", () => {
@@ -175,6 +175,7 @@ const DEFECTS = [
   ["a redelivery with a new receipt", ["I2"], r => { first(r, "intake", "replay").got = "other"; }],
   ["a wrong projection", ["P1"], r => { r.facts.projection.wrong = 1; }],
   ["an index that does not help", ["Q1"], r => { r.facts.plans.claim.after.buffers = 900; }],
+  ["an index that is read but still sorted", ["Q1"], r => { r.facts.plans.claim.after.nodes.push("Sort"); }],
   ["missing claim plans", ["Q1"], r => { r.facts.plans = {}; }],
   ["missing resource samples", ["R1"], r => { r.resources = r.resources.filter(x => x.name !== "postgres" || x.at > 1e9).concat({ name: "postgres", at: 1, mib: 1, cpu: 1 }); }],
   ["memory above its limit", ["R-worker"], r => { r.resources.find(x => x.name === "worker").mib = 600; }],

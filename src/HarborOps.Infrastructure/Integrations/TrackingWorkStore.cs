@@ -120,12 +120,13 @@ public sealed class TrackingWorkStore(HarborOpsDbContext db, TrackingWorkerSetti
             await using var cmd = connection.CreateCommand();
             cmd.CommandTimeout = 15;
             cmd.CommandText = """
-                SELECT DISTINCT o.id FROM organizations o
-                JOIN tracking_inbox_work_items w ON w.organization_id=o.id
+                SELECT o.id FROM organizations o
                 WHERE o.status='Active' AND (CAST(@after AS uuid) IS NULL OR o.id > @after)
-                  AND ((w.state IN ('Pending','RetryWaiting') AND
-                        w.available_at_utc <= clock_timestamp()) OR
-                       (w.state='Leased' AND w.lease_expires_at_utc <= clock_timestamp()))
+                  AND EXISTS (SELECT 1 FROM tracking_inbox_work_items w
+                    WHERE w.organization_id=o.id
+                      AND ((w.state IN ('Pending','RetryWaiting') AND
+                            w.available_at_utc <= clock_timestamp()) OR
+                           (w.state='Leased' AND w.lease_expires_at_utc <= clock_timestamp())))
                 ORDER BY o.id LIMIT 100
                 """;
             var parameter = cmd.CreateParameter();

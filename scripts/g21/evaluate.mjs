@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { SEARCH_CLASSES, workload } from "./fixture.mjs";
+import { CLAIM_INDEX } from "./plans.mjs";
 
 // Nearest-rank percentile over the raw samples. No interpolation, no outlier removal.
 export function percentile(values, p) {
@@ -150,8 +151,9 @@ export function evaluate({ profile, samples, events, resources, stages, facts })
   // ---- index evidence
   const plans = facts.plans ?? {};
   report.plans = plans;
-  check("Q1", "NFR-010", "claim plan reads fewer buffers with the M21 index than without it, on the same rows", plans.claim?.after?.buffers < plans.claim?.before?.buffers,
-    `${plans.claim?.before?.buffers} to ${plans.claim?.after?.buffers}`, "after < before");
+  check("Q1", "NFR-010", "claim walks the M21 index without a sort and reads fewer buffers than without it, on the same rows",
+    plans.claim?.after?.buffers < plans.claim?.before?.buffers && plans.claim.after.nodes.includes("Index Scan " + CLAIM_INDEX) && !plans.claim.after.nodes.includes("Sort"),
+    `${plans.claim?.before?.buffers} to ${plans.claim?.after?.buffers}`, "after < before, ordered index scan");
 
   // ---- resources
   const gaps = stages.filter(s => s.seconds >= 10).filter(s => resources.filter(r => r.name === "postgres" && r.at >= s.startedAt && r.at <= s.endedAt).length < Math.floor(s.seconds / 10)).map(s => s.name);

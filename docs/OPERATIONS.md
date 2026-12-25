@@ -178,7 +178,7 @@ bash scripts/m19/db-verify-roles.sh --target <new-name>
 ```
 
 6. The restored data is at the backup's migration head. If the application is newer, run its `--migrate` command once more against the target, after the verification above (comparison with the backup no longer applies afterwards).
-7. Before exposing the application: give the API a new, empty Data Protection key ring; re-apply credential revocations, account disablements, membership changes and password resets made after the backup; ask integration sources to resend events accepted after the backup. Then point the application at the new target.
+7. Before exposing the application: give the API a new, empty Data Protection key ring; re-apply credential revocations, account disablements, membership changes and password resets made after the backup; ask integration sources to resend events accepted after the backup. The API deletes expired report snapshots by default once it has run for its first sweep interval, so do any comparison with the backup first. Then point the application at the new target.
 
 ### When a restore fails
 

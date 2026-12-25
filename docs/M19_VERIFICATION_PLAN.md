@@ -57,10 +57,11 @@ The rehearsal discovers migrations, tables, columns, functions and triggers from
 | X07 | API starts on the restored database with the restricted role and a fresh key ring | M19-04 | NFR-011 |
 | X10 | A read scope signed with the re-provisioned key shows only that organization's incidents and allows only the guarded writes; a wrongly signed scope shows nothing | M19-04 | NFR-003, NFR-011 |
 | X11 | Restored port coordinates, their pair and range rule, and audit entries that name the changed fields without values | M19-04 | NFR-003, NFR-011 |
+| X12 | Restored report members stay tied to their report and shipment without foreign keys: a member of a missing report or shipment is rejected, and deleting a report takes its members | M19-04 | NFR-011 |
 | S01 | No database password or verifier key in backup content or logs | M19-03 | NFR-003 |
 | N01 to N04 | Corrupted dump, truncated dump, substituted backup and missing role are rejected; targets stay absent or empty | M19-03 | NFR-011, NFR-012 |
 | N05 | Non-empty, existing, unlabelled, reserved-name and unowned-volume targets are refused, as is a backup user that cannot bypass row level security | M19-03 | NFR-012 |
-| N06 to N10 | Tampered row, orphan row, extra grant, disabled trigger and missing role are detected | M19-04 | NFR-003, NFR-011 |
+| N06 to N10 | Tampered row, orphan row (including report members that have no foreign key), extra grant, disabled trigger and missing role are detected | M19-04 | NFR-003, NFR-011 |
 | N11 to N15 | The coverage gates fail for an undeclared table, an undeclared function, a migration without a seed or a stale seed, a seed that changes nothing, and a new table or column left empty | M19-02, M19-04 | NFR-003, NFR-008 |
 | K02 | Backup of the volume dataset, with sizes and duration | M19-03 | NFR-011 |
 | X08 | Restore killed mid-load leaves an empty target; retry succeeds | M19-03 | NFR-004, NFR-011 |

@@ -65,6 +65,19 @@ Before the first run, review also found that the harness could have ignored a mi
 - Schema text is compared after removing cast and parenthesis differences; a change consisting only of those would not be seen there.
 - **Integrated rerun:** M18 adds `20261118190000_M18IncidentLifecycle` with new tables and role grants. The tooling discovers the migration, but check U02 will fail until a data seed for it is added under `scripts/m19/seed/`, and its runtime grants should get probes in `db-verify-roles.sh`.
 
+## Extension to later migrations (2026-12-25)
+
+The rehearsal was extended to M18, M14, the M9 reconciliation closure, the M21 claim order index and the G13 report member integrity change (24 migrations), with coverage that fails on any migration, table, column, function or grant that has no seed or declaration. The sections above describe the earlier 19-migration run and are not results for the current source.
+
+Attempts before the current source:
+
+| Run | Source | Result | Cause |
+| --- | --- | --- | --- |
+| `run-20261224T215657Z-c0a95674` | `c0a95674` (21 migrations) | 32 PASS; F03 and R01 failed; run stopped at R01 | Harness fault: the role probe rows were joined with spaces, because Git Bash ignored `IFS` for a join that followed a here-document. The privilege comparison itself reported no difference. Fixed in `98e1807b` |
+| `dev-20261225T015818Z` | `98e1807b` | Not evidence | A development helper called the check function without a command, so its PASS lines tested nothing. The rehearsal now refuses a check that has no command |
+
+Sealed failed run: `archive-c0a95674/evidence.tar.gz` `06805df0fb57d58d92c08db42ae74d5e22fd1e18c704bd93d985282d574f94c6`, manifest `12342e93acd9a7fc4d02c6716a999331aa307ec1a108f2c672e14c496c0629e2`.
+
 ## Evidence integrity
 
 Files are read-only. Archive and manifest are under `E:\HarborOps-Verification\g19\archive`; the manifest covers 343 files (the rebuilt stepper binaries are excluded).

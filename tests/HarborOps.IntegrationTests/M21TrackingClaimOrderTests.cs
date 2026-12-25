@@ -51,7 +51,7 @@ public sealed class M21TrackingClaimOrderTests
             // A delayed retry at the head waits and does not block younger work.
             await Exec(sql, $"""
                 SET session_replication_role=replica;
-                UPDATE tracking_inbox_work_items SET state='RetryWaiting',available_at_utc=clock_timestamp()+interval '1 hour'
+                UPDATE tracking_inbox_work_items SET state='RetryWaiting',attempt_count=1,available_at_utc=clock_timestamp()+interval '1 hour'
                     WHERE receipt_id='{a.Receipts[0]}';
                 SET session_replication_role=origin;
                 """);

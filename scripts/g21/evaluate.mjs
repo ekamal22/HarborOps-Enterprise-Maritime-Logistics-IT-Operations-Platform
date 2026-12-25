@@ -50,8 +50,8 @@ export function evaluate({ profile, samples, events, resources, stages, facts })
   check("S2", "protocol", "every search class has its full sample count", uneven.length === 0, uneven.join(",") || "complete", "complete");
   check("S3", "protocol", "no search request failed, warm-up included", bad(everySearch).length === 0, bad(everySearch).length, 0);
   check("S4", "FR-011", "every search page equals the independently computed page", wrong(everySearch).length === 0, wrong(everySearch).length, 0);
-  const fill = samples.filter(s => s.stage === "search-fill");
-  check("S8", "protocol", "requests that only keep the concurrency up are correct too (not timed)", !bad(fill).length && !wrong(fill).length, `${fill.length} sent, ${bad(fill).length + wrong(fill).length} wrong`, "0 wrong");
+  const limited = samples.filter(s => s.status === 429);
+  check("S8", "protocol", "no request of any stage was rate limited", !limited.length, `${limited.length} answered 429`, 0);
   const all = summarize(search.map(s => s.ms));
   const rounds = Object.entries(group(search, s => s.round)).map(([r, rows]) => ({ round: Number(r), ...summarize(rows.map(s => s.ms)), throughput: rate(rows.length, span(rows)) }));
   const byClass = Object.fromEntries(Object.entries(classes).map(([cls, rows]) => [cls, summarize(rows.map(s => s.ms))]));

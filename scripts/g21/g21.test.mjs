@@ -5,6 +5,7 @@ import test from "node:test";
 import * as fx from "./fixture.mjs";
 import { evaluate, markdown, percentile, searchSamplesPerRound, summarize, T1_CLASSES } from "./evaluate.mjs";
 import { CLAIM, CLAIM_INDEX, summarizePlan } from "./plans.mjs";
+import { Pool } from "./pool.mjs";
 import { parseStats } from "./stack.mjs";
 
 const read = name => fs.readFileSync(new URL("../../" + name, import.meta.url), "utf8");
@@ -79,6 +80,31 @@ test("container statistics are parsed and an unreadable line is dropped", () => 
   assert.deepEqual(parsed.map(p => [p.name, p.mib, p.cpu]), [["api", 1536, 12.5]]);
 });
 
+test("the user pool never exceeds a user's budget in any window or runs one user twice at once", async () => {
+  let clock = 0; const sent = { a: [], b: [] };
+  const pool = new Pool(["a", "b"], { budget: 5, windowMs: 100, now: () => clock, sleep: async ms => { clock += ms; } });
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let i = 0; i < 8; i++) {
+    const m = await pool.take(i % 4 === 0 ? 2 : 1); assert.equal(m.running ?? false, false); m.running = true;
+    for (let n = i % 4 === 0 ? 2 : 1; n > 0; n--) sent[m.session].push(clock);
+    clock += 1; await null; m.running = false; pool.release(m);
+  } }));
+  assert.equal(sent.a.length + sent.b.length, 60);
+  for (const times of Object.values(sent)) for (const from of times) assert.ok(times.filter(t => t >= from && t < from + 100).length <= 5);
+  await assert.rejects(pool.reserve(11), /cannot send 11 requests/);
+  await pool.reserve(10); assert.equal(pool.available(), 10);
+});
+
+test("the full plan has enough distinct users for every block inside the request limits", () => {
+  const p = fx.workload.profiles.full, l = fx.workload.limits, total = Object.values(p.users).reduce((a, b) => a + b, 0);
+  assert.ok(p.queriesPerUserPerMinute < l.shipmentQueriesPerUserPerMinute && p.queriesPerUserPerMinute < l.apiPerUserPerMinute);
+  for (const [tag, users] of Object.entries(p.users)) {
+    const requests = Object.values(fx.SEARCH_CLASSES).filter(d => d[0] === tag).reduce((n, d) => n + (d[3] ?? 1), 0) * p.search.perClassPerRound;
+    assert.ok(requests <= users * p.queriesPerUserPerMinute, tag);
+  }
+  assert.ok(Math.max(p.ladder.requestsPerLevel, 900) <= total * p.queriesPerUserPerMinute);
+  assert.ok(total >= Math.max(...p.ladder.levels) && total >= p.export.users);
+});
+
 // ---- product drift: the harness must measure what the product ships
 test("the explained claim statement, index and limits match the product source", () => {
   assert.ok(flat(read("src/HarborOps.Infrastructure/Integrations/TrackingWorkStore.cs")).includes(flat(CLAIM)));
@@ -108,7 +134,6 @@ function goodRun(profile) {
     for (let i = 0; i < s.warmupPerClass * pages; i++) sample("search", cls, { warmup: true, round: 0 });
     for (let r = 1; r <= s.rounds; r++) for (let i = 0; i < s.perClassPerRound * pages; i++) sample("search", cls, { round: r });
   }
-  sample("search-fill", "t3-text");
   for (const level of plan.ladder.levels) for (let i = 0; i < plan.ladder.requestsPerLevel; i++) sample("ladder", T1_CLASSES[i % T1_CLASSES.length], { round: level });
   for (const [cls, pages] of classes.filter(([c]) => T1_CLASSES.includes(c))) for (let i = 0; i < plan.mixed.searchPerClass * pages; i++) sample("mixed", cls);
   for (let i = 0; i < plan.export.users * plan.export.ticks; i++) {
@@ -152,7 +177,9 @@ const DEFECTS = [
   ["a slow single class", ["S7"], r => { for (const s of r.samples) if (s.stage === "search" && s.cls === "text-miss") s.ms = 600; }],
   ["a slow single round", ["S6"], r => { let n = 0; for (const s of r.samples) if (s.stage === "search" && s.round === 2 && n++ % 12 === 0) s.ms = 700; }],
   ["a p95 of exactly the limit", ["S5"], r => { for (const s of r.samples) if (s.stage === "search") s.ms = 500; }],
-  ["a wrong filler answer", ["S8"], r => { first(r, "search-fill").got = "other"; }],
+  ["one rate limited search request", ["S3", "S8"], r => { first(r, "search").status = 429; }],
+  ["one rate limited ladder request", ["S8"], r => { first(r, "ladder").status = 429; }],
+  ["one rate limited export", ["X1", "S8"], r => { first(r, "export", "max").status = 429; }],
   ["a wrong ladder page", ["L1"], r => { first(r, "ladder").got = "other"; }],
   ["search that outlasts the events beside it", ["M1"], r => { r.facts.mixedPendingAtEnd = 0; }],
   ["a missing export", ["X1"], r => drop(r, first(r, "export", "over"))],

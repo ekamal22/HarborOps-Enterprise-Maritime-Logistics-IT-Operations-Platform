@@ -4,14 +4,14 @@
 
 Everything below was fixed before any measurement. `scripts/g21/workload.json` is the source of truth. Any change to it needs a new version string.
 
-## Reference workload `g21-ref-v1`
+## Reference workload `g21-ref-v2`
 
 | Part | Full run |
 | --- | --- |
 | Shipments | 120,000 in tenant T1, 40,000 in T2, 10,000 in T3, 40 in each of 17 event tenants (170,680 in all) |
 | References | 40 ports per tenant, 150 voyages per large tenant, 102,000 voyage assignments, 880 containers |
 | Settled event history | 40,000 processed events with receipts, effects and attempts |
-| Accounts | 8 Managers, members of T1, T2 and T3 |
+| Accounts | 36 distinct Managers, members of T1, T2 and T3. For the search rounds 28 work in T1, 4 in T2 and 4 in T3 |
 | Search | 18 filter classes, 20 variants each, concurrency 8, 20 warm-up requests per class, then 5 rounds of 200 per class |
 | Concurrency ladder | 1, 8, 16 and 32 sessions, 1,400 requests each |
 | Search beside events | 900 requests while the worker processes 600 events of the same tenant |
@@ -36,7 +36,8 @@ Any missing sample, unexpected status, wrong content, missing audit record, dupl
 
 | ID | Check | Limit | Source |
 | --- | --- | --- | --- |
-| S1-S4, S8 | Search samples complete, no error, every page equal to the expected page | none missing, 0 wrong | FR-011, protocol |
+| S1-S4 | Search samples complete, no error, every page equal to the expected page | none missing, 0 wrong | FR-011, protocol |
+| S8 | No request of any stage answered 429 | 0 | protocol |
 | S5, S6, S7 | Search p95: all requests, each round, each filter class | below 500 ms | NFR-010 |
 | L1 | Ladder pages correct at every level. The highest level with p95 below 500 ms and no refusal is recorded as the ceiling | 0 wrong | protocol |
 | M1 | Search beside event processing: complete, correct, events still pending at the end | 0 errors | protocol |
@@ -54,7 +55,7 @@ Only the search p95 limit comes from an accepted requirement. The engineering ta
 
 ## Working within the product limits
 
-No limit is raised, disabled or bypassed. The runner signs in at most 18 times in five minutes, waits when the ladder needs more sessions, and gives each unit of concurrency its own session because the product serializes requests of one session. Each export user sends one request every 6.7 seconds, below the limit of 10 per minute and one at a time. Intake stays at 110 per minute, below 120 per peer, and at 7 per minute per source, below 60. The worker keeps its approved lease, attempt, batch and concurrency settings. The fast drain uses 100 ms, the shortest poll its validation permits, and is reported apart from the default.
+No limit is raised, disabled or bypassed. The product allows each user 180 search requests and 300 API requests per minute. The runner uses 36 distinct users, one session each, and sends at most 170 search requests per user in any 61 seconds. It reserves that budget before each round, ladder level and mixed block, so waiting never falls inside a timed block. A user never has two requests open, because the product serializes requests of one session. Any 429 answer fails the run. The runner signs in at most 18 times in five minutes, below the limit of 20, so opening 36 sessions takes about five minutes. Each export user sends one request every 6.7 seconds, below the limit of 10 per minute and one at a time. Intake stays at 110 per minute, below 120 per peer, and at 7 per minute per source, below 60. The worker keeps its approved lease, attempt, batch and concurrency settings. The fast drain uses 100 ms, the shortest poll its validation permits, and is reported apart from the default.
 
 Event backlogs are loaded with SQL, because the intake limits would need hours to build them. These rows pass the same database constraints and completeness triggers as real intake. The HTTP path is measured on its own.
 

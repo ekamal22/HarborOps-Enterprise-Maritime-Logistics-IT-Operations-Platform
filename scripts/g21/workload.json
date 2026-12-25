@@ -1,5 +1,5 @@
 {
-  "version": "g21-ref-v1",
+  "version": "g21-ref-v2",
   "seed": "g21-ref-v1",
   "definedOn": "2026-12-25",
   "note": "Fixed before any measurement. Changing any value below requires a new version string.",
@@ -18,6 +18,8 @@
   "limits": {
     "intakePerSourcePerMinute": 60,
     "intakePerPeerPerMinute": 120,
+    "apiPerUserPerMinute": 300,
+    "shipmentQueriesPerUserPerMinute": 180,
     "exportPerUserPerMinute": 10,
     "exportConcurrentPerUser": 1,
     "exportRows": 5000,
@@ -39,6 +41,8 @@
         "trackedShipmentsT1": 200
       },
       "pendingLimit": 10000,
+      "users": { "T1": 28, "T2": 4, "T3": 4 },
+      "queriesPerUserPerMinute": 170,
       "search": { "concurrency": 8, "rounds": 5, "warmupPerClass": 20, "perClassPerRound": 200, "variantsPerClass": 20 },
       "ladder": { "levels": [1, 8, 16, 32], "requestsPerLevel": 1400 },
       "mixed": { "events": 600, "searchPerClass": 60 },
@@ -60,6 +64,8 @@
         "trackedShipmentsT1": 10
       },
       "pendingLimit": 300,
+      "users": { "T1": 4, "T2": 2, "T3": 2 },
+      "queriesPerUserPerMinute": 170,
       "search": { "concurrency": 4, "rounds": 2, "warmupPerClass": 2, "perClassPerRound": 6, "variantsPerClass": 3 },
       "ladder": { "levels": [1, 4], "requestsPerLevel": 56 },
       "mixed": { "events": 60, "searchPerClass": 3 },

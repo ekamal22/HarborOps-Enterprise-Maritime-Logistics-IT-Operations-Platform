@@ -5,6 +5,7 @@
 // that the harness works and never yields a performance verdict. --skip-build takes ready images from
 // HARBOROPS_G21_{API,WORKER,POSTGRES}_IMAGE and is refused for the measurement.
 // Every raw sample is written before it is judged. evaluate.mjs recomputes the verdict from the files.
+import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -13,8 +14,9 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import * as fx from "./fixture.mjs";
 import { evaluate, markdown, readEvidence, T1_CLASSES } from "./evaluate.mjs";
 import { claimPlans } from "./plans.mjs";
+import { Pool } from "./pool.mjs";
 import { API, PG, PROJECT, ROOT, WORKER, Session, busySince, copyRows, cpuTimes, docker, hashFile, holdLock, logsOf, one, rows, run, sealEvidence,
-  sleep, sql, startSampler, until } from "./stack.mjs";
+  sleep, sql, until } from "./stack.mjs";
 
 const option = name => { const i = process.argv.indexOf("--" + name); return i < 0 ? undefined : process.argv[i + 1]; };
 const profile = option("profile"), dir = option("evidence") && path.resolve(option("evidence"));
@@ -29,7 +31,7 @@ const limits = fx.workload.limits, model = fx.buildDataset(plan.dataset);
 const eventTenants = fx.eventTags(plan.dataset);
 const file = name => path.join(dir, name);
 const append = name => record => fs.appendFileSync(file(name), JSON.stringify(record) + "\n");
-const writeSample = append("samples.jsonl"), writeEvent = append("events.jsonl"), writeResource = append("resources.jsonl");
+const writeSample = append("samples.jsonl"), writeEvent = append("events.jsonl");
 const save = (name, value) => fs.writeFileSync(file(name), typeof value === "string" ? value : JSON.stringify(value, null, 2) + "\n");
 const say = text => { const line = `${new Date().toISOString()} ${text}`; console.log(line); fs.appendFileSync(file("run.log"), line + "\n"); };
 
@@ -86,50 +88,51 @@ async function startApi(projector) {
   await until("the API is ready", async () => (await probe.request("GET", "/health/ready")).status === 200, 90000, 500);
 }
 
-// ---- sessions, paced below the login limit of 20 per five minutes and peer
-const logins = [], sessions = [];
+// ---- sessions, paced below the login limit of 20 per five minutes and peer. Every session is a distinct user.
+const logins = [], sessions = [], userCount = Object.values(plan.users).reduce((a, b) => a + b, 0);
 const userEmail = n => `g21-user${n}@example.test`;
 async function openSessions(count) {
   while (sessions.length < count) {
     const recent = logins.filter(t => Date.now() - t < 305000);
     if (recent.length >= limits.loginsPerPeerPerFiveMinutes - 2) { say("waiting for the login window"); await sleep(305000 - (Date.now() - recent[0])); continue; }
-    const s = new Session("s" + (sessions.length + 1));
+    const s = new Session("u" + (sessions.length + 1));
     logins.push(Date.now());
-    await s.login(userEmail(1 + sessions.length % plan.export.users), userPassword);
+    await s.login(userEmail(sessions.length + 1), userPassword);
     sessions.push(s);
   }
-  return sessions.slice(0, count);
 }
+const pool = list => new Pool(list, { budget: plan.queriesPerUserPerMinute, windowMs: 61000 });
 
 // ---- search
 const queries = Object.groupBy(fx.buildQueries(model, plan.search.variantsPerClass), q => q.cls);
 const shuffled = (jobs, ...key) => jobs.map((job, i) => [fx.sha256([fx.workload.seed, ...key, i].join("|")), job]).sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]);
 const jobsFor = (classes, perClass, key, onePage = false) => shuffled(classes.flatMap(cls =>
   Array.from({ length: perClass }, (_, i) => ({ query: queries[cls][i % queries[cls].length], onePage }))), ...key);
-// Runs jobs on their tenant's sessions. Bodies are kept in memory and judged after the last request, so
-// checking never slows a timed request.
-async function search(lanes, label, { fill = false } = {}) {
-  const taken = []; let open = lanes.length;
-  const request = async (session, { query, onePage }, stageName) => {
-    let cursor;
-    for (let page = 0; page < (onePage ? 1 : query.pages); page++) {
-      const text = fx.queryString({ ...query.filter, limit: query.limit, ...(cursor ? { cursor } : {}) });
-      const r = await session.request("GET", `/api/v1/organizations/${fx.orgId(query.tag)}/shipments/search?${text}`);
-      taken.push({ stageName, query, page, session: session.name, r });
-      if (page + 1 < query.pages && r.status === 200) cursor = JSON.parse(r.body).nextCursor;
+const requestsOf = jobs => jobs.reduce((n, j) => n + (j.onePage ? 1 : j.query.pages), 0);
+// A fixed number of slots works through one shuffled queue. Each slot borrows an idle user of the job's
+// tenant who still has request budget. The budget for the whole block is reserved first, so the block
+// never pauses. Bodies are judged after the last request, so checking never slows a timed request.
+async function search(pools, jobs, concurrency, label) {
+  for (const [tag, p] of Object.entries(pools)) await p.reserve(requestsOf(jobs.filter(j => j.query.tag === tag)));
+  const taken = [], queue = [...jobs], delay = monitorEventLoopDelay({ resolution: 10 }); delay.enable();
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    for (let job; (job = queue.shift());) {
+      const { query, onePage } = job, pages = onePage ? 1 : query.pages, member = await pools[query.tag].take(pages); let cursor;
+      for (let page = 0; page < pages; page++) {
+        const text = fx.queryString({ ...query.filter, limit: query.limit, ...(cursor ? { cursor } : {}) });
+        const r = await member.session.request("GET", `/api/v1/organizations/${fx.orgId(query.tag)}/shipments/search?${text}`);
+        taken.push({ query, page, session: member.session.name, r });
+        if (page + 1 < pages && r.status === 200) cursor = JSON.parse(r.body).nextCursor;
+      }
+      pools[query.tag].release(member);
     }
-  };
-  await Promise.all(lanes.map(async lane => {
-    const queue = [...lane.jobs];
-    await Promise.all(lane.sessions.map(async session => { for (let job; (job = queue.shift());) await request(session, job, label.stage); }));
-    open--;
-    // Keeps the stated concurrency until the slowest tenant is done. Judged for content, never for time.
-    if (fill) await Promise.all(lane.sessions.map(async (session, n) => { for (let i = n; open > 0; i++) await request(session, lane.jobs[i % lane.jobs.length], label.stage + "-fill"); }));
   }));
-  for (const { stageName, query, page, session, r } of taken) {
+  delay.disable();
+  facts.harnessLoopDelayP99Ms = Math.max(facts.harnessLoopDelayP99Ms ?? 0, delay.percentile(99) / 1e6);
+  for (const { query, page, session, r } of taken) {
     let got = "HTTP " + r.status;
     if (r.status === 200) try { got = fx.responseDigest(JSON.parse(r.body)); } catch { got = "unreadable"; }
-    writeSample({ stage: stageName, warmup: label.warmup, round: label.round, cls: query.cls, variant: query.variant, page, session,
+    writeSample({ stage: label.stage, warmup: label.warmup, round: label.round, cls: query.cls, variant: query.variant, page, session,
       status: r.status, wantStatus: 200, got, want: query.want[page].digest, ms: r.ms, t0: r.t0, bytes: r.body.length });
   }
 }
@@ -220,36 +223,46 @@ async function load() {
 }
 
 async function users() {
-  for (let n = 1; n <= plan.export.users; n++) {
+  for (let n = 1; n <= userCount; n++) {
     compose(["run", "--rm", "--no-deps", "-T", "migrator", "--account-cli", "provision", userEmail(n), "G21 User " + n], {}, { input: userPassword + "\n", stdio: ["pipe", "pipe", "pipe"] });
     sql(["T1", "T2", "T3"].map(tag => `INSERT INTO organization_memberships (id,organization_id,user_id,granted_by_user_id,role,status,version,created_at_utc,updated_at_utc)
       SELECT gen_random_uuid(),'${fx.orgId(tag)}',id,id,'Manager','Active',1,clock_timestamp(),clock_timestamp() FROM users WHERE email='${userEmail(n)}';`).join("\n"));
   }
 }
 
+let everyone;
 async function searchStages() {
-  const s = plan.search, all = await openSessions(s.concurrency), split = { T1: all.slice(0, -2), T2: all.slice(-2, -1), T3: all.slice(-1) };
-  for (const [tag, list] of Object.entries(split)) for (const session of list) await session.select(fx.orgId(tag));
-  const lanes = (perClass, key) => Object.entries(split).map(([tag, list]) => ({ sessions: list, jobs: jobsFor(Object.keys(queries).filter(c => queries[c][0].tag === tag), perClass, [key, tag]) }));
+  const s = plan.search;
+  await openSessions(userCount);
+  const pools = {}; let next = 0;
+  for (const [tag, count] of Object.entries(plan.users)) {
+    const list = sessions.slice(next, next += count);
+    for (const session of list) await session.select(fx.orgId(tag));
+    pools[tag] = pool(list);
+  }
   await stage("search", async () => {
-    await search(lanes(s.warmupPerClass, "warm"), { stage: "search", warmup: true, round: 0 });
-    for (let round = 1; round <= s.rounds; round++) await search(lanes(s.perClassPerRound, "round" + round), { stage: "search", warmup: false, round }, { fill: true });
+    await search(pools, jobsFor(Object.keys(queries), s.warmupPerClass, ["warm"]), s.concurrency, { stage: "search", warmup: true, round: 0 });
+    for (let round = 1; round <= s.rounds; round++) await search(pools, jobsFor(Object.keys(queries), s.perClassPerRound, ["round", round]), s.concurrency, { stage: "search", warmup: false, round });
   });
-  await openSessions(Math.max(...plan.ladder.levels));
+  // The next stages use the largest tenant with every user. Their last requests may still count on the server.
   for (const session of sessions) await session.select(fx.orgId("T1"));
+  await sleep(61000);
+  everyone = { T1: pool(sessions) };
   await stage("ladder", async () => {
     for (const level of plan.ladder.levels)
-      await search([{ sessions: sessions.slice(0, level), jobs: jobsFor(T1_CLASSES, plan.ladder.requestsPerLevel / T1_CLASSES.length, ["ladder", level], true) }], { stage: "ladder", warmup: false, round: level });
+      await search(everyone, jobsFor(T1_CLASSES, plan.ladder.requestsPerLevel / T1_CLASSES.length, ["ladder", level], true), level, { stage: "ladder", warmup: false, round: level });
   });
 }
 
 async function mixed() {
+  const jobs = jobsFor(T1_CLASSES, plan.mixed.searchPerClass, ["mixed"]);
+  await everyone.T1.reserve(requestsOf(jobs)); // before the worker starts, so the search overlaps the events
   await loadEvents(fx.eventBatch(model, "mixed", "T1", plan.mixed.events));
   const settled = finished(["T1"]);
   await stage("mixed", async () => {
     await startWorker(limits.workerPollMinimumMs);
     await until("the first event is processed", () => finished(["T1"]) > settled, 30000, 100);
-    await search([{ sessions: sessions.slice(0, plan.search.concurrency), jobs: jobsFor(T1_CLASSES, plan.mixed.searchPerClass, ["mixed"]) }], { stage: "mixed", warmup: false, round: 1 });
+    await search(everyone, jobs, plan.search.concurrency, { stage: "mixed", warmup: false, round: 1 });
     facts.mixedPendingAtEnd = unfinished(["T1"]);
     await drain(["T1"], 900); stopWorker();
   });
@@ -382,7 +395,8 @@ async function projection() {
 // opened since the projection restart log them; no timed request ran with that logging on.
 async function searchPlans() {
   sessions.length = 0;
-  const [session] = await openSessions(1), out = {};
+  await openSessions(1);
+  const [session] = sessions, out = {};
   for (const [cls, [query]] of Object.entries(queries)) {
     await session.select(fx.orgId(query.tag));
     const since = new Date().toISOString();
@@ -400,7 +414,12 @@ function teardown() {
 }
 
 let sampler, failure;
-const delay = monitorEventLoopDelay({ resolution: 20 }); delay.enable();
+const startSampling = () => {
+  const child = spawn(process.execPath, [path.join(ROOT, "scripts/g21/sampler.mjs"), file("resources.jsonl")], { stdio: ["pipe", "pipe", "inherit"] });
+  let out = ""; child.stdout.on("data", d => { out += d; });
+  const closed = new Promise(resolve => child.on("close", resolve));
+  return { state: null, async stop() { child.stdin.end(); await closed; this.state = JSON.parse(out); } };
+};
 process.on("SIGINT", () => { say("interrupted"); teardown(); process.exit(130); });
 try {
   current = "preflight"; status("running");
@@ -411,7 +430,8 @@ try {
   compose(["up", "-d", "--wait", "postgres"], {}, { stdio: ["ignore", "pipe", "pipe"] });
   compose(["run", "--rm", "-T", "migrator"], {}, { stdio: ["ignore", "pipe", "pipe"] });
   sql(fs.readFileSync(path.join(ROOT, "scripts/configure-m10-projector-db.sql"), "utf8") + `\nALTER ROLE harborops_projector PASSWORD '${env.HARBOROPS_G21_PROJECTOR_PASSWORD}';`);
-  sampler = startSampler(writeResource);
+  sampler = startSampling();
+  await until("resource sampling works", () => fs.existsSync(file("resources.jsonl")) && fs.readFileSync(file("resources.jsonl"), "utf8").includes('"postgres"'), 60000);
   await stage("load", load);
   await stage("accounts", users);
   await startApi(false);
@@ -428,13 +448,11 @@ try {
 } catch (error) {
   failure = error; say(`failed in ${current}: ${String(error.stderr ?? "").slice(0, 1500)} ${error.stack}`);
 } finally {
-  delay.disable();
   if (sampler) await sampler.stop();
   teardown();
 }
-facts.harnessLoopDelayP99Ms = delay.percentile(99) / 1e6;
-facts.foreignContainers = [...(sampler?.state.foreign ?? [])];
-facts.samplerFailures = sampler?.state.failures ?? null;
+facts.foreignContainers = [...(sampler?.state?.foreign ?? [])];
+facts.samplerFailures = sampler?.state?.failures ?? null;
 if (facts.idle && facts.foreignContainers.length) { facts.idle.pass = false; facts.idle.reasons.push("other containers ran during the measurement"); }
 saveRun(failure ? { error: String(failure.message).slice(0, 400) } : {});
 let result = "ERROR";

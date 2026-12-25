@@ -150,18 +150,22 @@ The [merged M10 implementation PR #23](https://github.com/ekamal22/HarborOps-Ent
 
 M0 through M24 follow the evidence-gated [Delivery Roadmap](docs/ROADMAP.md). The [Execution Graph](docs/EXECUTION_GRAPH.md) establishes 101 scoped work packages, 25 evidence gates, and explicit prerequisites. Previous seven-milestone task IDs have been superseded; see the roadmap migration table. Milestone IDs are not execution order: independently ready workstreams may run in parallel after their named upstream gates are accepted. The graph v3.0 defines work-package-level hard and integration dependencies; see [Parallel Delivery Policy](docs/PARALLEL_DELIVERY_POLICY.md). Current delivery status remains exclusive to [Project Status](docs/STATUS.md).
 
-### Local M0-M3 startup
+### Baseline Compose startup
 
-Prerequisites: Docker Engine with Compose, Node.js 22 or later, and either the .NET 10 SDK for standalone development or an E:-backed local .NET 10 SDK container.
+Prerequisites: Docker Engine with Compose, Node.js 22 or later, and either the .NET 10 SDK for standalone development or an E:-backed local .NET 10 SDK container. The commands below need only Docker and Node.js.
 
-1. Copy `.env.example` to `.env` and set a unique `HARBOROPS_DB_PASSWORD`.
-2. Run `docker compose up -d --build` from the repository root.
+1. Run `node scripts/generate-local-env.mjs`. It creates the untracked `.env` from [.env.example](.env.example) with new random values for the four secrets Compose requires (`HARBOROPS_DB_PASSWORD`, `HARBOROPS_API_DB_PASSWORD`, `HARBOROPS_WORKER_DB_PASSWORD`, `HARBOROPS_M10_CORRECTION_PROOF_KEY`) and for the optional CSV export key `HARBOROPS_M12_EXPORT_PROOF_KEY`. It prints no secret and never changes an existing `.env`. PostgreSQL keeps the owner password of its first start, so keep `.env` for as long as you keep the database volume.
+2. Run `docker compose up -d --build` from the repository root. The stack uses loopback ports `8080`, `5173` and `55432` and the network `172.30.254.0/24`.
 3. Check `http://localhost:8080/health/live`, `http://localhost:8080/health/ready`, and `http://localhost:8080/api/v1/system/baseline`.
-4. Open `http://localhost:5173` for the baseline, sign-in interface and M2 organization workspace. Provision a local account as described above.
-5. After migrations and account provisioning, bootstrap an organization through the restricted local CLI, for example `docker compose run --rm -it -e HARBOROPS_ALLOW_ORGANIZATION_CLI=true api --organization-cli bootstrap north-terminal "North Terminal" operator@example.test`. Organization membership is required before scoped operations; no organization is created by public registration.
-6. For separate disposable verification, run `bash scripts/smoke-compose.sh --project ho-verify --confirm-disposable` with the local test password configured. This builds source-revision-labeled images and checks the isolated stack.
+4. Open `http://localhost:5173` for the sign-in interface and the organization workspace. Provision a local account as described above.
+5. After migrations and account provisioning, bootstrap an organization through the restricted local CLI, for example `docker compose run --rm -it -e HARBOROPS_ALLOW_ORGANIZATION_CLI=true api --organization-cli bootstrap north-terminal "North Terminal" operator@example.test`. Organization membership is required before scoped operations; no organization is created by public registration. The first member is an Administrator, a role without shipment access; grant other accounts the Analyst or Manager role in the interface.
+6. For separate disposable verification, first stop the primary stack, because both use the same ports and network. Then run `bash scripts/smoke-compose.sh --project ho-verify --confirm-disposable` from a clean checkout with `.env` in place. This builds source-revision-labeled images and checks the isolated stack.
 7. On that disposable test stack only, run `bash scripts/check-m0-degraded.sh --project ho-verify --confirm-local-outage` to test database interruption and recovery. These scripts refuse the primary `harborops` project. The script temporarily stops the PostgreSQL service and restores it on exit.
 8. Use `docker compose down` to stop services. Add `-v` only if you intend to remove both the local database **and** persistent authentication key-ring volumes, invalidating existing cookies.
+
+**What the default stack leaves off.** `compose.yaml` starts no tracking worker. Accepted tracking events therefore stay pending; the worker is opt-in through `compose.m9.worker.yaml` and subject to the M9 transport hold. The M10 projector has no Compose setting. The M11 evaluator, M13 idle cleanup and M15 delivery are off until their flag in `.env` is set to `true`.
+
+**IT incidents (M18), opt-in.** The incident feature is off by default. To try it locally, run `docker compose -f compose.yaml -f compose.m18.incidents.override.yaml up -d --build`. To turn it off again, run `docker compose up -d --build`; recorded incidents stay in the database. Incidents for `notifications` and `tracking_held` cannot be resolved in this version.
 
 The web image installs from the committed `web/package-lock.json` with `npm ci`. For M0 baseline checks, `scripts/verify-local.sh` remains available. The complete G2-local verification command is `bash scripts/verify-m2-local.sh preflight dotnet deps web docs stack accounts organizations session browsers recovery scan` with the required E:-only storage configuration and disposable resources; see [M2 executed evidence](docs/M2_EXECUTED_VERIFICATION.md) and [Local Storage Policy](docs/LOCAL_STORAGE_POLICY.md) before invoking it. No GitHub Actions executions are authorized. Compose uses a one-shot migrator and a synthetic baseline seed; it does not ship a tracking worker or production data. Integration tests use isolated PostgreSQL databases. Do not run destructive checks on the retained primary stack.
 

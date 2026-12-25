@@ -84,8 +84,11 @@ check("incident-feature-is-default-off-in-api-and-web", () => {
   ensure(/VITE_M18_ENABLED === "true"/.test(read("web/src/auth/OrganizationWorkspace.tsx")), "web gate missing");
   for (const file of readdirSync(resolve(root, "src/HarborOps.Api")).filter(f => /^appsettings.*\.json$/.test(f)))
     ensure(!/M18/.test(read("src/HarborOps.Api/" + file)), file + " enables or mentions M18");
-  for (const file of readdirSync(root).filter(f => /^compose.*\.ya?ml$/.test(f)))
-    ensure(!/M18|VITE_M18/.test(read(file)), file + " enables M18");
+  // Exactly one opt-in override may enable it. Compose never loads that file by default.
+  const optIn = "compose.m18.incidents.override.yaml";
+  for (const file of readdirSync(root).filter(f => /^(docker-)?compose.*\.ya?ml$/.test(f) && f !== optIn))
+    ensure(!/M18|VITE_M18/i.test(read(file)), file + " enables M18");
+  ensure(/^ARG VITE_M18_ENABLED=false$/m.test(read("web/Dockerfile")), "the web image does not default to M18 off");
 });
 
 check("incident-route-inventory-matches-the-contract", () => {

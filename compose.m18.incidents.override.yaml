@@ -1,0 +1,14 @@
+# Opt-in only. Enables the M18 incident feature, which is off in every other Compose file.
+#   docker compose -f compose.yaml -f compose.m18.incidents.override.yaml up -d --build
+# The API flag maps the incident routes and the web flag adds the incident workspace at build
+# time, so the web image gets its own name and cannot be reused by the default stack.
+# Enabling the feature locally is not a deployment or release authorization.
+services:
+  api:
+    environment:
+      M18__EnableIncidents: "true"
+  web:
+    image: harborops-web:m18-incidents
+    build:
+      args:
+        VITE_M18_ENABLED: "true"

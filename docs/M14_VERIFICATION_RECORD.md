@@ -73,7 +73,14 @@ Targeted results, all rehearsals:
 | Map journeys, internal-only network | `2286e615` | 6 of 6 per engine |
 | Map journeys with the previous interaction code put back, Chromium | `2286e615` | 4 of 6, as required: tab stops, arrow keys, plain wheel and the touch class failed. The touch swipe check passed although it should not have |
 
-The swipe check was faulty, not the map. It did not let a fling from its own control swipe end, so it took momentum for the effect of the next swipe. A probe on a static page also showed that the synthesized scroll gesture used at first moves nothing in this headless browser. The check now lets the finger rest, waits for the page to stop, and requires that the same swipe on a drawing set to take touch gestures does not move the page. Its results are in the last table of this section.
+The swipe check was faulty, not the map. It did not let a fling from its own control swipe end, so it took momentum for the effect of the next swipe. A probe on a static page also showed that the synthesized scroll gesture used at first moves nothing in this headless browser. The check now lets the finger rest, waits for the page to stop, and requires that the same swipe on a drawing set to take touch gestures does not move the page. Its results:
+
+| Check, 2026-12-25 | Source | Result |
+| --- | --- | --- |
+| Map journeys, internal-only network | `adf22ed3` | 6 of 6 per engine, nothing skipped |
+| Map journeys with the previous interaction code put back, Chromium | `adf22ed3` | 4 of 6, as required. Both Manager journeys failed on tab stops, arrow keys, plain wheel, the touch class and now also the touch swipe ("a touch swipe on the drawing scrolls the page", moved 0) |
+
+The swipe itself runs in Chromium only. Firefox and WebKit check the touch class of the drawing, not a swipe. Evidence: `E:\HarborOps-Verification\g14\review-offline-3` and `review-old-interaction-2`.
 
 # First campaign, before the merge
 

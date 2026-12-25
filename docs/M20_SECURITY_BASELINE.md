@@ -1,6 +1,6 @@
 # M20 Security Review Baseline
 
-Status: M20-01 baseline recorded and preliminary M20-03 scans executed on 2026-12-24. **This is not G20 acceptance.** M20-02 (waits for G15 and G18), the final M20-03 scans (wait for G19) and M20-04 remain open. No independent review is claimed. Requirements: NFR-002, NFR-003.
+Status: M20-01 baseline recorded and preliminary M20-03 scans executed on 2026-12-24. **This is not G20 acceptance.** M20-02 tests, the M20-03 scripts and M20-04 dispositions were added on 2026-12-25 and are recorded at the end of this document. The combined campaign and the final M20-03 scans (after G19) remain open. No independent review is claimed. Requirements: NFR-002, NFR-003.
 
 Reviewed source: `main` at `72251f5310f24fb98322b7eb403a5e9e66e040ef`, plus the two dependency and image fixes on the M20 branch described below. Work in progress on other branches was not reviewed, except that the history secret scan covers every ref present at scan time.
 
@@ -117,11 +117,58 @@ No critical or high application defect was identified in the reviewed code. Obse
 
 The Compose, browser and proxy suites have not been rerun against these versions. They belong in the next integrated verification.
 
+## M20-04 dispositions, 2026-12-25
+
+The findings table above is the record as reviewed on `main` at `72251f5`. The choices below are delegated decisions taken on 2026-12-25. They do not accept G20.
+
+| ID | Disposition | What was done, and what is left |
+| --- | --- | --- |
+| F01 | Fixed | Five password reconfirmations per user per five minutes, then 429. Each wrong password writes a `disable_self_failed` authentication event and its audit entry |
+| F02 | Fixed | 300 requests per signed-in user per minute across every `/api` route, including routes added later and the M18 incident routes. Search, timeline and tracking projection also share 180 per minute, which leaves room to page a 12,000 event history (121 requests). Existing named limits are unchanged. Sign-out and the antiforgery token are never refused. Left: anonymous routes are not limited; a refused request still costs one session lookup; counters are per process and reset on restart. The finding's note that timeline reads stream the whole history does not hold for the HTTP route, which reads one indexed page |
+| F03 | Fixed | The server refuses bodies above 1 MiB, the same limit the bundled proxy already applied. Left: framework-bound bodies have no smaller per-route limit |
+| F04 | Accepted, not changed | Keying the throttle on email and source needs a looser per-email cap, which would loosen the current limit of ten guesses per account per five minutes. The `login-ip` limit of 20 requests per five minutes bounds one source, so exhausting the 10,000 key table needs several hundred source addresses. Left: anyone who knows an address can lock it for five minutes |
+| F05 | Fixed | Timeline and projection authorize again after the data read, so access revoked during the read releases nothing |
+| F06 | Accepted, not changed | The denial entries are audit evidence, and merging repeats would drop some of it. They are bounded by the 30 per minute `audit-read` limit per user |
+| F07 | Partly fixed | The migrator refuses the example database passwords from `.env.example`. Left, accepted for the local profile only: loopback HTTP and an unencrypted Data Protection key ring. No hosted profile is approved |
+| F08 | Fixed | The web image runs as the `nginx` user with all writable paths under `/tmp`; the Compose service is read-only with no capabilities. Port 80 is kept, not a high port, so no port mapping changes: Docker lets an unprivileged process bind it, and a runtime that does not would fail to start and would not fall back to root. A hosted deployment must make its TLS key readable by that user |
+| F09 | Open, Info | Not changed |
+| F10 | Partly fixed | Every project has `packages.lock.json` and both image builds restore in locked mode. Left open: base image digests and workflow action commit pins. Pinning digests without an automated refresh would have held back the `nginx` and `perl` fixes applied here |
+| F11 | Open, Info | Not changed |
+
+### Medium image findings
+
+| Image | Findings | Disposition |
+| --- | --- | --- |
+| web | 7 in `nginx` 1.30.7, fixed upstream in 1.30.8 and 1.30.9 | Base image moved to `nginx:1.30.9-alpine`, also in the G9 runner pre-pull list |
+| api, worker | 6 in `perl-base`, fixed in `5.38.2-3.2ubuntu0.9` | `perl-base` added to the targeted upgrade in both Dockerfiles |
+| api, worker | The rest (`dash`, `gcc` runtime libraries, `glibc`, GnuTLS, Kerberos in api only, ICU, OpenSSL) have no fixed Ubuntu 24.04 version in the scanned database | Accepted until Ubuntu ships a fix, rescan on every release candidate. The containers run as a non-root user with no capabilities, the API terminates no TLS, requests are limited to 1 MiB, and nothing in the application starts a shell or Perl. These are exposure arguments, not proof that no code path reaches the libraries |
+
+### Sign-out and report snapshots
+
+A KPI report snapshot lives for ten minutes and counts toward the limit of two live snapshots per user across sessions. Signing out does not delete it, so a user who builds a report, signs out, and repeats that once is refused a third build until a snapshot expires. A new build inside one session replaces that session's snapshot and is not affected.
+
+Not changed. Releasing on sign-out would add a delete path on the row-level protected snapshot table inside the sign-out transaction, and sign-out must succeed even when that delete cannot. The refusal only affects the user's own account, ends within ten minutes, and keeps the approved G13 quotas and fail-closed behaviour as they are.
+
+## M20-02 permission and injection tests
+
+`M20PermissionInjectionTests` covers every registered route against a two-organization world, with the restricted API database role for the sweeps:
+
+- a route table that fails when a route has no declared access decision;
+- anonymous refusal, and antiforgery and same-origin refusal on every state-changing route;
+- the role matrix, members of another organization, and foreign object identifiers inside the caller's own organization, each with a digest of all business tables before and after;
+- hostile query, path and body values, malformed bodies, CSV export scope and formula neutralization, and forged intake credentials.
+
+`M20SecurityFindingTests`, `SecurityHardeningContractTests` and `web/tests/container-security.test.mjs` cover the findings. Limits of the suite: foreign identifiers are real for ports, vessels, voyages, containers, shipments, assignments, members, audit entries, incidents and report snapshots, and random for tracking work, exceptions, notifications and corrections, whose own suites cover them.
+
+## M20-03 assessment
+
+`scripts/verify-m20-local.sh` runs the test matrix, the npm and NuGet advisory checks, the Gitleaks history and tree scans compared with the triaged reports, image and filesystem scans, and `scripts/m20/http-assessment.mjs` against its own disposable Compose stack. The HTTP script refuses any target that is not loopback. Its self-test runs it against a careless server and expects every check to fail.
+
 ## Remaining work
 
-1. M20-02 permission and injection tests after G15 and G18, including a route inventory test and the F01 and F02 negative cases.
-2. Final M20-03 dependency, image, secret and controlled HTTP assessment after G19, on the release candidate.
-3. M20-04 disposition of F01, F02 and F08, triage of Medium image findings, and reverification.
+1. The combined campaign must run `verify-m20-local.sh` (all stages) and the baseline regression runner on the release candidate. The final M20-03 scans still follow G19.
+2. Open findings: F09 and F11 (Info), the digest and action pins in F10, and the rest of F07 before any hosted deployment.
+3. G20 acceptance.
 
 ## Evidence
 

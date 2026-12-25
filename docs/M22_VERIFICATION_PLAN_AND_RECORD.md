@@ -37,7 +37,7 @@ Source: temporary merge `2096889e` of this branch at `7a68aa7d`, the M20-04 fixe
 
 | Check | Result |
 | --- | --- |
-| Configuration, secret and argument checks (`check-static.sh`) | 43 of 43 passed, 38 of them negative controls |
+| Configuration, secret and argument checks (`check-static.sh`) | 43 of 43 passed, 37 of them negative controls |
 | Demonstration policy and digest pin tests | 5 of 5 passed (8 of 8 together with the three M20 container tests) |
 | Repository scan for hosting and publishing steps | 1,550 tracked files, none found |
 | Live rehearsal (`rehearse.sh run`) | 28 of 28 passed: L01 to L12, U01 to U03, R01 to R07, S01, T01 to T05 |

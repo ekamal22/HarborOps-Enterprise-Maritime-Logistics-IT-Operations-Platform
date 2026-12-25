@@ -131,6 +131,14 @@ Incidents whose service is `notifications` or `tracking_held` have no verifiable
 
 FR-020 (root cause and remediation actions) is met for these services for tracking, not for verified resolution. A later demonstration that must close a tracking worker incident (D05) needs either a verifiable probe for that service or a new decision. There is no signed record of the delegation itself in this repository.
 
+## Release records and authorization matrix, delegated decision 2026-12-25
+
+**Status:** Decided under the delegated authority for remaining policy choices. There is no signed record and no gate acceptance in this entry.
+
+- **Auditor export stays denied.** The Requirements matrix listed a scoped export for the Auditor, but the source denies it. The accepted G12 contract ([M12-P08](M12_LOCAL_CONTRACT_DECISION_20261108.md)) requires the denial and no accepted gate requires the right. Least privilege applies, so the matrix was corrected and the source was not changed.
+- **M18 gets a local opt-in.** `compose.m18.incidents.override.yaml` enables the incident API and workspace together. `compose.yaml` is unchanged and the feature stays off by default.
+- **Older entries in this file.** The G17 checkpoints dated 2026-11-14 and 2026-11-16 at the top are history, including those headed "Current" or "Latest"; G17 was accepted for integration on 2026-11-17. The M10 policy source `S01_PROPOSED_M10_LOCAL_POLICY_DECISIONS.md`, cited below, is not in this repository, so that citation cannot be checked here.
+
 ## M18 / G18 acceptance, 2026-12-24
 
 The user accepted M18 (G18) in chat, as relayed by the program coordinator: G18-S01-A01 stays NOT MET as a disclosed deviation with P01-P20 approved under the delegated authority, an unsigned automated review stands in place of the signed independent review, and the release limitation above is accepted. Integrated afterwards by PR #58, merge commit `8b344426`; default off. See the [gate closure](M18_G18_GATE_CLOSURE_20261224.md).

@@ -4,7 +4,7 @@
 
 **Historical G17 policy checkpoint (2026-11-16):** P09 is **QUALIFIED PASS** under unchanged 10% pooled p95 latency and 15% mean paired peak-memory limits. Four of five complete runs passed; f6 FAIL and its unexplained burst remain preserved. Optimize just before G24 release readiness or earlier if source-locked verification fails, with remediation jointly agreed. [P09 decision](M17_G17_P09_QUALIFIED_PASS_DECISION_20261116.md). **G17 NOT ACCEPTED:** final source-locked candidate verification and separate S25-A01/A02/A03 signed review are pending.
 
-**M17/G17 verification update (2026-11-13):** The G17 coverage register has 72 authored technical assertions and three pending independent S25 clauses. [Run #43462771279](https://github.com/ekamal22/HarborOps-Enterprise-Maritime-Logistics-IT-Operations-Platform/actions/runs/43462771279) failed scoped integration with 52 passed, one failed and zero skipped: its process-wide worker span listener and shared database could include unrelated queued work. The strict two-span, single receipt and durable generation assertions remain in the corrected test. [Run #43470770246](https://github.com/ekamal22/HarborOps-Enterprise-Maritime-Logistics-IT-Operations-Platform/actions/runs/43470770246) was launched on source `a5c3af3829517ec10aed19861dc49ba936b63f97`; its final status is pending at this documentation checkpoint. All historical failed evidence is preserved. **G17 NOT ACCEPTED; acceptance pending.** [S25 readiness](M17_G17_S25_TEST_READINESS_20261113.md) | [Source-locked verification recovery](M17_G17_VERIFICATION_RECOVERY_20261113.md).
+**Historical M17/G17 verification update (2026-11-13, superseded by the 2026-11-17 integration decision):** The G17 coverage register has 72 authored technical assertions and three pending independent S25 clauses. [Run #43462771279](https://github.com/ekamal22/HarborOps-Enterprise-Maritime-Logistics-IT-Operations-Platform/actions/runs/43462771279) failed scoped integration with 52 passed, one failed and zero skipped: its process-wide worker span listener and shared database could include unrelated queued work. The strict two-span, single receipt and durable generation assertions remain in the corrected test. [Run #43470770246](https://github.com/ekamal22/HarborOps-Enterprise-Maritime-Logistics-IT-Operations-Platform/actions/runs/43470770246) was launched on source `a5c3af3829517ec10aed19861dc49ba936b63f97`; its final status is pending at this documentation checkpoint. All historical failed evidence is preserved. **G17 NOT ACCEPTED; acceptance pending.** [S25 readiness](M17_G17_S25_TEST_READINESS_20261113.md) | [Source-locked verification recovery](M17_G17_VERIFICATION_RECOVERY_20261113.md).
 
 **G15 current disposition (2026-11-12):** G15/S25 **ACCEPTED** and merged into `main` via PR #44 (`49934d793542ef43cfe587c54b16cfd5cce8e2f4`). Tested source `ebb28d2332ab6e7eb4264265db3ae35e8fbcbc35` passed run 43178122017; reviewer-independence attestation remains a disclosed procedural exception. G13 is still conditionally integrated. P10 fail-closed capture, P12 no deletion and default-off delivery remain mandatory; production rollout and G24 release are not approved. [Final decision](G15_S25_FINAL_ACCEPTANCE_20261112.md), [post-merge reconciliation](G15_S25_POSTMERGE_ACCEPTANCE_RECONCILIATION_20261112.md).
 
@@ -21,7 +21,7 @@ The [Parallel Delivery Policy](PARALLEL_DELIVERY_POLICY.md) and version 3.0 [Exe
 
 ## Requirement status
 
-Requirements describe the intended complete product. G0 through G10 and G16 are accepted. FR-001 was implemented in M1 and FR-002 organization authorization in M2; both are integrated into `main` following explicit acceptance on 2026-10-31. A requirement is considered accepted only after its tests and acceptance evidence appear in [Status](STATUS.md) and the corresponding gate is explicitly accepted.
+Requirements describe the intended complete product. G0 through G12, G15 and G16 are accepted; G13 is conditional; G17 is accepted for integration and G18 with disclosed deviations; G14 and G19-G24 are not accepted. FR-001 was implemented in M1 and FR-002 organization authorization in M2; both are integrated into `main` following explicit acceptance on 2026-10-31. A requirement is considered accepted only after its tests and acceptance evidence appear in [Status](STATUS.md) and the corresponding gate is explicitly accepted.
 
 ## Observed baseline and storage boundary
 
@@ -51,10 +51,14 @@ All future requirements must comply with [Local Storage Policy](LOCAL_STORAGE_PO
 | FR-016 | Must | Manage incident tickets through defined lifecycle states | State transition tests |
 | FR-017 | Must | Provide a deterministic synthetic demonstration dataset | Reproducibility tests |
 | FR-018 | Should | Show route and location context on an interactive map | UI tests and licensing review |
-| FR-019 | Should | Send in-app alerts for shipment and infrastructure exceptions | Notification matrix tests |
+| FR-019 | Should | Send in-app alerts for shipment and infrastructure exceptions (shipment part accepted in M15; infrastructure part **NOT MET**, see below) | Notification matrix tests |
 | FR-020 | Should | Track incident root cause and associated remediation actions | Incident workflow tests |
-| FR-021 | Could | Add an optional adapter for permitted external tracking APIs | Sandbox contract tests |
-| FR-022 | Could | Add external SSO and enterprise identity mapping | Integration/security review |
+| FR-021 | Could | Add an optional adapter for permitted external tracking APIs (no work package; not in this release) | Sandbox contract tests |
+| FR-022 | Could | Add external SSO and enterprise identity mapping (no work package; not in this release) | Integration/security review |
+
+**FR-019 status:** the accepted M15 scope covers shipment exceptions only and excludes infrastructure alerts ([M15 architecture](M15_ARCHITECTURE_DESIGN.md)). M17 raises local monitoring alerts, but they are not in-app notifications. The infrastructure part is therefore NOT MET until it is built or the requirement is changed by a recorded decision.
+
+**FR-021 and FR-022 status:** the [execution graph](execution-graph.json) has no work package for either, so nothing in M0-M24 delivers them.
 
 ## M18 FR-016 and FR-020 allocation (2026-12-24, G18 Accepted and Integrated)
 
@@ -117,7 +121,7 @@ M9-01 to M9-04 implement the worker-claim, bounded retry/dead-letter and receipt
 | NFR-011 | Recovery | Restore procedure demonstrated on a disposable environment with integrity checks |
 | NFR-012 | Operational safety | Fault simulations never affect external or production resources |
 
-**NFR-005 implementation planning note (2026-11-12):** This unchanged requirement is assigned to [M17 architecture](M17_ARCHITECTURE_DESIGN.md) and [G17 verification](M17_VERIFICATION_PLAN.md). The plan defines 25 scenarios and 75 distinct atomic assertions, with authored technical tests and executed partial runs but no complete passing source-locked G17 campaign. P01-P09 design policies were approved on 2026-11-12; P02/P04/P09 numeric budgets and P05 alert calibration are still unverified. M17 metrics/traces must exclude private session, tenant and shipment identifiers, and must not replace M16 audit or alter authorization. G17 is not accepted.
+**Historical NFR-005 planning note (2026-11-12, superseded by the G17 status at the top of this page):** This unchanged requirement is assigned to [M17 architecture](M17_ARCHITECTURE_DESIGN.md) and [G17 verification](M17_VERIFICATION_PLAN.md). The plan defines 25 scenarios and 75 distinct atomic assertions, with authored technical tests and executed partial runs but no complete passing source-locked G17 campaign. P01-P09 design policies were approved on 2026-11-12; P02/P04/P09 numeric budgets and P05 alert calibration are still unverified. M17 metrics/traces must exclude private session, tenant and shipment identifiers, and must not replace M16 audit or alter authorization. G17 is not accepted.
 
 Performance targets are engineering objectives, not measured outcomes. Test hardware, data volume, warm-up, network conditions, and sampling must be recorded with each result.
 
@@ -125,15 +129,21 @@ Performance targets are engineering objectives, not measured outcomes. Test hard
 
 | Operation | Analyst | Manager | Support | Administrator | Auditor |
 | --- | --- | --- | --- | --- | --- |
-| View scoped shipments | Yes | Yes | Explicit grant only | Explicit grant only | Read-only grant |
-| Modify scoped shipments | Yes | Yes | No | No by default | No |
-| View organization dashboards | Yes | Yes | No by default | No by default | Read-only grant |
+| View scoped shipments | Yes | Yes | No | No | Read-only |
+| Modify scoped shipments | Yes | Yes | No | No | No |
+| View organization dashboards | Yes | Yes | No | No | Read-only grant |
 | Manage user roles | No | No | No | Yes, within administrative scope | No |
-| View technical telemetry | No by default | Limited | Yes | Yes | Explicit grant |
 | Manage incidents | No | Limited | Yes | Yes | Read-only grant |
-| Export business data | Scoped | Scoped | No by default | No by default | Approved scoped export |
+| Export business data | Scoped | Scoped | No | No | No |
+| View audit events | No | No | No | No | Read-only |
 
-Every operation is denied without an authenticated subject, required permission, and matching organization scope. The matrix is the starting authorization policy, subject to a versioned review.
+Every operation is denied without an authenticated subject, required permission, and matching organization scope. The role rules are in `src/HarborOps.Domain/Organizations/OrganizationPolicy.cs`. A read-only grant is given to one Auditor by an Administrator: dashboard grants through M13, incident grants through M18.
+
+**Matrix corrections, 2026-12-25.** The earlier matrix did not match the source. Access in the product did not change.
+
+- **Export:** it listed an approved scoped export for the Auditor. The accepted contract [M12-P08](M12_LOCAL_CONTRACT_DECISION_20261108.md) lets only Analyst and Manager export, and G12 verified the denial. The denial stays ([decision](DECISIONS.md)).
+- **Shipments:** it listed explicit grants for Support and Administrator. No such grant exists, and both roles are always denied. The Auditor reads shipments by role, without a grant.
+- **Technical telemetry:** it listed roles for telemetry access. The application has no telemetry permission. The optional local M17 dashboard has its own credentials, separate from organization roles ([runbook](M17_OPERATIONS_RUNBOOK.md)).
 
 ## Reporting definitions
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { currentStateProblems, forbiddenClaimProblems, g17StatementProblems, g18StatementProblems } from "./planning-current-state.mjs";
+import { currentStateProblems, forbiddenClaimProblems, g17StatementProblems, g18StatementProblems, unlabelledG17DenialProblems } from "./planning-current-state.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const get = path => readFileSync(join(root, path), "utf8");
@@ -149,6 +149,7 @@ const currentDocs = { status, roadmap, contributors, readme, acceptance };
 const stateProblems = [
   ...currentStateProblems(currentDocs),
   ...g17StatementProblems(currentDocs),
+  ...unlabelledG17DenialProblems(currentDocs),
   ...g18StatementProblems(currentDocs),
   ...forbiddenClaimProblems(Object.fromEntries([
     ["README.md", readme],

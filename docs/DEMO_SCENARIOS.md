@@ -19,6 +19,18 @@ This demonstration is separate from the later complete business scenarios D01-D0
 
 G2 verified local organization bootstrap for two synthetic tenants, five fixed role permissions, an authenticated organization switch, denial of foreign organization and member IDs, last-administrator protection, suspension and revocation across browser sessions, and database outage/recovery with durable authorization denial. The [G2 executed record](M2_EXECUTED_VERIFICATION.md) identifies the tested revision and exact suites. These fixtures are not a permanent production tenant seed and do not imply that port, vessel or shipment reference data already exists.
 
+## Known gaps between D01-D06 and the product, 2026-12-25
+
+None of D01 to D06 has been executed as a full product demonstration. A comparison with the source found steps that the product cannot perform as written. They are **NOT MET** until the step is built, or reworded by a recorded decision before G24.
+
+| Step | Gap |
+| --- | --- |
+| D01 step 3 | There is no event simulator in the repository, and transport events are parked for reconciliation because of the mandatory M9 hold |
+| D02 step 2 | The product computes no arrival estimate; ETA is always empty |
+| D05 steps 2 and 3 | The default stack starts no tracking worker (it needs `compose.m9.worker.yaml`), and M18 is off without its [opt-in override](OPERATIONS.md). An incident is opened by a person, not by monitoring |
+| D05 step 7 | Incidents on `notifications` and `tracking_held` cannot be resolved or closed; see [Decisions](DECISIONS.md) |
+| Dataset, D06 | The demonstration dataset (M24) and backup and restore (M19) are not on `main` |
+
 ## Scenario D01: Shipment from registration to arrival
 
 **Preconditions:** An authorized analyst is logged into organization Alpha and the demonstration data is loaded.

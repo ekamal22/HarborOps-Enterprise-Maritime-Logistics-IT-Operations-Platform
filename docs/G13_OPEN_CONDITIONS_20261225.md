@@ -88,7 +88,9 @@ Run on 2026-12-25 in disposable containers on PostgreSQL 16.15. These are not ga
 | Result count and scenario disposition script tests | this tree | 7 of 7 passed |
 | Two organizations building together | scratch copy of `77a5dd8a`, test not committed | Failed: the defect above |
 
-All 46 mutation anchors were checked against the source; only the new mutant was run. Unit, contract, web and browser tests were not run, because nothing they cover changed. Evidence is under `E:\HarborOps-Verification\g13`.
+All 46 mutation anchors were checked against the source; only the new mutant was run. Unit, contract, web and browser tests were not run, because nothing they cover changed. All script tests together: 536 of 539 passed at `ee8f3a93`. The three failures are in `g17-docker-ownership.test.mjs`, which uses live Docker networks and is unchanged here; each reported that a network it expected was not found. The cause was not established, and other work was using the same Docker host.
+
+Evidence is under `E:\HarborOps-Verification\g13`, sealed at `ee8f3a93` with 36 files: archive `g13-ee8f3a93-20261225T050628Z.tar.gz`, SHA-256 `02964eac385334a56461d6c1885a37668a940275904af3b38d1d50c7b77c84e0`.
 
 ## What the combined campaign must contain for G13
 

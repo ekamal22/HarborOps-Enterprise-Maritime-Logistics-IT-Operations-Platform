@@ -82,44 +82,41 @@ function mapSection(page, t) {
   return page.locator("section[aria-labelledby='route-map-heading']").filter({
     has: page.getByRole("heading", { name: t("Planned route map") }) });
 }
-// Chromium only: a real touch swipe that starts on the drawing moves the page. The same swipe on the
-// section heading is made first, so that a browser which cannot synthesize touch is not mistaken for
-// a drawing which blocks it.
-async function swipeScrollsPage(page, map, svg, soft) {
+// Chromium only: a touch swipe that starts on the drawing moves the page. The finger rests before it
+// lifts and the page has to stop moving before and after, so that no momentum is mistaken for the
+// swipe. The same swipe on a drawing that takes touch gestures must not move the page, which shows
+// that this check can fail.
+async function swipeScrollsPage(page, svg, soft) {
   const devtools = await page.context().newCDPSession(page);
   await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
-  const scrollY = () => page.evaluate(() => window.scrollY);
-  const centre = async target => {
-    await target.evaluate(element => element.scrollIntoView({ block: "center" }));
-    const box = await target.boundingBox();
-    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
-  };
-  const methods = [
-    point => devtools.send("Input.synthesizeScrollGesture",
-      { ...point, yDistance: 200, gestureSourceType: "touch" }),
-    async ({ x, y }) => {
-      const touch = (type, offset) => devtools.send("Input.dispatchTouchEvent",
-        { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + offset }] });
-      await touch("touchStart", 0);
-      for (let step = 1; step <= 10; step++) await touch("touchMove", step * 20);
-      await touch("touchEnd", 0);
-    }
-  ];
-  const moved = async (target, method) => {
-    const point = await centre(target);
-    const before = await scrollY();
-    await method(point);
-    for (let attempt = 0; attempt < 20; attempt++) {
-      if (await scrollY() < before) return true;
+  const settledScrollY = async () => {
+    let previous = await page.evaluate(() => window.scrollY);
+    for (let still = 0, attempt = 0; still < 3 && attempt < 50; attempt++) {
       await page.waitForTimeout(100);
+      const current = await page.evaluate(() => window.scrollY);
+      still = current === previous ? still + 1 : 0;
+      previous = current;
     }
-    return false;
+    return previous;
   };
-  let swipe;
-  for (const method of methods)
-    if (await moved(map.getByRole("heading").first(), method)) { swipe = method; break; }
-  soft(Boolean(swipe), "a touch swipe beside the drawing scrolls the page").toBe(true);
-  if (swipe) soft(await moved(svg, swipe), "a touch swipe on the drawing scrolls the page").toBe(true);
+  const swipeDown = async () => {
+    await svg.evaluate(element => element.scrollIntoView({ block: "center" }));
+    const before = await settledScrollY();
+    const box = await svg.boundingBox();
+    const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+    const touch = (type, offset) => devtools.send("Input.dispatchTouchEvent",
+      { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + offset }] });
+    await touch("touchStart", 0);
+    for (let step = 1; step <= 10; step++) await touch("touchMove", step * 20);
+    await page.waitForTimeout(200);
+    await touch("touchMove", 200);
+    await touch("touchEnd", 0);
+    return before - await settledScrollY();
+  };
+  soft(await swipeDown(), "a touch swipe on the drawing scrolls the page").toBeGreaterThan(0);
+  await svg.evaluate(element => { element.style.touchAction = "none"; });
+  soft(await swipeDown(), "the swipe check notices a drawing that takes touch gestures").toBe(0);
+  await svg.evaluate(element => { element.style.touchAction = ""; });
   await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: false });
 }
 
@@ -254,7 +251,7 @@ for (const locale of locales) {
     await soft(svg).toHaveAttribute("viewBox", "0 0 360 180");
     // Touch keeps vertical page scrolling too.
     await soft(svg).toHaveClass(/(^| )touch-pan-y( |$)/);
-    if (page.context().browser().browserType().name() === "chromium") await swipeScrollsPage(page, map, svg, soft);
+    if (page.context().browser().browserType().name() === "chromium") await swipeScrollsPage(page, svg, soft);
 
     // With Ctrl the wheel zooms the map.
     await map.getByRole("button", { name: t("Show whole world") }).click();

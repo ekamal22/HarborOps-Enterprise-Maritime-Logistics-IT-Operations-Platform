@@ -161,6 +161,8 @@ Licence review (performed 2026-12-24 against the published terms and the install
 | `topojson-client` | 3.1.0 | ISC, Copyright 2012-2019 Michael Bostock | Converts TopoJSON to rings in the browser |
 | `commander` (dependency of `topojson-client`) | 2.20.3 | MIT | Command line tools only; not part of the browser bundle |
 
+Both ISC licences require their copyright and permission notice in every copy, so the web application serves them as `third-party-notices.txt` and the production build fails without it.
+
 The versions and integrity hashes are recorded in `web/package-lock.json`. Alternatives rejected: a hosted tile service (external request, terms and quota exposure, offline failure), a self-hosted tile server (additional service and storage for a schematic view), and hand-drawn geography (no provenance).
 
 Consequences: the map is not a navigational chart. Coastline detail is limited to the 1:50,000,000 generalization, no borders or place names are drawn, and lines between ports are straight segments in the projection rather than sea routes.

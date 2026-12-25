@@ -14,7 +14,6 @@ const geometry = "web/src/maps/geometry.mjs";
 const migration = "src/HarborOps.Infrastructure/Persistence/Migrations/20261224120000_M14PortCoordinates.cs";
 const interaction = "web/src/maps/interaction.mjs";
 const view = "web/src/maps/RouteMapWorkspace.tsx";
-const policy = "src/HarborOps.Domain/Organizations/OrganizationPolicy.cs";
 const integration = { name: "integration", run: "dotnet test tests/HarborOps.IntegrationTests/HarborOps.IntegrationTests.csproj -c Release --no-build --filter FullyQualifiedName~RouteMapHttpTests" };
 const unit = { name: "unit", run: "dotnet test tests/HarborOps.UnitTests/HarborOps.UnitTests.csproj -c Release --no-build --filter FullyQualifiedName~GeoPolicyTests" };
 const web = { name: "web" };
@@ -37,8 +36,8 @@ const mutations = [
   ["downgrade-guard-removed", migration, "IF EXISTS (SELECT 1 FROM ports WHERE latitude IS NOT NULL) THEN", "IF false THEN", integration],
   ["downgrade-lock-removed", migration, "LOCK TABLE ports IN ACCESS EXCLUSIVE MODE;", "", integration],
   ["voyage-cap-removed", store, "var moreVoyages = Trim(voyages, RouteMapPolicy.MaxVoyages);", "var moreVoyages = false;", integration],
-  ["analyst-may-write", policy, "(permission == OrganizationPermission.ManageReferenceData && role == OrganizationRole.Manager)",
-    "(permission == OrganizationPermission.ManageReferenceData && role is (OrganizationRole.Analyst or OrganizationRole.Manager))", integration],
+  ["analyst-may-write", references, "return role == \"Manager\" ? OrganizationAccessError.None",
+    "return role is \"Manager\" or \"Analyst\" ? OrganizationAccessError.None", integration],
   ["notice-denies-status", view, "No vessel positions or arrival estimates are shown.",
     "No vessel positions, transport status or arrival estimates are shown.", web],
   ["wheel-always-zooms", interaction, "!(event.ctrlKey || event.metaKey) || ", "", web],

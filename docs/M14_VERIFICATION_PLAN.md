@@ -5,15 +5,15 @@ Atomic assertions for FR-018, FR-002, NFR-001 and NFR-007. Layers: U unit, C con
 | ID | Assertion | Layer |
 | --- | --- | --- |
 | A01 | Latitude and longitude are accepted only together | U, I, W, B |
-| A02 | Values outside plus or minus 90 and 180, more than six decimals, and non-numbers are rejected | U, I, W |
+| A02 | Values outside plus or minus 90 and 180, more than six decimals counted on the number as sent, and non-numbers are rejected | U, I, W |
 | A03 | The database rejects a half or out-of-range pair written by the restricted role, which cannot drop the constraint | I |
-| A04 | Upgrade leaves existing ports with unknown coordinates and unchanged version; downgrade refuses while coordinates exist and otherwise restores the previous audit capture definition | I |
+| A04 | Upgrade leaves existing ports with unknown coordinates and unchanged version; upgrade changes only the port field list of the audit capture function and keeps its owner and grants, and stops on any other definition; downgrade refuses while coordinates exist, including one being written as it starts, and otherwise restores the definition exactly | I |
 | A05 | Only a Manager can write coordinates; an unrelated edit keeps them; nulls clear them; stale versions conflict; changes are audited and name the changed fields without values | I |
 | A06 | An unknown position is null in the API, listed in the view and never drawn; zero is a valid position | I, W, B |
 | A07 | A route with an unknown endpoint is listed as not drawn and has no line | W, B |
 | A08 | Markers are placed at the recorded coordinates; antimeridian segments are split | W, B |
 | A09 | The response and view are labelled planned schematic and simulated | U, I, B |
-| A10 | The response carries no vessel position, actual time, transport status or arrival estimate (exact member sets) | I |
+| A10 | The response carries no vessel position, actual time, live transport status or arrival estimate (exact member sets); recorded voyage and shipment statuses are labelled as recorded values | I, W, B |
 | A11 | Cancelled and archived voyages and shipments are excluded; an archived port referenced by a route is described | I |
 | A12 | Caps are 500, 200 and 200, truncation is reported and referenced ports beyond the cap are included | U, I |
 | A13 | No organization receives another organization's ports, voyages or shipments; foreign and unknown organizations give 404 | I |
@@ -22,15 +22,15 @@ Atomic assertions for FR-018, FR-002, NFR-001 and NFR-007. Layers: U unit, C con
 | A16 | The endpoint is read only, takes no query parameters and is not cached | C, I |
 | A17 | Provenance (`sourceKind`) is passed through and shown | I, B |
 | A18 | Loading, empty, error with retry, denied and lost-session states; errors clear shown data | B |
-| A19 | Pan and zoom by buttons, keys, wheel and drag stay within bounds | W, B |
-| A20 | Ports and routes are selectable by keyboard; a shipment opens with focus on its heading | B |
+| A19 | Pan and zoom by buttons, keys, Ctrl with the wheel and drag stay within bounds; the plain wheel and vertical touch swipes scroll the page | W, B |
+| A20 | Ports and routes are selectable by keyboard with one tab stop for the drawing and one per list; a shipment opens with focus on its heading | B |
 | A21 | All map text exists in English and Turkish | W, B |
-| A22 | Geography is bundled, pinned and attributed; the browser requests only the application origin with no content security policy violation on an internal network without internet access | W, B, S |
+| A22 | Geography is bundled, pinned and attributed, and the bundle carries the package notices; the browser requests only the application origin with no content security policy violation on an internal network without internet access | W, B, S |
 | A23 | Schema matches the model, migration order is recorded, and existing suites still pass | I, S |
 
 ## Mutation controls
 
-`scripts/run-m14-mutations.mjs` applies each change to a disposable copy and requires a successful build followed by failing tests. A build failure is not a kill. Controls: organization filter removed from ports, voyages and shipments; reference and voyage permission requirement removed; unknown placed at zero (server and browser); cancelled voyages drawn; simulated flag false; coordinate update dropped; latitude range and precision checks removed; antimeridian split disabled; line drawn for a partial route; coordinate names removed from the audit field list. There are 14 controls.
+`scripts/run-m14-mutations.mjs` first runs every test command on an unmodified copy and stops unless all pass. It then applies each change and requires a successful build followed by failing tests; a build failure is not a kill. These rules are in `scripts/m14-mutation-core.mjs`, with their own node tests. There are 23 controls: organization filter removed from ports, voyages and shipments; reference and voyage permission requirement removed; Analyst allowed to write coordinates; unknown placed at zero (server and browser); cancelled voyages drawn; simulated flag false; coordinate update dropped; latitude range and precision checks removed; voyage cap removed; database range constraint widened; downgrade guard or its lock removed; unexpected audit definition accepted; audit field list losing the coordinates or `status`; notice denying recorded status; plain wheel zooming; antimeridian split disabled; line drawn for a partial route.
 
 ## Campaign
 
@@ -49,14 +49,15 @@ G14 is to be served by the combined campaign of the integration branch, not by a
 | Stage | M14 needs | Assertions |
 | --- | --- | --- |
 | `build`, `nuget-advisories` | warnings as errors, no vulnerable package | A23 |
-| `web` | all node tests including `route-map.test.mjs` and `i18n.test.mjs`, production build | A01, A02, A06 to A08, A19, A21, A22 |
+| `web` | all node tests including `route-map.test.mjs`, `third-party-notices.test.mjs` and `i18n.test.mjs`; production build, which checks the notices | A01, A02, A06 to A08, A10, A19 to A22 |
+| `runner-tests` | `node --test scripts/m14-mutation-core.test.mjs` | validity of the mutation controls |
 | `npm-advisories-web`, `npm-advisories-browser`, `documentation` | no advisory, planning checks pass | A22 |
 | `bundle-hosts` | built bundle names no tile, font or geography host | A22 |
 | `tests-Unit`, `tests-Contract` | `GeoPolicyTests`, `RouteMapContractTests` | A01, A02, A09, A12, A15, A16 |
 | `tests-Integration` | full suite on a database exclusive to the run with the G12 and G13 role cases enabled; `RouteMapHttpTests` 8 of 8 as `harborops_api`; `MigrationSnapshotTests`, `M18MigrationTests`, `AuditHardeningTests` and the upgrade and downgrade classes | A01 to A06, A09 to A17, A23 |
 | isolated cases | the four order dependent cases on fresh databases | A23 |
-| `mutation-baseline`, `mutations` | `scripts/run-m14-mutations.mjs`, 14 of 14 killed after successful builds | A01, A02, A05, A06, A07, A08, A09, A11, A13, A15 |
-| `browsers` | organizations `m14-map` and `m14-empty` bootstrapped for `m3-admin-a@example.test`; `scripts/prepare-m14-browser-fixtures.mjs` after an API restart; `HARBOROPS_M14_FIXTURES=1`; `route-map.spec.mjs` 6 of 6 in Chromium, Firefox and WebKit; every other specification with nothing failed or skipped | A01, A06 to A09, A15, A17 to A22, A23 |
+| `mutation-baseline`, `mutations` | `scripts/run-m14-mutations.mjs`, green unmodified baseline, then 23 of 23 killed after successful builds | A01 to A13, A15, A19 |
+| `browsers` | organizations `m14-map` and `m14-empty` bootstrapped for `m3-admin-a@example.test`; `scripts/prepare-m14-browser-fixtures.mjs` after an API restart; `HARBOROPS_M14_FIXTURES=1`; `route-map.spec.mjs` 6 of 6 in Chromium, Firefox and WebKit; every other specification with nothing failed or skipped | A01, A06 to A10, A15, A17 to A23 |
 | `offline` | the stack with `compose.m14.offline.yaml` layered on, proof that an external host is unreachable, `route-map.spec.mjs` 6 of 6 per engine | A22 |
 | `incidents` | M18 journeys 10 of 10 per engine (neighbour suite; the incident workspace shares the application shell) | A23 |
 

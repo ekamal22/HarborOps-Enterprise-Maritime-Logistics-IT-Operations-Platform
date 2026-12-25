@@ -9,6 +9,8 @@ import {
   type Incident, type IncidentHistory, type IncidentState, type IncidentPrefill,
   type ReadGrant, type Severity
 } from "./incidentClient";
+import ErrorNotice from "../ui/ErrorNotice";
+import { ui } from "../ui/styles";
 
 type Props = {
   organizationId: string;
@@ -21,14 +23,15 @@ const states: Record<IncidentState, IncidentState[]> = {
   Mitigated: ["Monitoring", "Investigating"], Monitoring: ["Investigating", "Resolved"],
   Resolved: ["Closed"], Closed: []
 };
+const defaultObservation = "service_degraded";
 const severities: Severity[] = ["SEV-1", "SEV-2", "SEV-3", "SEV-4"];
 // Only these services have a server-side recovery probe.
 const recoverable = (service: string) => service === "api" || service === "database";
 // Recorded prior and new values of a change, shown as stored codes.
 const change = (e: { priorValue: string | null; newValue: string | null }) =>
   e.priorValue || e.newValue ? " | " + (e.priorValue ?? "-") + " → " + (e.newValue ?? "-") : "";
-const inputClass = "block mt-1 w-full rounded border border-slate-600 bg-slate-950 px-3 py-2";
-const buttonClass = "rounded border border-cyan-600 px-3 py-2 text-sm disabled:opacity-50";
+const inputClass = ui.input;
+const buttonClass = ui.secondary;
 
 // Maps the stable server code to catalogued text so no English server wording reaches the page.
 function incidentError(cause: unknown): string {
@@ -78,11 +81,14 @@ export default function IncidentWorkspace({
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
+  // Whether the queue itself failed to load, as opposed to a failed command on a loaded queue.
+  const [listFailed,setListFailed] = useState(false);
+  const [grantsLoaded,setGrantsLoaded] = useState(false);
   const [conflict,setConflict] = useState(false);
   const [title,setTitle] = useState("");
   const [service,setService] = useState("api");
   const [impact,setImpact] = useState("service_unavailable");
-  const [reportedImpact,setReportedImpact] = useState("service_degraded");
+  const [reportedImpact,setReportedImpact] = useState("");
   const [newSeverity,setNewSeverity] = useState<Severity>("SEV-3");
   const [severity,setSeverity] = useState<Severity>("SEV-3");
   const [note,setNote] = useState("");
@@ -92,15 +98,32 @@ export default function IncidentWorkspace({
   const [actionTitle,setActionTitle] = useState("");
   const [auditorId,setAuditorId] = useState("");
   const [grants,setGrants] = useState<ReadGrant[]>([]);
-  const [observation,setObservation] = useState("service_degraded");
+  const [observation,setObservation] = useState(defaultObservation);
   const [observedStatus,setObservedStatus] = useState("unknown");
   const [prefill,setPrefill] = useState<IncidentPrefill | null>(null);
   // The box shows what is recorded, so verifying recovery never replaces it with the placeholder,
   // and a code typed for one incident never carries over to another.
   const recordedCause=summary?.rootCauseCode ?? null;
   const incidentId=summary?.id ?? null;
-  useEffect(()=>{setRootCause(recordedCause ?? "undetermined");setObservedStatus("unknown");},
-    [incidentId,recordedCause]);
+  const recordedImpact=summary?.impactCode ?? null;
+  const recordedSeverity=summary?.severity ?? null;
+  useEffect(()=>{setRootCause(recordedCause ?? "undetermined");},[incidentId,recordedCause]);
+  useEffect(()=>{setReportedImpact(recordedImpact ?? "");},[incidentId,recordedImpact]);
+  useEffect(()=>{setNewSeverity(recordedSeverity ?? "SEV-3");},[incidentId,recordedSeverity]);
+  // Text written for one incident is never offered for another. A refresh of the same incident,
+  // for example after a conflict, keeps the draft.
+  useEffect(()=>{
+    setNote("");setActionTitle("");setReason("incident_review");setAssignee(currentUserId);
+    setObservation(defaultObservation);setObservedStatus("unknown");
+  },[incidentId,currentUserId]);
+  const detailHeading=useRef<HTMLHeadingElement>(null);
+  // Set when the user opens an incident, so background refreshes never move the keyboard focus.
+  const focusDetail=useRef(false);
+  useEffect(()=>{
+    if(!summary||!focusDetail.current)return;
+    focusDetail.current=false;
+    detailHeading.current?.focus();
+  },[summary]);
   const sequence=useRef(0);
   const active=useRef(true);
   const pendingCreate=useRef<{ fingerprint: string; key: string; detectedAtUtc: string } | null>(null);
@@ -122,11 +145,13 @@ export default function IncidentWorkspace({
       if(!active.current || run!==sequence.current)return;
       setItems(result.incidents);
       setCursor(result.nextCursor);
+      setListFailed(false);
       setError("");
     } catch(cause) {
       if(!active.current || run!==sequence.current)return;
       setItems([]);
       setCursor(null);
+      setListFailed(true);
       report(cause);
     } finally {
       if(active.current && run===sequence.current)setLoading(false);
@@ -137,7 +162,7 @@ export default function IncidentWorkspace({
     if(role!=="Administrator")return;
     try{
       const result=await listReadGrants(organizationId);
-      if(active.current)setGrants(result);
+      if(active.current){setGrants(result);setGrantsLoaded(true);}
     }catch(cause){if(active.current)report(cause);}
   },[organizationId,role,report]);
 
@@ -149,18 +174,21 @@ export default function IncidentWorkspace({
   },[refresh,refreshGrants]);
 
   async function loadMore() {
-    if(!cursor || paging || busy)return;
+    if(!cursor || paging || busy || loading)return;
+    // A page continues the list its cursor came from. If the list was refreshed in the meantime the
+    // page is dropped: appended to the new first page it would hide the rows between the two.
+    const list=sequence.current;
     setPaging(true);
     try{
       const result=await listIncidents(organizationId,cursor);
-      if(!active.current)return;
+      if(!active.current || list!==sequence.current)return;
       setItems(previous=>{
         const seen=new Set(previous.map(x=>x.id));
         return [...previous,...result.incidents.filter(x=>!seen.has(x.id))];
       });
       setCursor(result.nextCursor);
     }catch(cause){
-      if(!active.current)return;
+      if(!active.current || list!==sequence.current)return;
       report(cause);
       // A cursor is only valid for a short time; restart the list instead of leaving a dead button.
       if(cause instanceof OrganizationRequestError && cause.code==="stale_or_invalid_cursor")
@@ -323,7 +351,10 @@ export default function IncidentWorkspace({
     if(!summary)return;
     const body={expectedVersion:currentVersion(),observationCode:observation,
       ...(observedStatus!=="unknown" ? {observedStatus} : {})};
-    await execute("evidence",body,key=>updateIncident(organizationId,summary.id,"evidence",body,key));
+    // The assessed status belongs to this one observation. Left selected, it would silently go into
+    // the next one and count against a later recovery.
+    await execute("evidence",body,key=>updateIncident(organizationId,summary.id,"evidence",body,key),
+      ()=>{setObservation(defaultObservation);setObservedStatus("unknown");});
   }
   async function updateImpact(event:FormEvent) {
     event.preventDefault();
@@ -349,22 +380,23 @@ export default function IncidentWorkspace({
   }
 
   return (
-    <section className="mt-6 border-t border-slate-700 pt-5" aria-label={t("IT incidents")}
+    <section className={ui.module} aria-label={t("IT incidents")}
       data-testid="incident-workspace">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h4 className="font-semibold">{t("IT incidents")}</h4>
-        <button className={buttonClass} disabled={busy||loading}
+      <div className={ui.bar}>
+        <h4 className={ui.h4}>{t("IT incidents")}</h4>
+        <button type="button" className={buttonClass} disabled={busy||loading}
           onClick={()=>void refresh()}>{t("Refresh incidents")}</button>
       </div>
-      {error && <p role="alert" data-testid="incident-error" className="mt-2 text-sm text-rose-300">{t(error)}</p>}
-      {conflict && <p role="status" data-testid="incident-conflict" className="mt-2 text-sm text-amber-300">
+      {error && <div data-testid="incident-error"><ErrorNotice message={error} busy={loading}
+        onRetry={listFailed ? ()=>void refresh() : undefined}/></div>}
+      {conflict && <p role="status" data-testid="incident-conflict" className={ui.warning}>
         {t("The incident changed. Review the latest state before retrying.")}</p>}
-      {loading && <p className="mt-2 text-sm text-slate-400">{t("Loading incidents...")}</p>}
+      {loading && <p className={ui.loading}>{t("Loading incidents...")}</p>}
 
       {canCreate && (
         <form onSubmit={e=>void create(e)} data-testid="incident-create"
-          className="mt-4 grid gap-3 rounded border border-slate-700 p-3 md:grid-cols-2">
-          <h5 className="md:col-span-2 font-semibold">{t("Report an incident")}</h5>
+          className={ui.panel+" grid gap-3 md:grid-cols-2"}>
+          <h5 className={ui.h5+" md:col-span-2"}>{t("Report an incident")}</h5>
           <div className="md:col-span-2 text-sm">
             <button type="button" className={buttonClass} disabled={busy}
               onClick={()=>void usePrefill()}>{t("Use current service status")}</button>
@@ -374,75 +406,80 @@ export default function IncidentWorkspace({
               <span className="block text-xs text-slate-400">{t("Nothing is created until you confirm")}</span>
             </p>}
           </div>
-          <label className="text-sm">{t("Incident title")}
+          <label className={ui.label}>{t("Incident title")}
             <input className={inputClass} required maxLength={160} value={title}
               onChange={e=>setTitle(e.target.value)}/></label>
-          <label className="text-sm">{t("Service code")}
+          <label className={ui.label}>{t("Service code")}
             <select className={inputClass} value={service} onChange={e=>setService(e.target.value)}>
               <option value="api">{t("API service")}</option><option value="database">{t("Database service")}</option>
               <option value="notifications">{t("Notification service")}</option>
               <option value="tracking_held">{t("Held tracking service")}</option>
             </select></label>
-          <label className="text-sm">{t("Severity")}
+          <label className={ui.label}>{t("Severity")}
             <select className={inputClass} value={severity}
               onChange={e=>setSeverity(e.target.value as Severity)}>
               {severities.map(s=><option key={s} value={s}>{s}</option>)}
             </select></label>
-          <label className="text-sm">{t("Impact code")}
+          <label className={ui.label}>{t("Impact code")}
             <input className={inputClass} required maxLength={80} pattern="[a-z0-9_-]+"
               value={impact} onChange={e=>setImpact(e.target.value)}/></label>
-          <button className={buttonClass+" md:col-span-2"} disabled={busy||!title.trim()}>
+          <button type="submit" className={ui.primary+" md:col-span-2"} disabled={busy||!title.trim()}>
             {t("Create incident")}</button>
         </form>
       )}
 
       <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <div>
-          <h5 className="font-semibold">{t("Incident queue")}</h5>
-          {!loading&&items.length===0&&<p className="mt-2 text-sm text-slate-400">{t("No incidents found")}</p>}
+        <div className="min-w-0">
+          <h5 className={ui.h5}>{t("Incident queue")}</h5>
+          {!loading&&!listFailed&&items.length===0&&<p className={ui.empty}>{t("No incidents found")}</p>}
           <ul className="mt-2 space-y-2" data-testid="incident-list">
             {items.map(item=><li key={item.id}>
-              <button disabled={busy} onClick={()=>void open(item)}
-                className="w-full rounded border border-slate-700 p-3 text-left text-sm disabled:opacity-50">
+              <button type="button" disabled={busy} aria-pressed={summary?.id===item.id}
+                onClick={()=>{focusDetail.current=true;void open(item);}}
+                className={ui.secondary+" w-full text-left"+(summary?.id===item.id?" border-cyan-300":"")}>
                 <span className="font-semibold">{item.title}</span>
                 <span className="block text-slate-400">{item.severity} | {t(item.state)} | {date(item.updatedAtUtc)}</span>
               </button></li>)}
           </ul>
-          {cursor&&<button className={buttonClass+" mt-3"} disabled={busy||paging}
+          {cursor&&<button type="button" className={buttonClass+" mt-3"} disabled={busy||paging||loading}
             onClick={()=>void loadMore()}>{t("Load more incidents")}</button>}
         </div>
-        <div>
+        <div className="min-w-0">
           {summary ? (
-            <div className="rounded border border-slate-700 p-3" data-testid="incident-detail">
-              <h5 className="font-semibold">{summary.title}</h5>
+            <div className="min-w-0 rounded-lg border border-slate-500 p-3 sm:p-4" data-testid="incident-detail">
+              <h5 ref={detailHeading} tabIndex={-1} className={ui.h5}>{summary.title}</h5>
               <p className="text-xs text-slate-400" data-testid="incident-state">{t("Incident state")}: {t(summary.state)} |
                 {" "}{t("Version")}: {summary.version}</p>
               <p className="mt-2 text-sm">{t("Service code")}: {summary.serviceCode}</p>
+              <p className="text-sm">{t("Severity")}: {summary.severity}</p>
               <p className="text-sm">{t("Impact code")}: {summary.impactCode}</p>
+              <p className="text-sm" data-testid="incident-assignee">{t("Assigned responder")}: {summary.assignedTo
+                ? summary.assignedTo===currentUserId ? t("You") : <span className="break-all">{summary.assignedTo}</span>
+                : t("Not assigned")}</p>
               {canRead&&<p className="text-sm" data-testid="incident-root-cause">{t("Root cause code")}: {summary.rootCauseCode ?? t("Not recorded")}</p>}
               {(role==="Manager"||technical)&&summary.state!=="Closed"&&
                 <form onSubmit={e=>void updateImpact(e)} className="mt-3">
-                  <label className="block text-sm">{t("Update impact")}
+                  <label className={ui.label}>{t("Update impact")}
                     <input className={inputClass} required maxLength={80} pattern="[a-z0-9_-]+"
                       value={reportedImpact} onChange={e=>setReportedImpact(e.target.value)}/>
                   </label>
-                  <button className={buttonClass+" mt-2"} disabled={busy}>{t("Record updated impact")}</button>
+                  <button type="submit" className={buttonClass+" mt-2"} disabled={busy}>{t("Record updated impact")}</button>
                 </form>}
               {!canRead&&<p className="mt-2 text-sm text-slate-400">{t("Technical details are restricted")}</p>}
               {technical&&selected&&<div className="mt-4 space-y-4">
                 {summary.state!=="Closed"&&summary.state!=="Resolved"&&<form onSubmit={e=>void updateSeverity(e)}>
-                  <label className="block text-sm">{t("Reassess severity")}
+                  <label className={ui.label}>{t("Reassess severity")}
                     <select className={inputClass} value={newSeverity}
                       onChange={e=>setNewSeverity(e.target.value as Severity)}>
-                      {severities.map(value=><option key={value}>{value}</option>)}
+                      {severities.map(value=><option key={value} value={value}>{value}</option>)}
                     </select>
                   </label>
-                  <button className={buttonClass+" mt-2"} disabled={busy}>{t("Record severity change")}</button>
+                  <button type="submit" className={buttonClass+" mt-2"} disabled={busy}>{t("Record severity change")}</button>
                 </form>}
-                <label className="block text-sm">{t("Reason code")}
+                <label className={ui.label}>{t("Reason code")}
                   <input className={inputClass} value={reason} maxLength={80} pattern="[a-z0-9_-]+"
                     onChange={e=>setReason(e.target.value)}/></label>
-                <div className="flex flex-wrap gap-2">
+                <div className={ui.actions}>
                   {states[selected.incident.state]
                     .filter(state=>state!=="Resolved"||recoverable(summary.serviceCode)).map(state=>
                     <button key={state} className={buttonClass} disabled={busy}
@@ -459,26 +496,26 @@ export default function IncidentWorkspace({
                 {!recoverable(summary.serviceCode)&&<p className="text-sm text-amber-300" data-testid="recovery-limitation">
                   {t("Recovery cannot be verified for this service, so the incident cannot be resolved")}</p>}
                 {summary.state!=="Closed"&&<form onSubmit={e=>void assign(e)}>
-                  <label className="text-sm">{t("Assign responder UUID")}
+                  <label className={ui.label}>{t("Assign responder UUID")}
                     <input className={inputClass} required value={assignee}
                       onChange={e=>setAssignee(e.target.value)}/></label>
-                  <button className={buttonClass+" mt-2"} disabled={busy}>{t("Assign")}</button>
+                  <button type="submit" className={buttonClass+" mt-2"} disabled={busy}>{t("Assign")}</button>
                 </form>}
                 <form onSubmit={e=>void addNote(e)}>
-                  <label className="text-sm">{t("Investigation note")}
+                  <label className={ui.label}>{t("Investigation note")}
                     <textarea className={inputClass} required maxLength={4096} value={note}
                       onChange={e=>setNote(e.target.value)}/></label>
                   <p className="mt-1 text-xs text-amber-300">{t("Do not paste credentials or customer data into notes")}</p>
-                  <button className={buttonClass+" mt-2"} disabled={busy}>{t("Add note")}</button>
+                  <button type="submit" className={buttonClass+" mt-2"} disabled={busy}>{t("Add note")}</button>
                 </form>
                 {summary.state!=="Closed"&&<form onSubmit={e=>void recordAction(e)}>
-                  <label className="text-sm">{t("Corrective action")}
+                  <label className={ui.label}>{t("Corrective action")}
                     <input className={inputClass} required maxLength={160} value={actionTitle}
                       onChange={e=>setActionTitle(e.target.value)}/></label>
-                  <button className={buttonClass+" mt-2"} disabled={busy}>{t("Record action")}</button>
+                  <button type="submit" className={buttonClass+" mt-2"} disabled={busy}>{t("Record action")}</button>
                 </form>}
                 {summary.state!=="Resolved"&&summary.state!=="Closed"&&<div>
-                  <label className="text-sm">{t("Root cause code")}
+                  <label className={ui.label}>{t("Root cause code")}
                     <input className={inputClass} maxLength={80} pattern="[a-z0-9_-]+"
                       value={rootCause} onChange={e=>setRootCause(e.target.value)}/></label>
                   <button className={buttonClass+" mt-2 mr-2"} disabled={busy} data-testid="record-root-cause"
@@ -491,19 +528,20 @@ export default function IncidentWorkspace({
                     >{t("Verify recovery")}</button>}
                 </div>}
                 <form onSubmit={e=>void recordObservation(e)}>
-                  <label className="text-sm">{t("Manual observation code")}
+                  <label className={ui.label}>{t("Manual observation code")}
                     <input className={inputClass} value={observation} maxLength={80} pattern="[a-z0-9_-]+"
                       onChange={e=>setObservation(e.target.value)}/></label>
-                  <label className="block text-sm">{t("Observed status")}
+                  <label className={ui.label}>{t("Observed status")}
                     <select className={inputClass} value={observedStatus} data-testid="observed-status"
                       onChange={e=>setObservedStatus(e.target.value)}>
                       <option value="unknown">{t("Not assessed")}</option>
                       <option value="degraded">{t("degraded")}</option>
                       <option value="unavailable">{t("unavailable")}</option>
                     </select></label>
-                  <button className={buttonClass+" mt-2"} disabled={busy}>{t("Record observation")}</button>
+                  <button type="submit" className={buttonClass+" mt-2"} disabled={busy}>{t("Record observation")}</button>
                 </form>
-                <h6 className="font-semibold">{t("Corrective actions")}</h6>
+                <h6 className={ui.h6}>{t("Corrective actions")}</h6>
+                {selected.actions.length===0&&<p className={ui.empty}>{t("No corrective actions recorded.")}</p>}
                 {selected.actions.map(a=><div key={a.id} className="rounded bg-slate-900 p-2 text-sm">
                   {a.title} | {t(a.state)}
                   {a.state==="Proposed"&&<button className={buttonClass+" ml-2"} disabled={busy}
@@ -519,15 +557,17 @@ export default function IncidentWorkspace({
                       void execute("action-cancel",body,key=>updateAction(organizationId,summary.id,a,
                         "Cancelled",currentVersion(),key));}}>{t("Cancel action")}</button>}
                 </div>)}
-                <h6 className="font-semibold">{t("Investigation notes")}</h6>
+                <h6 className={ui.h6}>{t("Investigation notes")}</h6>
+                {selected.notes.length===0&&<p className={ui.empty}>{t("No investigation notes recorded.")}</p>}
                 {selected.notes.map(n=><p key={n.id} className="whitespace-pre-wrap break-words rounded bg-slate-900 p-2 text-sm">
                   {n.body}<span className="block text-xs text-slate-400">{date(n.occurredAtUtc)}</span></p>)}
-                <h6 className="font-semibold">{t("Evidence")}</h6>
+                <h6 className={ui.h6}>{t("Evidence")}</h6>
+                {selected.evidence.length===0&&<p className={ui.empty}>{t("No evidence recorded.")}</p>}
                 {selected.evidence.map(e=><p key={e.id} className="text-sm">
                   {t(e.kind)}: {e.observationCode} | {t(e.sourceStatus)} | {date(e.observedAtUtc)}
                   {e.correlationDigest&&<span className="block text-xs text-slate-400">{t("Evidence digest")}: {e.correlationDigest.slice(0,12)}</span>}
                 </p>)}
-                <h6 className="font-semibold">{t("Incident history")}</h6>
+                <h6 className={ui.h6}>{t("Incident history")}</h6>
                 <ol className="space-y-2" data-testid="incident-history">{selected.events.map(e=>
                   <li key={e.id} className="border-l border-slate-600 pl-2 text-sm">
                     {e.sequence}. {t(e.kind)} | {e.reasonCode}{change(e)}
@@ -544,18 +584,18 @@ export default function IncidentWorkspace({
                   disabled={busy} onClick={()=>void loadHistory()}>{t("Load older history")}</button>}
               </>}
             </div>
-          ):<p className="text-sm text-slate-400">{t("Select an incident to view its details")}</p>}
+          ):<p className={ui.empty}>{t("Select an incident to view its details")}</p>}
         </div>
       </div>
-      {role==="Administrator"&&<form onSubmit={e=>void grant(e)} className="mt-5 rounded border border-slate-700 p-3"
+      {role==="Administrator"&&<form onSubmit={e=>void grant(e)} className={ui.panel}
         data-testid="incident-grants">
-        <h5 className="font-semibold">{t("Grant Auditor incident read access")}</h5>
+        <h5 className={ui.h5}>{t("Grant Auditor incident read access")}</h5>
         <label className="mt-2 block text-sm">{t("Auditor UUID")}
           <input className={inputClass} required value={auditorId}
             onChange={e=>setAuditorId(e.target.value)}/></label>
-        <button className={buttonClass+" mt-2"} disabled={busy}>{t("Grant 24-hour access")}</button>
+        <button type="submit" className={buttonClass+" mt-2"} disabled={busy}>{t("Grant 24-hour access")}</button>
         <h6 className="mt-4 font-semibold">{t("Auditor read grants")}</h6>
-        {grants.length===0&&<p className="text-sm text-slate-400">{t("No Auditor read grants")}</p>}
+        {grantsLoaded&&grants.length===0&&<p className={ui.empty}>{t("No Auditor read grants")}</p>}
         <ul className="mt-2 space-y-2">{grants.map(item=><li key={item.userId} className="text-sm">
           <span className="break-all">{item.userId}</span> | {item.effective?t("Active"):t("Inactive")} |
           {" "}{t("Expires")} {date(item.expiresAtUtc)}

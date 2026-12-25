@@ -1,4 +1,5 @@
 import { OrganizationRequestError, mutate } from "../auth/organizationClient";
+import { apiFetch } from "../lib/connection.mjs";
 
 export type KpiDefinition = {
   code: string; label: string; sourceClass: string;
@@ -34,7 +35,7 @@ const root = (organization: string) =>
 
 async function json<T>(path: string, signal?: AbortSignal,
   headers?: Record<string, string>): Promise<T> {
-  const response = await fetch(path, {
+  const response = await apiFetch(path, {
     method: "GET", credentials: "same-origin", cache: "no-store",
     headers: { Accept: "application/json", ...headers }, signal
   });

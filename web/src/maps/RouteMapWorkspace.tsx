@@ -7,6 +7,7 @@ import RovingList from "./RovingList";
 import { wheelZoomFactor } from "./interaction.mjs";
 import { WORLD_VIEW, fitView, groupRoutes, panView, project, segmentsPath, viewBox, zoomView,
   type Point, type Route, type View } from "./geometry.mjs";
+import { ui } from "../ui/styles";
 
 type Selection = { kind: "port" | "route"; id: string } | null;
 type State =
@@ -15,7 +16,7 @@ type State =
   | { status: "ready"; data: RouteMapData };
 type MapRoute = Route<MapPort, MapVoyage, MapShipment>;
 
-const button = "rounded border border-slate-600 px-3 py-2 text-sm disabled:opacity-50";
+const button = ui.secondary;
 const graticule = [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(x => "M" + x + " 0V180").join("") +
   [30, 60, 90, 120, 150].map(y => "M0 " + y + "H360").join("");
 
@@ -153,17 +154,17 @@ export default function RouteMapWorkspace({ organizationId, onOpenShipment, onAc
 
   if (state.status === "closed")
     return (
-      <section className="mt-6 border-t border-slate-700 pt-5" aria-labelledby="route-map-heading">
-        <h4 id="route-map-heading" className="font-semibold">{t("Planned route map")}</h4>
+      <section className={ui.module} aria-labelledby="route-map-heading">
+        <h4 id="route-map-heading" className={ui.h4}>{t("Planned route map")}</h4>
         <button type="button" className={button + " mt-3"} onClick={() => void load()}>{t("Show route map")}</button>
       </section>
     );
 
   return (
-    <section className="mt-6 border-t border-slate-700 pt-5" aria-labelledby="route-map-heading">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h4 id="route-map-heading" className="font-semibold">{t("Planned route map")}</h4>
-        <div className="flex flex-wrap gap-2">
+    <section className={ui.module} aria-labelledby="route-map-heading">
+      <div className={ui.bar}>
+        <h4 id="route-map-heading" className={ui.h4}>{t("Planned route map")}</h4>
+        <div className={ui.actions}>
           <button type="button" className={button} disabled={state.status === "loading"}
             onClick={() => void load()}>{t("Refresh map")}</button>
           <button type="button" className={button} onClick={() => {
@@ -171,26 +172,26 @@ export default function RouteMapWorkspace({ organizationId, onOpenShipment, onAc
           }}>{t("Hide route map")}</button>
         </div>
       </div>
-      <p className="mt-3 rounded border border-amber-700 p-3 text-sm text-amber-200" data-testid="map-notice">
+      <p className={ui.notice} data-testid="map-notice">
         {t("Schematic, simulated view. Lines connect recorded origin and destination ports and are not navigational routes. Voyage and shipment statuses are the values recorded in this application, not live transport status. No vessel positions or arrival estimates are shown. Cancelled and archived voyages and shipments are not drawn.")}
       </p>
 
-      {state.status === "loading" && <p role="status" className="mt-3 text-sm text-slate-400">{t("Loading route map...")}</p>}
-      {state.status === "denied" && <p role="alert" className="mt-3 text-sm text-rose-300">{t("Your role does not allow viewing the route map.")}</p>}
-      {state.status === "error" && <div role="alert" className="mt-3 text-sm text-rose-300">
+      {state.status === "loading" && <p role="status" className={ui.loading}>{t("Loading route map...")}</p>}
+      {state.status === "denied" && <p role="alert" className={ui.warning}>{t("Your role does not allow viewing the route map.")}</p>}
+      {state.status === "error" && <div role="alert" className={ui.error}>
         <p>{t("The route map could not be loaded.")} {t(state.message)}</p>
-        <button type="button" className={button + " mt-2"} onClick={() => void load()}>{t("Retry")}</button>
+        <button type="button" className={button + " mt-2 text-slate-100"} onClick={() => void load()}>{t("Retry")}</button>
       </div>}
 
       {data && <>
-        {data.ports.length === 0 && <p className="mt-3 text-sm text-slate-400">{t("No ports are recorded for this organization.")}</p>}
+        {data.ports.length === 0 && <p className={ui.empty}>{t("No ports are recorded for this organization.")}</p>}
         {data.ports.length > 0 && placed.length === 0 &&
-          <p className="mt-3 text-sm text-slate-400">{t("No port has recorded coordinates, so nothing can be placed on the map.")}</p>}
+          <p className={ui.empty}>{t("No port has recorded coordinates, so nothing can be placed on the map.")}</p>}
         {(data.truncated.ports || data.truncated.voyages || data.truncated.shipments) &&
-          <p role="status" className="mt-3 text-sm text-amber-300">{t("The map shows only part of the records because a display limit was reached.")}</p>}
-        {landFailed && <p role="status" className="mt-3 text-sm text-amber-300">{t("Background geography could not be loaded. Recorded ports and routes remain available.")}</p>}
+          <p role="status" className={ui.warning}>{t("The map shows only part of the records because a display limit was reached.")}</p>}
+        {landFailed && <p role="status" className={ui.warning}>{t("Background geography could not be loaded. Recorded ports and routes remain available.")}</p>}
 
-        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t("Map controls")}>
+        <div className={ui.actions + " mt-3"} role="group" aria-label={t("Map controls")}>
           <button type="button" className={button} onClick={() => setView(old => zoomView(old, 0.8))}>{t("Zoom in")}</button>
           <button type="button" className={button} onClick={() => setView(old => zoomView(old, 1.25))}>{t("Zoom out")}</button>
           <button type="button" className={button} onClick={() => setView({ ...WORLD_VIEW })}>{t("Show whole world")}</button>
@@ -203,7 +204,7 @@ export default function RouteMapWorkspace({ organizationId, onOpenShipment, onAc
         <svg ref={setSvg} viewBox={viewBox(view)} tabIndex={0} role="group"
           aria-label={t("Schematic map of recorded ports and planned routes")} aria-describedby="route-map-help"
           data-testid="route-map" data-land={land ? "loaded" : landFailed ? "failed" : "loading"}
-          className="mt-2 block w-full cursor-grab touch-pan-y touch-pinch-zoom select-none rounded border border-slate-700 bg-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+          className="mt-2 block w-full cursor-grab touch-pan-y touch-pinch-zoom select-none rounded border border-slate-700 bg-slate-950"
           onKeyDown={onMapKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
           <path d={graticule} fill="none" className="stroke-slate-800" strokeWidth={1} vectorEffect="non-scaling-stroke" aria-hidden="true" />
@@ -237,14 +238,14 @@ export default function RouteMapWorkspace({ organizationId, onOpenShipment, onAc
             </g>;
           })}
         </svg>
-        <p className="mt-1 text-xs text-slate-400" data-testid="map-attribution">
+        <p className={ui.hint} data-testid="map-attribution">
           {t("Geography: Natural Earth (public domain), distributed with the world-atlas package.")}
         </p>
 
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <div>
-            <h5 className="text-sm font-semibold">{t("Planned routes")}</h5>
-            {routes.length === 0 && <p className="mt-2 text-xs text-slate-400">{t("No planned voyages or shipments are recorded.")}</p>}
+            <h5 className={ui.h5}>{t("Planned routes")}</h5>
+            {routes.length === 0 && <p className={ui.empty}>{t("No planned voyages or shipments are recorded.")}</p>}
             <RovingList className="mt-2 space-y-2" label={t("Planned routes")}>
               {routes.map(item => <li key={item.id}>
                 <button type="button" className={button + " w-full text-left"}
@@ -257,8 +258,8 @@ export default function RouteMapWorkspace({ organizationId, onOpenShipment, onAc
             </RovingList>
           </div>
           <div>
-            <h5 className="text-sm font-semibold">{t("Ports on the map")}</h5>
-            <RovingList className="mt-2 flex flex-wrap gap-2" label={t("Ports on the map")}>
+            <h5 className={ui.h5}>{t("Ports on the map")}</h5>
+            <RovingList className={ui.actions + " mt-2"} label={t("Ports on the map")}>
               {placed.map(item => <li key={item.id}>
                 <button type="button" className={button} aria-pressed={selection?.kind === "port" && selection.id === item.id}
                   onClick={() => { selectPort(item.id); setView(fitView([project(item.position)!])); }}>
@@ -267,8 +268,8 @@ export default function RouteMapWorkspace({ organizationId, onOpenShipment, onAc
               </li>)}
             </RovingList>
             {unknown.length > 0 && <>
-              <h5 className="mt-4 text-sm font-semibold">{t("Ports with unknown position")}</h5>
-              <RovingList className="mt-2 flex flex-wrap gap-2" label={t("Ports with unknown position")}>
+              <h5 className={ui.h5 + " mt-4"}>{t("Ports with unknown position")}</h5>
+              <RovingList className={ui.actions + " mt-2"} label={t("Ports with unknown position")}>
                 {unknown.map(item => <li key={item.id}>
                   <button type="button" className={button} aria-pressed={selection?.kind === "port" && selection.id === item.id}
                     onClick={() => selectPort(item.id)}>{item.referenceCode} {item.name}</button>
@@ -279,30 +280,30 @@ export default function RouteMapWorkspace({ organizationId, onOpenShipment, onAc
         </div>
 
         <div aria-live="polite">
-          {port && <div className="mt-4 rounded border border-slate-600 p-4 text-sm" data-testid="map-detail">
-            <h5 className="font-semibold">{port.referenceCode} {port.name}</h5>
+          {port && <div className={ui.detail} data-testid="map-detail">
+            <h5 className={ui.h5}>{port.referenceCode} {port.name}</h5>
             <p>{t("Country code")}: {port.countryCode} · UN/LOCODE: {port.unLocode ?? t("Not recorded")}</p>
             <p>{t("Latitude / longitude")}: {coordinates(port)}</p>
             <p>{t(port.status)} · {provenance(port.sourceKind)}</p>
-            <RovingList className="mt-2 flex flex-wrap gap-2">
+            <RovingList className={ui.actions + " mt-2"}>
               {routes.filter(item => item.origin.id === port.id || item.destination.id === port.id).map(item =>
                 <li key={item.id}><button type="button" className={button} onClick={() => selectRoute(item.id)}>
                   {t("Open route {route}", { route: routeName(item) })}</button></li>)}
             </RovingList>
           </div>}
-          {route && <div className="mt-4 rounded border border-slate-600 p-4 text-sm" data-testid="map-detail">
-            <h5 className="font-semibold">{t("Planned route {route}", { route: routeName(route) })}</h5>
+          {route && <div className={ui.detail} data-testid="map-detail">
+            <h5 className={ui.h5}>{t("Planned route {route}", { route: routeName(route) })}</h5>
             <p>{route.origin.name} ({coordinates(route.origin)}) → {route.destination.name} ({coordinates(route.destination)})</p>
             <p className="text-amber-200">{t("The line is a planned, schematic and simulated connection. Statuses below are recorded values, not part of the plan and not live.")}</p>
             {route.voyages.length > 0 && <>
-              <h6 className="mt-3 font-medium">{t("Voyages on this route")}</h6>
+              <h6 className={ui.h6 + " mt-3"}>{t("Voyages on this route")}</h6>
               <ul className="mt-1 space-y-2">{route.voyages.map(item => <li key={item.id}>
                 <strong>{item.referenceCode}</strong> · {t("Recorded status")}: {t(item.voyageStatus)} · {provenance(item.sourceKind)}
                 <span className="block text-xs text-slate-400">{t("Planned departure")}: {planned(item.plannedDepartureAtUtc)} · {t("Planned arrival")}: {planned(item.plannedArrivalAtUtc)}</span>
               </li>)}</ul>
             </>}
             {route.shipments.length > 0 && <>
-              <h6 className="mt-3 font-medium">{t("Shipments on this route")}</h6>
+              <h6 className={ui.h6 + " mt-3"}>{t("Shipments on this route")}</h6>
               <RovingList className="mt-1 space-y-2">{route.shipments.map(item => <li key={item.id}>
                 <strong>{item.referenceCode}</strong> {item.displayName ?? ""} · {t("Recorded status")}: {t(item.workflowStatus)} · {provenance(item.sourceKind)}
                 <span className="block text-xs text-slate-400">{t("Planned departure")}: {planned(item.plannedDepartureAtUtc)} · {t("Planned arrival")}: {planned(item.plannedArrivalAtUtc)}</span>

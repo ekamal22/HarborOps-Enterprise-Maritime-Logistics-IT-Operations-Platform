@@ -1,6 +1,6 @@
 import { useI18n } from "../i18n/useI18n";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { getJson, organizationError, OrganizationRequestError } from "../auth/organizationClient";
+import { accessLost as denied, getJson, organizationError, OrganizationRequestError } from "../auth/organizationClient";
 import { archiveShipment, changeShipment, createShipment, shipmentHistory, shipmentDetail,
   type ShipmentChange, type ShipmentRow, type ShipmentWorkflow } from "./shipmentClient";
 import type { ReferenceRow } from "../references/referenceClient";
@@ -11,6 +11,8 @@ import ShipmentExceptionPanel from "./ShipmentExceptionPanel";
 import type { NotificationTarget } from "../notifications/NotificationCenter";
 import { searchShipments, exportShipmentsCsv, emptyAdvancedFilters,
   type ShipmentAdvancedFilters, type ShipmentSearchFilters } from "./shipmentSearchClient";
+import ErrorNotice from "../ui/ErrorNotice";
+import { ui } from "../ui/styles";
 
 type Form = {
   referenceCode: string; externalReference: string; displayName: string;
@@ -36,12 +38,6 @@ const fieldLabel: Record<string, string> = {
   plannedArrivalAtUtc: "planned arrival", workflowStatus: "workflow status"
 };
 const labels = (keys: string[]) => keys.map(key => fieldLabel[key] ?? key).join(", ");
-function denied(error: unknown): boolean {
-  return error instanceof OrganizationRequestError &&
-    (error.status === 401 || error.code === "access_denied" ||
-      error.code === "organization_selection_required" ||
-      error.code === "organization_access_revoked");
-}
 async function loadPorts(org: string): Promise<ReferenceRow[]> {
   let cursor: string | null = null;
   const all: ReferenceRow[] = [];
@@ -65,7 +61,7 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
   notificationTarget?: NotificationTarget | null;
   onAccessInvalidated: (message: string) => void;
 }) {
-  const { t, date, number } = useI18n();
+  const { t, date } = useI18n();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"Active" | "Archived" | "All">("Active");
   const [advancedDraft, setAdvancedDraft] = useState<ShipmentAdvancedFilters>(emptyAdvancedFilters);
@@ -96,6 +92,10 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
   const [paging, setPaging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Whether the list itself failed to load, as opposed to a failed action on a loaded list.
+  const [listFailed, setListFailed] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(false);
   // Serials: a list reset (initial load, filter change), a background refresh, paging, the open
   // selection and mutations each have their own, so none can strand another's loading flag.
   const listSerial = useRef(0);
@@ -124,6 +124,9 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
     : Boolean(selected) && isDirty(fromRow(selected as ShipmentRow), form);
   const dirtyRef = useRef(false);
   const detailHeading = useRef<HTMLHeadingElement>(null);
+  const errorText = useRef<HTMLDivElement>(null);
+  const listFailedRef = useRef(false);
+  listFailedRef.current = listFailed;
   // Drill-through from the route map moves focus (and the viewport) to the opened shipment.
   useEffect(() => {
     if (focusedTarget?.focusDetail) detailHeading.current?.focus();
@@ -144,13 +147,14 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
     ++backgroundSerial.current;
     ++pageSerial.current;
     setLoading(true); setRefreshing(false); setPaging(false); setError(""); setStale("");
-    setItems([]); setCursor(null);
+    setItems([]); setCursor(null); setListFailed(false);
     try {
       const page = await searchShipments(organizationId, filters);
       if (version !== listSerial.current) return;
       setItems(page.shipments); setCursor(page.nextCursor);
     } catch (cause) {
       if (version !== listSerial.current) return;
+      setListFailed(true);
       setError(organizationError(cause)); invalidate(cause);
     } finally {
       if (version === listSerial.current) setLoading(false);
@@ -170,6 +174,7 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
       ++pageSerial.current;
       setPaging(false);
       setItems(page.shipments); setCursor(page.nextCursor); setStale("");
+      if (listFailedRef.current) { setListFailed(false); setError(""); }
     } catch (cause) {
       if (reset !== listSerial.current || version !== backgroundSerial.current) return;
       if (denied(cause)) invalidate(cause);
@@ -241,7 +246,8 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
     if (!confirmDiscard()) return;
     const generation = ++selectionSerial.current;
     setSelected(row); setFocusedTarget(null); setForm(fromRow(row)); setCreating(false); setHistory([]);
-    setConflict(""); setReviewable(false); setRemote(null);
+    setConflict(""); setReviewable(false); setRemote(null); setError("");
+    setHistoryError(""); setHistoryLoading(true);
     try {
       const [detail, response] = await Promise.all([
         shipmentDetail(organizationId, row.id),
@@ -256,7 +262,10 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
       setHistory(response.changes);
     } catch (cause) {
       if (generation !== selectionSerial.current) return;
-      setError(organizationError(cause)); invalidate(cause);
+      // The row from the list stays open. It may be older than the record, which is said here.
+      setHistoryError(organizationError(cause)); invalidate(cause);
+    } finally {
+      if (generation === selectionSerial.current) setHistoryLoading(false);
     }
   }
 
@@ -268,6 +277,7 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
     const run = ++selectionSerial.current;
     setFocusedTarget(null);
     setConflict(""); setReviewable(false); setRemote(null); setError("");
+    setHistoryError(""); setHistoryLoading(false);
     void Promise.all([
       shipmentDetail(organizationId, notificationTarget.shipmentId),
       shipmentHistory(organizationId, notificationTarget.shipmentId)
@@ -278,8 +288,11 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
     }).catch(cause => {
       if (!current || run !== selectionSerial.current) return;
       setFocusedTarget(null);
-      setError("The requested shipment or exception is no longer available.");
+      setError(cause instanceof OrganizationRequestError && cause.status === 404
+        ? "The requested shipment or exception is no longer available." : organizationError(cause));
       invalidate(cause);
+      // The request came from another part of the page, so the answer is brought into view.
+      window.setTimeout(() => errorText.current?.focus(), 0);
     });
     return () => { current = false; };
   }, [notificationTarget, organizationId]);
@@ -295,7 +308,9 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
       setCursor(next.nextCursor);
     } catch (cause) {
       if (revision !== listSerial.current || page !== pageSerial.current) return;
-      setError(organizationError(cause)); setItems([]); setCursor(null);
+      setError(organizationError(cause));
+      // An expired cursor cannot be used again. Rows already read stay on screen.
+      if (cause instanceof OrganizationRequestError && cause.code === "stale_or_invalid_cursor") setCursor(null);
       invalidate(cause);
     } finally {
       if (page === pageSerial.current) setPaging(false);
@@ -337,7 +352,9 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
       if (mutation === mutationSerial.current) { closePanel(); await loadListRef.current(); }
     } catch (cause) {
       if (mutation !== mutationSerial.current) return;
-      if (cause instanceof OrganizationRequestError && cause.status === 409) {
+      if (creating && cause instanceof OrganizationRequestError && cause.status === 409) {
+        setError("The record was not created. The reference code may already be in use, or a selected record changed.");
+      } else if (cause instanceof OrganizationRequestError && cause.status === 409) {
         setConflict("This shipment has changed since you opened it. Your edits are preserved. Review the current version before retrying.");
         setReviewable(true);
       } else {
@@ -430,10 +447,10 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
   ];
 
   const field = (key: keyof Form, label: string, locked = false) => (
-    <label key={key} className="block text-sm">{t(label)}
+    <label key={key} className={ui.label}>{t(label)}
       <input aria-label={t(label)} value={form[key]} disabled={locked || !canManage}
         onChange={e => setForm(old => ({ ...old, [key]: e.target.value }))}
-        className="mt-1 block w-full rounded bg-slate-950 p-2 disabled:opacity-60" />
+        className={ui.input} />
     </label>
   );
   const readonly = !canManage || (!creating && selected?.recordStatus === "Archived");
@@ -453,19 +470,19 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
       (_match, fields: string) => t("Your changes to {fields} can no longer be applied and were not kept.",
         { fields: fieldNames(fields) }));
   const banner = conflict ? localizedConflict(conflict) : remoteNote;
-  return <section className="mt-6 border-t border-slate-700 pt-5">
-    <div className="flex items-center justify-between gap-3">
-      <h4 className="font-semibold">{t("Shipments")}</h4>
+  return <section className={ui.module}>
+    <div className={ui.bar}>
+      <h4 className={ui.h4}>{t("Shipments")}</h4>
       <button type="button" disabled={busy || loading || paging}
         onClick={() => { backgroundRefresh(); if (canManage) setPortRetry(x => x + 1); }}
-        className="rounded border border-slate-600 px-3 py-2 text-sm">{t("Refresh shipments")}</button>
+        className={ui.secondary}>{t("Refresh shipments")}</button>
     </div>
-    <div className="mt-4 flex flex-wrap items-end gap-3">
-      <label className="text-sm">{t("Search shipments")}<input value={q} maxLength={80} onChange={e => setQ(e.target.value)}
-          className="mt-1 block rounded bg-slate-950 p-2" />
+    <div className={ui.filters}>
+      <label className={ui.filter}>{t("Search shipments")}<input value={q} maxLength={80} onChange={e => setQ(e.target.value)}
+          className={ui.input} />
       </label>
-      <label className="text-sm">{t("Shipment record status")}<select value={status} onChange={e => setStatus(e.target.value as typeof status)}
-          className="mt-1 block rounded bg-slate-950 p-2">
+      <label className={ui.filter}>{t("Shipment record status")}<select value={status} onChange={e => setStatus(e.target.value as typeof status)}
+          className={ui.input}>
           {["Active", "Archived", "All"].map(x => <option key={x} value={x}>{t(x)}</option>)}
         </select>
       </label>
@@ -475,85 +492,88 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
           selectionSerial.current++; setCreating(true); setSelected(null); setRemote(null);
           setHistory([]); setForm(blank); setConflict(""); setReviewable(false);
         }}
-        className="rounded border border-cyan-500 px-3 py-2 text-sm disabled:opacity-50">{t("Create shipment")}</button>}
+        className={ui.primary}>{t("Create shipment")}</button>}
     </div>
+    {canManage && !portBusy && !portError && ports.length < 2 &&
+      <p className={ui.hint}>{t("Creating a shipment needs at least two active ports in the reference data.")}</p>}
 
-    <details className="mt-3 rounded border border-slate-700 p-3">
-      <summary className="cursor-pointer text-sm">{t("Advanced shipment search")}</summary>
+    <details className={ui.panel}>
+      <summary className="cursor-pointer rounded text-sm">{t("Advanced shipment search")}</summary>
       <div className="mt-3 grid gap-3 md:grid-cols-2">
-        <label className="text-sm">{t("Filter by workflow status")}<select value={advancedDraft.workflowStatus}
+        <label className={ui.label}>{t("Filter by workflow status")}<select value={advancedDraft.workflowStatus}
             onChange={e => setAdvancedDraft(old => ({ ...old,
               workflowStatus: e.target.value as ShipmentAdvancedFilters["workflowStatus"] }))}
-            className="mt-1 block w-full rounded bg-slate-950 p-2">
+            className={ui.input}>
             {["", "Draft", "Booked", "InTransit", "Arrived", "Completed", "Cancelled"].map(x =>
               <option key={x} value={x}>{t(x || "Any workflow")}</option>)}
           </select>
         </label>
-        {advancedFields.map(item => <label key={item.key} className="text-sm">{t(item.label)}
+        {advancedFields.map(item => <label key={item.key} className={ui.label}>{t(item.label)}
           <input value={advancedDraft[item.key]} placeholder={item.key.endsWith("Utc") ?
             "2026-11-01T00:00:00Z" : "UUID"}
             onChange={e => setAdvancedDraft(old => ({ ...old, [item.key]: e.target.value }))}
-            className="mt-1 block w-full rounded bg-slate-950 p-2" />
+            className={ui.input} />
         </label>)}
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className={ui.actions + " mt-3"}>
         <button type="button" onClick={() => setAdvancedApplied({ ...advancedDraft })}
-          className="rounded border border-cyan-500 px-3 py-2 text-sm">{t("Apply advanced filters")}</button>
+          className={ui.primary}>{t("Apply advanced filters")}</button>
         <button type="button" onClick={() => {
           setAdvancedDraft({ ...emptyAdvancedFilters });
           setAdvancedApplied({ ...emptyAdvancedFilters });
-        }} className="rounded border border-slate-600 px-3 py-2 text-sm">{t("Clear advanced filters")}</button>
+        }} className={ui.secondary}>{t("Clear advanced filters")}</button>
       </div>
     </details>
     {canManage && <div className="mt-3">
       <button type="button" disabled={exporting || busy || loading}
         onClick={() => void downloadExport()}
-        className="rounded border border-cyan-500 px-3 py-2 text-sm disabled:opacity-50">
+        className={ui.secondary}>
         {t(exporting ? "Preparing CSV..." : "Export matching shipments as CSV")}
       </button>
-      <p className="mt-1 text-xs text-slate-400">{t("Export is restricted to this organization and matching filters. Maximum 5,000 rows.")}</p>
-      {exportError && <p role="alert" className="mt-2 text-sm text-rose-300">{t(exportError)}</p>}
+      <p className={ui.hint}>{t("Export is restricted to this organization and matching filters. Maximum 5,000 rows.")}</p>
+      {exportError && <p role="alert" className={ui.error}>{t(exportError)}</p>}
     </div>}
-    {loading && <p className="mt-3 text-sm text-slate-400">{t("Loading shipments...")}</p>}
+    {loading && <p className={ui.loading}>{t("Loading shipments...")}</p>}
     {refreshing && !loading && <p role="status" className="mt-3 text-xs text-slate-400">{t("Updating list...")}</p>}
-    {stale && <p role="status" className="mt-3 text-xs text-amber-300">{t(stale)}</p>}
-    {error && <p role="alert" className="mt-3 text-sm text-rose-300">{t(error)}</p>}
-    {banner && <div role="alert" className="mt-3 text-sm text-amber-300">{banner}
+    {stale && <p role="status" className={ui.warning}>{t(stale)}</p>}
+    {error && <div ref={errorText} tabIndex={-1}><ErrorNotice message={error}
+      onRetry={listFailed ? () => void loadList() : undefined} busy={loading} /></div>}
+    {banner && <div role="alert" className={ui.warning}>{banner}
       {selected && reviewable && <button type="button" onClick={() => void reviewCurrent()}
-        className="ml-3 rounded border border-amber-500 px-2 py-1">{t("Load current version")}</button>}
+        className={ui.secondary + " ml-3"}>{t("Load current version")}</button>}
     </div>}
-    {portError && canManage && <div role="alert" className="mt-2 text-xs text-amber-300">{t("Port selector unavailable:")} {t(portError)}
+    {portError && canManage && <div role="alert" className={ui.warning}>{t("Port selector unavailable:")} {t(portError)}
       <button type="button" disabled={portBusy}
         onClick={() => setPortRetry(x => x + 1)}
-        className="ml-2 rounded border border-amber-500 px-2 py-1">{t("Retry port catalog")}</button>
+        className={ui.secondary + " ml-2"}>{t("Retry port catalog")}</button>
     </div>}
-    {!loading && items.length === 0 && <p className="mt-3 text-sm text-slate-400">{t("No shipments match this filter.")}</p>}
+    {!loading && !listFailed && items.length === 0 && <p className={ui.empty}>{t("No shipments match this filter.")}</p>}
     <ul className="mt-3 space-y-2">
-      {items.map(row => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-700 p-3 text-sm">
-        <div><strong>{row.referenceCode}</strong> <span className="text-slate-400">{row.displayName || ""}</span>
-          <div className="text-xs text-slate-400">{t(row.workflowStatus)} | {t(row.recordStatus)} | v{row.version}</div>
+      {items.map(row => <li key={row.id} className={ui.row + " flex flex-wrap items-center justify-between gap-3"}>
+        <div className="min-w-0"><strong>{row.referenceCode}</strong> <span className="text-slate-400">{row.displayName || ""}</span>
+          <div className="text-xs text-slate-400">{t(row.workflowStatus)} | {t(row.recordStatus)} | {t("v{version}", { version: String(row.version) })}</div>
         </div>
-        <div className="flex gap-2">
+        <div className={ui.actions}>
           <button type="button" onClick={() => void select(row)}
-            className="rounded border border-slate-500 px-3 py-2">{t("View shipment")}</button>
+            aria-pressed={!creating && selected?.id === row.id} className={ui.secondary}>{t("View shipment")}</button>
           {canManage && <button type="button" disabled={busy}
             onClick={() => void archiveOrRestore(row)}
-            className="rounded border border-slate-600 px-3 py-2">
+            className={ui.secondary}>
             {t(row.recordStatus === "Active" ? "Archive shipment" : "Restore shipment")}
           </button>}
         </div>
       </li>)}
     </ul>
     {cursor && <button type="button" disabled={paging || loading || busy} onClick={() => void more()}
-      className="mt-3 rounded border border-slate-600 px-3 py-2 text-sm">
+      className={ui.secondary + " mt-3"}>
       {t(paging ? "Loading next page..." : "Load more shipments")}
     </button>}
-    {(creating || selected) && <div className="mt-5 rounded-lg border border-slate-600 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h5 ref={detailHeading} tabIndex={-1} className="font-medium">{creating ? t("Create shipment") : selected?.referenceCode}</h5>
+    {(creating || selected) && <div className={ui.detail}>
+      <div className={ui.bar}>
+        <h5 ref={detailHeading} tabIndex={-1} className={ui.h5}>{creating ? t("Create shipment") : selected?.referenceCode}</h5>
         {dirty && <span role="status" className="text-xs text-amber-300">{t("Unsaved changes")}</span>}
         <button type="button" onClick={() => { if (confirmDiscard()) closePanel(); }}
-          className="rounded border border-slate-600 px-2 py-1">{t("Close detail")}</button>
+          className={ui.secondary}>{t("Close detail")}</button>
       </div>
       <form onSubmit={e => void save(e)} className="mt-3 grid gap-3">
         {field("referenceCode", "Shipment reference code", !creating || readonly)}
@@ -561,11 +581,11 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
         {field("displayName", "Shipment display name", readonly)}
         {creating ? <>
           {(["originPortId", "destinationPortId"] as const).map(key =>
-            <label key={key} className="text-sm">{t(key === "originPortId" ? "Origin port" : "Destination port")}
+            <label key={key} className={ui.label}>{t(key === "originPortId" ? "Origin port" : "Destination port")}
               <select aria-label={t(key === "originPortId" ? "Origin port" : "Destination port")}
                 value={form[key]} required
                 onChange={e => setForm(old => ({ ...old, [key]: e.target.value }))}
-                className="mt-1 block w-full rounded bg-slate-950 p-2">
+                className={ui.input}>
                 <option value="">{t("Select port")}</option>
                 {ports.map(port => <option key={port.id} value={port.id}>{port.referenceCode} {port.name}</option>)}
               </select>
@@ -573,17 +593,19 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
         </> : <p className="text-sm text-slate-400">{t("Route:")} {selected?.originPortLabel || selected?.originPortId} → {selected?.destinationPortLabel || selected?.destinationPortId}</p>}
         {field("plannedDepartureAtUtc", "Planned departure UTC (ISO 8601)", scheduleLocked)}
         {field("plannedArrivalAtUtc", "Planned arrival UTC (ISO 8601)", scheduleLocked)}
-        {!creating && selected && <label className="text-sm">{t("Shipment workflow")}<select aria-label={t("Shipment workflow")} value={form.workflowStatus} disabled={readonly}
+        {!creating && selected && <label className={ui.label}>{t("Shipment workflow")}<select aria-label={t("Shipment workflow")} value={form.workflowStatus} disabled={readonly}
             onChange={e => setForm(old => ({ ...old, workflowStatus: e.target.value as ShipmentWorkflow }))}
-            className="mt-1 block w-full rounded bg-slate-950 p-2">
+            className={ui.input}>
             {workflowOptions(selected.workflowStatus).map((x: string) => <option key={x} value={x}>{t(x)}</option>)}
           </select>
         </label>}
         {!readonly && <button type="submit" disabled={busy}
-          className="rounded bg-cyan-300 px-3 py-2 text-sm font-medium text-slate-950 disabled:opacity-50">
+          className={ui.primary}>
           {t(creating ? "Save new shipment" : "Save shipment changes")}
         </button>}
       </form>
+      {!creating && historyError && <ErrorNotice message={historyError} retryLabel="Load current version"
+        onRetry={() => { setHistoryError(""); void reviewCurrent(); }} busy={busy} />}
       {!creating && selected && <ShipmentAssignmentsPanel
         key={`${organizationId}:${selected.id}`}
         organizationId={organizationId} shipment={selected} canManage={canManage}
@@ -599,10 +621,12 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
          focusExceptionId={focusedTarget?.exceptionId}
          focusRequest={focusedTarget?.request} />}
       {!creating && selected && <div className="mt-4">
-        <h6 className="font-medium">{t("Manual status history")}</h6>
-        {history.length === 0 ? <p className="text-xs text-slate-400">{t("No status changes loaded.")}</p> :
+        <h6 className={ui.h6}>{t("Manual status history")}</h6>
+        {historyLoading ? <p className={ui.hint}>{t("Loading status history...")}</p>
+          : historyError ? <p className={ui.hint}>{t("Status history is not available.")}</p>
+          : history.length === 0 ? <p className={ui.empty}>{t("No status changes loaded.")}</p> :
           <ol className="mt-2 space-y-1 text-xs text-slate-300">{history.map(x =>
-            <li key={x.id}>v{String(x.version)}: {t("Status changed from {from} to {to} at {timestamp}", { from: t(x.fromStatus || "Created"), to: t(x.toStatus), timestamp: date(x.changedAtUtc) + " UTC" })}</li>)}</ol>}
+            <li key={x.id}>{t("v{version}", { version: String(x.version) })}: {t("Status changed from {from} to {to} at {timestamp}", { from: t(x.fromStatus || "Created"), to: t(x.toStatus), timestamp: date(x.changedAtUtc) + " UTC" })}</li>)}</ol>}
       </div>}
     </div>}
   </section>;

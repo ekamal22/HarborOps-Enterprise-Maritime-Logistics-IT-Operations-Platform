@@ -1,6 +1,8 @@
 import { useI18n } from "../i18n/useI18n";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getJson, organizationError, OrganizationRequestError } from "../auth/organizationClient";
+import { accessLost, getJson, organizationError, OrganizationRequestError } from "../auth/organizationClient";
+import ErrorNotice from "../ui/ErrorNotice";
+import { ui } from "../ui/styles";
 
 type EventRow = {
   eventId: string; receiptId: string; sourceEventId: string; eventCode: string;
@@ -28,11 +30,7 @@ export default function ShipmentTrackingTimeline({ organizationId, shipmentId, o
   const [error, setError] = useState("");
   const serial = useRef(0);
   const invalidate = useCallback((cause: unknown) => {
-    if (cause instanceof OrganizationRequestError &&
-        (cause.status === 401 || cause.code === "access_denied" ||
-         cause.code === "organization_selection_required" ||
-         cause.code === "organization_access_revoked"))
-      onAccessInvalidated(organizationError(cause));
+    if (accessLost(cause)) onAccessInvalidated(organizationError(cause));
   }, [onAccessInvalidated]);
   const refresh = useCallback(async () => {
     const run = ++serial.current;
@@ -47,7 +45,10 @@ export default function ShipmentTrackingTimeline({ organizationId, shipmentId, o
     } catch (cause) {
       if (serial.current !== run) return;
       setProjection(null); setEvents([]); setCursor(null);
-      setError(organizationError(cause)); invalidate(cause);
+      setError(cause instanceof OrganizationRequestError && cause.code === "stale_or_invalid_cursor"
+        ? "Tracking history changed while it was being read. Refresh tracking to load it again."
+        : organizationError(cause));
+      invalidate(cause);
     } finally { if (serial.current === run) setLoading(false); }
   }, [path, invalidate]);
   useEffect(() => { void refresh(); return () => { serial.current++; }; }, [refresh]);
@@ -73,16 +74,17 @@ export default function ShipmentTrackingTimeline({ organizationId, shipmentId, o
       invalidate(cause);
     } finally { if (serial.current === run) setPaging(false); }
   };
-  return <section className="mt-4 rounded border border-slate-700 p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h6 className="font-medium">{t("Tracking observations")}</h6>
+  return <section className={ui.panel}>
+    <div className={ui.bar}>
+      <h6 className={ui.h6}>{t("Tracking observations")}</h6>
       <button type="button" disabled={loading || paging} onClick={() => void refresh()}
-        className="rounded border border-slate-500 px-2 py-1 text-xs">
+        className={ui.secondary}>
         {t(loading ? "Loading..." : "Refresh tracking")}
       </button>
     </div>
-    <p className="mt-1 text-xs text-slate-400">{t("Derived equipment observations are separate from the manual shipment workflow. No ETA can be inferred from this source profile.")}</p>
-    {error && <p role="alert" className="mt-2 text-xs text-amber-300">{t(error)}</p>}
+    <p className={ui.hint}>{t("Derived equipment observations are separate from the manual shipment workflow. No ETA can be inferred from this source profile.")}</p>
+    {loading && !projection && <p className={ui.loading}>{t("Loading tracking observations...")}</p>}
+    {error && <ErrorNotice message={error} busy={loading} onRetry={projection ? undefined : () => void refresh()} />}
     {projection && <>
       <p className="mt-2 text-sm">{t("Observed:")} <strong>{t(projection.observedTrackingState)}</strong>
         <span className="ml-2 text-xs text-slate-400">
@@ -99,7 +101,7 @@ export default function ShipmentTrackingTimeline({ organizationId, shipmentId, o
           <span>{t("Additional container observations not shown.")}</span>}
       </div>}
       <h6 className="mt-3 font-medium text-sm">{t("Resolved event timeline")}</h6>
-      {events.length === 0 ? <p className="mt-1 text-xs text-slate-400">{t("No resolved tracking events. Reconciliation may still be pending.")}</p> : <ol className="mt-2 space-y-2 text-xs">{events.map(x =>
+      {events.length === 0 ? <p className={ui.hint}>{t("No resolved tracking events. Reconciliation may still be pending.")}</p> : <ol className="mt-2 space-y-2 text-xs">{events.map(x =>
         <li key={x.eventId} className="rounded border border-slate-700 p-2">
           <strong>{t(x.eventCode)}</strong>
           {x.superseded && <span className="ml-2 text-amber-300">{t("Corrected")}</span>}
@@ -110,7 +112,7 @@ export default function ShipmentTrackingTimeline({ organizationId, shipmentId, o
         </li>)}</ol>}
       {cursor && <button type="button" disabled={paging || loading}
         onClick={() => void loadMore()}
-        className="mt-3 rounded border border-slate-600 px-3 py-2 text-xs">
+        className={ui.secondary + " mt-3"}>
         {t(paging ? "Loading..." : "Load more events")}
       </button>}
     </>}

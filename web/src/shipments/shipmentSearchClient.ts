@@ -1,4 +1,5 @@
 import { getJson, OrganizationRequestError } from "../auth/organizationClient";
+import { apiFetch } from "../lib/connection.mjs";
 import type { ShipmentRow, ShipmentWorkflow } from "./shipmentClient";
 
 export type ShipmentAdvancedFilters = {
@@ -49,7 +50,7 @@ export async function searchShipments(org: string, filters: ShipmentSearchFilter
 
 export async function exportShipmentsCsv(org: string, filters: ShipmentSearchFilters,
   signal?: AbortSignal): Promise<void> {
-  const response = await fetch(root(org) + "/exports/shipments?" + queryString(filters), {
+  const response = await apiFetch(root(org) + "/exports/shipments?" + queryString(filters), {
     credentials: "same-origin", cache: "no-store", signal
   });
   if (!response.ok) {

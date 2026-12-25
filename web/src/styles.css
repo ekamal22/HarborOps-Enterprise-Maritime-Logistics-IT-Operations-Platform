@@ -2,5 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-synthesis: none; }
-body { margin: 0; }
+:root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-synthesis: none; color-scheme: dark; }
+body { margin: 0; background-color: theme("colors.slate.950"); }
+
+/* Section links must not end under the fixed header, which wraps to two lines on a narrow screen. */
+html { scroll-padding-top: 9rem; }
+html:has([data-notice="shown"]) { scroll-padding-top: 16rem; }
+
+/* Recorded codes and names can be long and unbroken. They wrap instead of widening the page. */
+main { overflow-wrap: anywhere; }
+main table { overflow-wrap: break-word; }
+main button, main th { overflow-wrap: break-word; }
+/* A cell of a row or grid may be narrower than its longest word, otherwise it widens the page. */
+:where(main .grid, main .flex) > * { min-width: 0; }
+main input, main select, main textarea { max-width: 100%; }
+
+/* The parts of a date field take the focus themselves, so the field shows it for them. */
+:where(input[type="date"]):focus-within {
+  outline: 2px solid theme("colors.cyan.300");
+  outline-offset: 2px;
+}
+
+/* One focus indicator for every control, whichever component renders it. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid theme("colors.cyan.300");
+  outline-offset: 2px;
+}

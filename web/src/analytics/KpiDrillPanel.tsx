@@ -1,8 +1,10 @@
 import { useI18n } from "../i18n/useI18n";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { organizationError, OrganizationRequestError, getJson } from "../auth/organizationClient";
 import { shipmentDetail, type ShipmentRow } from "../shipments/shipmentClient";
 import { members, type DrillSelection, type KpiMember, type KpiReport } from "./analyticsClient";
+import ErrorNotice from "../ui/ErrorNotice";
+import { ui } from "../ui/styles";
 
 type Props = {
   organizationId: string; report: KpiReport; selection: DrillSelection; isAuditor: boolean;
@@ -12,7 +14,11 @@ type Props = {
 export default function KpiDrillPanel({
   organizationId, report, selection, isAuditor, onAccessInvalidated, onClose
 }: Props) {
-  const { t, date, number, locale } = useI18n();
+  const { t, date } = useI18n();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [attempt, setAttempt] = useState(0);
+  // The panel opens below the report, so the keyboard focus moves to it.
+  useEffect(() => { heading.current?.focus(); }, []);
   const [rows, setRows] = useState<KpiMember[]>([]);
   const [after, setAfter] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,7 +45,7 @@ export default function KpiDrillPanel({
           onAccessInvalidated(organizationError(cause));
       }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [organizationId, report, selection, onAccessInvalidated]);
+  }, [organizationId, report, selection, onAccessInvalidated, attempt]);
 
   async function next() {
     if (!after || pageLoading) return;
@@ -76,18 +82,19 @@ export default function KpiDrillPanel({
     } finally { setDetailBusy(false); }
   }
 
-  return <section aria-label={t("KPI report members")} className="mt-5 rounded-xl border border-cyan-900 bg-slate-950 p-4">
-    <div className="flex items-center justify-between gap-2">
-      <div>
-        <h4 className="text-base font-semibold">{selection.metricCode === "K02" ? t("Exception members for workflow {workflow}", {workflow: t(selection.dimension)}) : selection.metricCode === "K12" ? t("Exception members for rule {rule}", {rule: t(selection.dimension)}) : t("Exception members for KPI {label}", {label: t(selection.label)})}</h4>
-        <p className="mt-1 text-xs text-slate-400">{t("Frozen report membership, evaluated")} {date(report.evaluatedAtUtc, {timeZone: "UTC"})} UTC</p>
+  return <section aria-label={t("KPI report members")} className={ui.detail + " bg-slate-950"}>
+    <div className={ui.bar}>
+      <div className="min-w-0">
+        <h5 ref={heading} tabIndex={-1} className={ui.h5}>{selection.metricCode === "K02" ? t("Shipments in workflow {workflow}", {workflow: t(selection.dimension)}) : selection.metricCode === "K12" ? t("Exception members for rule {rule}", {rule: t(selection.dimension)}) : t("Records counted in KPI {label}", {label: t(selection.label)})}</h5>
+        <p className={ui.hint}>{t("Frozen report membership, evaluated")} {date(report.evaluatedAtUtc, {timeZone: "UTC"})} UTC</p>
       </div>
-      <button onClick={onClose} className="rounded border border-slate-600 px-3 py-2 text-sm">{t("Close")}</button>
+      <button type="button" onClick={onClose} className={ui.secondary}>{t("Close")}</button>
     </div>
-    {loading && <p role="status" className="mt-3 text-sm">{t("Loading report members...")}</p>}
-    {error && <p role="alert" className="mt-3 text-sm text-rose-300">{t(error)}</p>}
+    {loading && <p role="status" className={ui.loading}>{t("Loading report members...")}</p>}
+    {error && <ErrorNotice message={error} busy={loading}
+      onRetry={rows.length === 0 ? () => setAttempt(value => value + 1) : undefined} />}
     {!loading && rows.length === 0 && !error &&
-      <p className="mt-3 text-sm text-slate-400">{t("No members in this reporting scope.")}</p>}
+      <p className={ui.empty}>{t("No members in this reporting scope.")}</p>}
     {rows.length > 0 && <div className="mt-3 overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead><tr className="border-b border-slate-700 text-slate-400">
@@ -97,22 +104,22 @@ export default function KpiDrillPanel({
         <tbody>{rows.map(row => <tr className="border-b border-slate-800" key={row.memberKey}>
           <td className="py-2 font-mono text-cyan-300">{row.referenceCode}</td>
           <td className="py-2 text-slate-400">{t(row.exceptionId ? "Exception occurrence" : "Shipment")}</td>
-          <td className="py-2"><button onClick={() => void open(row)} disabled={detailBusy}
-            className="rounded border border-slate-600 px-2 py-1 text-xs disabled:opacity-50">{t("View current detail")}</button></td>
+          <td className="py-2"><button type="button" onClick={() => void open(row)} disabled={detailBusy}
+            className={ui.secondary} aria-label={t("View current detail") + " " + row.referenceCode}>{t("View current detail")}</button></td>
         </tr>)}</tbody>
       </table>
     </div>}
-    {after && <button onClick={() => void next()} disabled={pageLoading}
-      className="mt-3 rounded border border-cyan-600 px-3 py-2 text-sm disabled:opacity-50">
+    {after && <button type="button" onClick={() => void next()} disabled={pageLoading}
+      className={ui.secondary + " mt-3"}>
       {t(pageLoading ? "Loading..." : "Load more")}
     </button>}
     {detailBusy && <p className="mt-3 text-sm" role="status">{t("Checking live shipment access...")}</p>}
-    {detailError && <p className="mt-3 text-sm text-rose-300" role="alert">{t(detailError)}</p>}
+    {detailError && <p className={ui.error} role="alert">{t(detailError)}</p>}
     {detail && <div className="mt-4 rounded border border-slate-700 p-3 text-sm">
       <p className="font-semibold">{detail.referenceCode} | {t(detail.workflowStatus)}</p>
-      <p className="mt-1 text-xs text-slate-400">{t("Live detail may have changed since the report snapshot.")}</p>
-      <p className="mt-2">{t("Record:")} {t(detail.recordStatus)} | {t("Source:")} {detail.displayName ?? t("Not provided")}</p>
-      <p className="mt-1 text-xs text-slate-400">{t("Planned arrival:")} {detail.plannedArrivalAtUtc ? date(detail.plannedArrivalAtUtc) + " UTC" : t("Unknown")}</p>
+      <p className={ui.hint}>{t("Live detail may have changed since the report snapshot.")}</p>
+      <p className="mt-2">{t("Record:")} {t(detail.recordStatus)} | {t("Shipment display name")}: {detail.displayName ?? t("Not provided")}</p>
+      <p className={ui.hint}>{t("Planned arrival:")} {detail.plannedArrivalAtUtc ? date(detail.plannedArrivalAtUtc) + " UTC" : t("Unknown")}</p>
       {exceptionState && <p className="mt-2 text-amber-200">{t("Exception state: {rule}, {condition}, {status}", { rule: t(exceptionState.ruleCode), condition: t(exceptionState.condition), status: t(exceptionState.state === "Acknowledged" ? "Exception acknowledged" : exceptionState.state) })}</p>}
     </div>}
   </section>;

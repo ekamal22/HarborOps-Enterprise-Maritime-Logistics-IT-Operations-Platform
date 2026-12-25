@@ -1,3 +1,6 @@
+import { apiFetch, ServiceUnreachableError } from "../lib/connection.mjs";
+import { clientErrorText, requestErrorText, transientStatus } from "../lib/requestErrors.mjs";
+
 export type OrganizationItem = {
   id: string;
   slug: string;
@@ -42,7 +45,7 @@ async function checked<T>(response: Response): Promise<T> {
 }
 
 export async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
+  const response = await apiFetch(path, { credentials: "same-origin", cache: "no-store" });
   return checked<T>(response);
 }
 
@@ -54,7 +57,7 @@ async function csrf(): Promise<string> {
 export async function mutate<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string,
   body?: object, extraHeaders?: Record<string, string>): Promise<T | null> {
   const token = await csrf();
-  const response = await fetch(path, {
+  const response = await apiFetch(path, {
     method, credentials: "same-origin", cache: "no-store",
     headers: { ...jsonHeaders, "X-HarborOps-CSRF": token, ...extraHeaders },
     ...(body ? { body: JSON.stringify(body) } : {})
@@ -64,17 +67,20 @@ export async function mutate<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", pat
 }
 
 export function organizationError(error: unknown): string {
-  if (error instanceof OrganizationRequestError) {
-    if (error.status === 401) return "Your session has expired. Sign in again.";
-    if (error.status === 503) return "The organization service is temporarily unavailable.";
-    if (error.code === "organization_access_revoked") return "Your organization access has changed. Refresh the organization list.";
-    if (error.code === "organization_selection_required") return "Select an active organization first.";
-    if (error.code === "conflict") return "The record changed. Refresh and try again.";
-    if (error.code === "access_denied") return "Your account does not have access to this operation.";
-    if (error.code === "csrf_invalid") return "Request validation failed";
-    if (error.code === "authentication_required" || error.code === "session_expired")
-      return "Your session has expired. Sign in again.";
-    return error.message;
-  }
-  return error instanceof Error ? error.message : "Organization request failed";
+  return error instanceof OrganizationRequestError
+    ? requestErrorText(error.status, error.code, error.message) : clientErrorText(error);
+}
+
+// The service could not be asked or could not answer. Nothing is known to have changed, so views
+// that already passed an access check may stay on screen with a notice.
+export function isTransient(error: unknown): boolean {
+  return error instanceof ServiceUnreachableError ||
+    (error instanceof OrganizationRequestError && transientStatus(error.status));
+}
+
+// The answers after which protected data and drafts must leave the page.
+export function accessLost(error: unknown): boolean {
+  return error instanceof OrganizationRequestError &&
+    (error.status === 401 || error.code === "access_denied" ||
+      error.code === "organization_access_revoked" || error.code === "organization_selection_required");
 }

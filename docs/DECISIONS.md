@@ -254,3 +254,14 @@ The [targeted remediation plan](M10_G10_L07_L14_REMEDIATION_PLAN.md) specified e
 ## M20-04 security dispositions, delegated decisions 2026-12-25
 
 Taken under delegated program authorization to choose conservatively, and recorded in the [M20 security record](M20_SECURITY_BASELINE.md): signed-in users are limited to 300 API requests per minute, search and tracking reads to 180, and password reconfirmation to five per five minutes; request bodies are limited to 1 MiB; the web image runs unprivileged and keeps port 80; the sign-in throttle key (F04), denial audit entries (F06), report snapshots at sign-out, and unfixed Ubuntu Medium image findings are accepted as they are; base image digest and action pins stay open. None of this accepts G20 or approves a hosted deployment.
+
+## M23 interface policies, delegated decision 2026-12-25
+
+Recorded under the delegated program authorization dated 2026-12-24. These are presentation rules, not additions to the D-001 through D-008 ledger, and they change no API contract, quota or authorization. This is not an independent review or a G23 acceptance. Details are in the [interface system](M23_INTERFACE_SYSTEM.md).
+
+- **M23-P01 navigation:** the modules of an organization stay on one page behind a section list. No router was added, because drafts and open records then survive navigation.
+- **M23-P02 failure text:** the interface shows server wording only if both languages have it. Otherwise the error code or status decides the text.
+- **M23-P03 unanswered requests:** a transport failure, 502, 503 or 504 proves nothing about access, so a background check that meets one keeps the open workspace. Every 401, 403, changed role and other failure still closes it.
+- **M23-P04 no automatic repetition:** an error never causes a repeated request. When the service answers again after a lost connection, the open organization is checked once.
+- **M23-P05 support reference:** the `X-Correlation-ID` of a 5xx answer is shown until dismissed (NFR-005). It is a random value that contains no user or tenant data.
+- **M23-P06 drafts:** text and codes entered for one incident are cleared when another is opened, and the observed status is cleared after each recorded observation.

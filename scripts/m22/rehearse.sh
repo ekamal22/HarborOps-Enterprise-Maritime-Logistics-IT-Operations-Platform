@@ -52,7 +52,7 @@ public sealed class M22Rehearsal : Migration
 }
 CS
   # The next revision also declares its table, so the earlier release must use its own declaration.
-  echo 'table|m22_rehearsal|rls=off|-|-|-' >> "$CLONE/scripts/m19/role-matrix.tsv"
+  echo 'table|m22_rehearsal|rls=off|S|-|-' >> "$CLONE/scripts/m19/role-matrix.tsv"
   g add -A; g commit -qm "Rehearsal only: extra migration"
   g checkout -q -b r3
   g commit -q --allow-empty -m "Rehearsal only: no schema change"
@@ -239,6 +239,9 @@ worker_profile() {
   docker inspect -f '{{.State.Health.Status}} {{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}}' "$id" | tee "$WORK/worker"
   grep -qx 'healthy 1654:1654 true \[ALL\]' "$WORK/worker"
   docker compose --env-file "$env" -f "$file" --profile worker rm -sf worker
+}
+idle_cleanup() { # what the cleanup removes is verified by the M13 tests; here only that the profile leaves it on
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(cid $A api)" | tr -d '\r' | grep -x 'M13__EnableIdleCleanup=true'
 }
 upgrade_schema() {
   hashes > "$WORK/before.tsv"; sql 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY 1' > "$WORK/schema-before.txt"
@@ -456,6 +459,7 @@ check L09 "a second deploy into the same home is refused" unchanged_by "already 
 check L10 "stop and start keep every row and the session" data_survives_restart
 check L11 "compose down -v cannot delete the data" down_v_keeps_data
 check L12 "the opt-in worker is off by default and runs hardened when requested" worker_profile
+check L14 "removal of expired report snapshots is enabled in the running API" idle_cleanup
 check U01 "upgrade with a schema change keeps existing rows and the session" upgrade_schema
 check R01 "rollback without the volume name is refused" unchanged_by "repeat the command with --volume" deploy_sh rollback "$HOME_A"
 check R02 "rollback naming another volume is refused" unchanged_by "repeat the command with --volume" deploy_sh rollback "$HOME_A" --volume ho-m22-bystander

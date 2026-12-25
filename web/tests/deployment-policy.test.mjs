@@ -69,9 +69,13 @@ test("every external base image of the deployed services is pinned by digest", (
     }
 });
 
-test("the example secrets all carry the prefix that the profile refuses", () => {
+test("the example secrets are all empty or carry the prefix that the profile refuses", () => {
   const secrets = read(".env.example").split(/\r?\n/).filter((line) => /^HARBOROPS_\w*(PASSWORD|KEY)=/.test(line));
   assert.equal(secrets.length, 5);
-  for (const line of secrets) assert.match(line, /=replace-with-/);
-  assert.match(read("deploy/local/start.sh"), /\[Rr\]\[Ee\]\[Pp\]\[Ll\]\[Aa\]\[Cc\]\[Ee\]-\*\) refuse/);
+  for (const line of secrets) assert.match(line, /=(replace-with-.*)?$/);
+  const start = read("deploy/local/start.sh");
+  assert.match(start, /\[Rr\]\[Ee\]\[Pp\]\[Ll\]\[Aa\]\[Cc\]\[Ee\]-\*\) refuse/);
+  // An empty value is refused by the length and key size rules.
+  assert.match(start, /\[ "\$\{#value\}" -ge 24 \] \|\| refuse/);
+  assert.match(start, /base64 -d 2>\/dev\/null \| wc -c\)" -eq 32 \] \|\|\s+refuse/);
 });

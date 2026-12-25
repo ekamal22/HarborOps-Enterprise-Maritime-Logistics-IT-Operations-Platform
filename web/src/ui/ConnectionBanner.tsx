@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n/useI18n";
-import { apiFetch, connectionState, dismissFailure, failureReference, reportConnection, subscribeConnection } from "../lib/connection.mjs";
+import { apiFetch, connectionState, dismissFailure, failureReference, reportConnection, subscribeConnection,
+  subscribeFailure } from "../lib/connection.mjs";
 import { ui } from "./styles";
 
 // Any HTTP answer proves that the service is reachable, whatever its status. The probe reads the
@@ -19,7 +20,7 @@ async function probe(): Promise<void> {
 export default function ConnectionBanner() {
   const { t } = useI18n();
   const state = useSyncExternalStore(subscribeConnection, connectionState);
-  const reference = useSyncExternalStore(subscribeConnection, failureReference);
+  const reference = useSyncExternalStore(subscribeFailure, failureReference);
   const [checking, setChecking] = useState(false);
 
   useEffect(() => {

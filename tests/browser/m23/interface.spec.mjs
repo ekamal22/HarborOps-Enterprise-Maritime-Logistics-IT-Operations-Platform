@@ -111,6 +111,8 @@ for (const locale of LOCALES) test.describe("in " + locale, () => {
       for (const text of empty) await expect(module.getByText(text)).toHaveCount(0);
       await expect(module).not.toContainText(ENGINE_WORDING);
     }
+    // A failure causes no further request on its own.
+    expect(api.calls.filter(call => call.name === "GET /api/v1/me/organizations")).toHaveLength(1);
     const reference = page.getByTestId("failure-reference");
     await expect(reference).toContainText(t("A request failed in the service. Reference for support: {reference}").replace("{reference}", "stub-reference-1"));
     await page.screenshot({ path: info.outputPath("unavailable.png"), fullPage: true });

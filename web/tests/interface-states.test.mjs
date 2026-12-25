@@ -8,7 +8,7 @@ import { translate } from "../src/i18n/i18n.mjs";
 import { CODE_TEXT, SESSION_EXPIRED_TEXT, UNAVAILABLE_TEXT, clientErrorText, requestErrorText,
   transientStatus } from "../src/lib/requestErrors.mjs";
 import { UNREACHABLE_TEXT, ServiceUnreachableError, apiFetch, connectionState, dismissFailure,
-  failureReference, reportConnection, subscribeConnection } from "../src/lib/connection.mjs";
+  failureReference, reportConnection, subscribeConnection, subscribeFailure } from "../src/lib/connection.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = path => readFileSync(join(root, path), "utf8");
@@ -115,7 +115,9 @@ test("a cancelled request is not reported as a lost connection", async t => {
 
 test("a service failure keeps the reference that the structured log carries", async t => {
   const original = globalThis.fetch;
-  t.after(() => { globalThis.fetch = original; dismissFailure(); });
+  let connections = 0, failures = 0;
+  const stops = [subscribeConnection(() => { connections += 1; }), subscribeFailure(() => { failures += 1; })];
+  t.after(() => { globalThis.fetch = original; dismissFailure(); for (const stop of stops) stop(); });
   const answer = (status, value) => async () => ({ status, headers: new Headers(value ? { "X-Correlation-ID": value } : {}) });
   globalThis.fetch = answer(404, "not-a-service-failure"); await apiFetch("/x");
   assert.equal(failureReference(), "");
@@ -128,6 +130,9 @@ test("a service failure keeps the reference that the structured log carries", as
   assert.equal(failureReference(), "0af7651916cd43dd");
   dismissFailure();
   assert.equal(failureReference(), "");
+  assert.equal(failures, 2);
+  // Reconnect handlers send requests, so a failure must never trigger them.
+  assert.equal(connections, 0);
 });
 
 test("every request goes through the wrapper that detects a lost connection", () => {

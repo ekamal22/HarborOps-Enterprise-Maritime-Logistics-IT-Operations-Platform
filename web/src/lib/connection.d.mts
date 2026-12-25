@@ -8,3 +8,4 @@ export function apiFetch(input: string, init?: RequestInit): Promise<Response>;
 export function failureReference(): string;
 export function reportFailure(value: string | null | undefined): void;
 export function dismissFailure(): void;
+export function subscribeFailure(listener: () => void): () => void;

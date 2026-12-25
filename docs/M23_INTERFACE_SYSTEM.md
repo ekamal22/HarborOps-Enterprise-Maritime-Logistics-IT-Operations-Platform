@@ -22,7 +22,7 @@ Modules appear in this order and only for the roles that may use them: Reference
 |---|---|---|
 | Main action of a form or module | `ui.primary` | At most one per form |
 | Any other action | `ui.secondary` | Border only |
-| Removes access or a record | `ui.danger` | Asks for confirmation or a password first |
+| Removes access or disables an account | `ui.danger` | Asks for confirmation or a password first. Archiving can be reverted, so it is `ui.secondary` with a confirmation |
 | View switch | `ui.tab` with `ui.tabOn` or `ui.tabOff` | The selected view also has `aria-pressed` |
 | Field | `ui.input` inside `ui.label` or `ui.filter` | The visible label is the accessible name |
 

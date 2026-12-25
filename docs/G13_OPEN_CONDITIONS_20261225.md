@@ -11,7 +11,7 @@
 | 3 | No disposition of the 24 prior scenarios (G13-S25-A02) | Written: [scenario disposition](G13_S25_A02_SCENARIO_DISPOSITION_20261225.md). All results are pending the combined campaign |
 | 4 | Records existed only on an old branch | Restored, see below |
 | 5 | An isolated baseline case passed when its filter matched no test | Fixed: `scripts/check-trx-count.mjs` requires exactly one executed and passed result with the expected name |
-| 6 | A 40,000 shipment tenant had no report admitted on a shared database | @@ITEM6STATE@@ |
+| 6 | A 40,000 shipment tenant had no report admitted on a shared database | **Open product defect.** The cause is traced and reproduced, see below. Not fixed |
 | 7 | Signing out does not release a KPI snapshot | Assessed separately; not changed here |
 | 8 | Reviewer independence | Open. Not attested |
 
@@ -41,7 +41,22 @@ FROM operational_kpi_reports WHERE expires_at_utc <= clock_timestamp();
 
 ## Report refusals on a shared database
 
-@@ITEM6@@
+**Defect: report builds of one organization can make every report build of another organization fail with 503 `report_timeout`.** It affects availability only. Builds fail closed, nothing partial is stored and no data crosses organizations.
+
+| Experiment, 40,000 shipments in the reporting organization | Result |
+| --- | --- |
+| Eight builders beside two idle organizations of 85,000 shipments each | Four reports in 13.2 to 13.8 s, four prompt 429 refusals |
+| Two such organizations, four builders each, started together | **No report in either.** All eight ended with 503 `report_timeout` at 25.1 s |
+
+These are functional rehearsals on a shared machine, with other containers running during the second one. The times are not performance evidence.
+
+- **Stored data of other organizations is not the cause.** The recorded plan reads shipments and status history through the organization's own index entries. The added test `RealisticTenantBesideLargerNeighboursStillAdmitsFourOfEightBuilders` keeps this checked.
+- **Quotas and locks are not the cause.** Each is keyed by organization.
+- **The cause is shared database capacity against a fixed 25-second budget.** One build took 10.3 s in the plan, of which 7.5 s were the per-row foreign key checks of about 220,000 members. Builders of equal size finish almost together, so when the machine is about twice as slow they all miss the limit. That explains why the result is none of four rather than some of four.
+
+The earlier failure on `08918dac` had the same signature, but its test ran alone and its response codes were not kept. That it came from other load on the machine is an inference.
+
+**Why it is not fixed here.** Raising the time limit or a quota is excluded. Removing the foreign keys would drop an integrity control. A limit on simultaneous builds across organizations would let some reports finish, but it adds a refusal or wait that one organization can cause for another. It needs a fairness rule and measurements on an idle machine. Reducing the cost of a build, for example with fewer stored rows per shipment, is the other route. This should be decided before G21 capacity work, and the gate decision should state whether it is accepted until then.
 
 ## Restored records
 
@@ -61,7 +76,19 @@ The three review rounds each recommended NOT PASS for the source they examined. 
 
 ## Targeted checks
 
-@@CHECKS@@
+Run on 2026-12-25 in disposable containers on PostgreSQL 16.15. These are not gate evidence.
+
+| Check | Source | Result |
+| --- | --- | --- |
+| Two snapshot tests on the previous store source | `0b39eea8` plus the new tests | 1 passed, 1 failed as intended |
+| The same two tests on the fix | committed as `77a5dd8a` | 2 of 2 passed |
+| Neighbour case | committed as `77a5dd8a` | 1 of 1 passed |
+| New mutant | `77a5dd8a` | Failed on its own assertion |
+| Affected M13 and G13 classes | `b12cf26d` | 73 of 73 passed, none skipped |
+| Result count and scenario disposition script tests | this tree | 7 of 7 passed |
+| Two organizations building together | scratch copy of `77a5dd8a`, test not committed | Failed: the defect above |
+
+All 46 mutation anchors were checked against the source; only the new mutant was run. Unit, contract, web and browser tests were not run, because nothing they cover changed. Evidence is under `E:\HarborOps-Verification\g13`.
 
 ## What the combined campaign must contain for G13
 

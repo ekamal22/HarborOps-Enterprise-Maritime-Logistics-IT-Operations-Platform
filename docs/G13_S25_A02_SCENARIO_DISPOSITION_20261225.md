@@ -220,7 +220,7 @@ Context: [verification plan](M13_VERIFICATION_PLAN.md), [review round 3](G13_S25
 
 ## G13-S20
 
-**Note:** The original single report for 170,000 realistic shipments was superseded on 2026-11-11, not met. Timing results need an otherwise idle machine. A07: see G13-S01-A04.
+**Note:** The original single report for 170,000 realistic shipments was superseded on 2026-11-11, not met. Timing results need an otherwise idle machine. Builds of two organizations at once can all time out, an open defect that no assertion here covers. A07: see G13-S01-A04.
 
 | Assertion | Requirement | Witness | Result |
 | --- | --- | --- | --- |

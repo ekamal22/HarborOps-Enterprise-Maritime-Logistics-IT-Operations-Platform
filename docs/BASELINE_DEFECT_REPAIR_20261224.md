@@ -65,4 +65,5 @@ Skipped integration cases, none counted as passed: 16 G13/G15 crash recovery, 1 
 ## Open observations
 
 - Signing out does not release a live KPI snapshot, so two sign-outs within ten minutes can leave a user refused until a snapshot expires. This follows the two-per-user quota; changing it is a product decision.
+- In one run at `08918dac` the 40,000 shipment tenant had no report admitted on the shared database. Report builds of one organization can exhaust the fixed time budget of another; see the [G13 open conditions](G13_OPEN_CONDITIONS_20261225.md).
 - After a restart on a large database the optional exception evaluator needs time proportional to the shipment count to reach a given shipment (25 per batch).

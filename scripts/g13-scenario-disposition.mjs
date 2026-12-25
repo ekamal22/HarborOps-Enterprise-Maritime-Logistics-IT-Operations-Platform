@@ -27,7 +27,7 @@ const NOTES = {
   "G13-S15": "A01 names a repeatable-read snapshot. The mechanism is one READ COMMITTED statement, as amended. The test named `RepeatableReadReport...` checks uncommitted data, not that isolation level. The 2026-12-25 check found that the evaluation instant could precede the data by the admission wait; fixed with a failing-first test and a mutant.",
   "G13-S18": "The upgrade test starts from the thirteen-migration baseline named in its title. Later migrations are covered by the ordering and model tests; the campaign must run all three on the integrated source.",
   "G13-S19": "A02: no natural serialization conflict is expected under READ COMMITTED, so its witness injects the error. A13: cleanup stays off by default.",
-  "G13-S20": "The original single report for 170,000 realistic shipments was superseded on 2026-11-11, not met. Timing results need an otherwise idle machine. A07: see G13-S01-A04.",
+  "G13-S20": "The original single report for 170,000 realistic shipments was superseded on 2026-11-11, not met. Timing results need an otherwise idle machine. Builds of two organizations at once can all time out, an open defect that no assertion here covers. A07: see G13-S01-A04.",
   "G13-S22": "A01, A04 and A05 also rely on whole-stage results, which are weaker than a named case.",
   "G13-S24": "Two mutants are killed by a database constraint rather than by the predicate itself, as review round 3 recorded (F5). A06 depends on advisory data on the day of the campaign."
 };

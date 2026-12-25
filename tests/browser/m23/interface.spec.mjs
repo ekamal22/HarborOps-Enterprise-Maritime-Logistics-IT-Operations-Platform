@@ -28,6 +28,8 @@ async function open(page, options) {
   await page.goto("/");
   return api;
 }
+// Support staff work on incidents and have no other module; a Manager has every operational module.
+const openSupport = (page, locale, overrides) => openManager(page, locale, overrides, "Support");
 async function openManager(page, locale = "en", overrides = {}, role = "Manager") {
   const api = await open(page, { role, locale, overrides });
   await expect(page.locator("#current-organization")).toHaveValue(ORG);
@@ -60,6 +62,17 @@ for (const locale of LOCALES) test.describe("in " + locale, () => {
       if (width !== 320) await page.screenshot({ path: info.outputPath(`workspace-${width}.png`), fullPage: true });
     }
     expect(api.unexpected).toEqual([]);
+  });
+
+  test("the technical incident view fits 320 and 375 pixels", async ({ page }, info) => {
+    await openSupport(page, locale);
+    await page.getByTestId("incident-list").getByRole("button").first().click();
+    await expect(page.getByLabel(t("Investigation note"))).toBeVisible();
+    for (const width of [320, 375]) {
+      await page.setViewportSize({ width, height: 812 });
+      expect(await overflow(page), "overflow at " + width).toBe(0);
+    }
+    await page.screenshot({ path: info.outputPath("incident-375.png"), fullPage: true });
   });
 
   test("no English interface text is left on a translated page", async ({ page }) => {
@@ -142,8 +155,8 @@ for (const locale of LOCALES) test.describe("in " + locale, () => {
   });
 
   test("losing the service is announced, keeps the draft and recovers without a reload", async ({ page }, info) => {
-    const api = await openManager(page, locale);
-    await openDetails(page, t);
+    const api = await openSupport(page, locale);
+    await page.getByTestId("incident-list").getByRole("button").first().click();
     const note = page.getByLabel(t("Investigation note"));
     await note.fill("Unsaved draft text");
     api.offline = true;
@@ -182,7 +195,7 @@ for (const locale of LOCALES) test.describe("in " + locale, () => {
   });
 
   test("the observed status of one observation is not sent with the next", async ({ page }) => {
-    const api = await openManager(page, locale);
+    const api = await openSupport(page, locale);
     await page.getByTestId("incident-list").getByRole("button").first().click();
     const status = page.getByTestId("observed-status");
     const record = page.getByRole("button", { name: t("Record observation"), exact: true });
@@ -197,7 +210,7 @@ for (const locale of LOCALES) test.describe("in " + locale, () => {
   });
 
   test("a conflict keeps the draft of the same incident and another incident starts clean", async ({ page }) => {
-    const api = await openManager(page, locale, {
+    const api = await openSupport(page, locale, {
       [routeName("POST", `/incidents/${INCIDENT}/notes`)]: () => fail(409, "conflict", "Resource changed") });
     const items = page.getByTestId("incident-list").getByRole("button");
     await items.nth(0).click();
@@ -217,9 +230,10 @@ for (const locale of LOCALES) test.describe("in " + locale, () => {
   });
 });
 
-test("every control reached with the keyboard shows where the focus is", async ({ page }) => {
-  await openManager(page);
-  await openDetails(page, words("en"));
+for (const role of ["Manager", "Support"]) test("every control reached with the keyboard shows where the focus is, " + role, async ({ page }) => {
+  await openManager(page, "en", {}, role);
+  if (role === "Manager") await openDetails(page, words("en"));
+  else await page.getByTestId("incident-list").getByRole("button").first().click();
   await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
   const seen = new Set();
   const invisible = [];
@@ -238,7 +252,7 @@ test("every control reached with the keyboard shows where the focus is", async (
     seen.add(state.key);
   }
   expect(invisible).toEqual([]);
-  expect(seen.size).toBeGreaterThan(60);
+  expect(seen.size).toBeGreaterThan(role === "Manager" ? 60 : 30);
 });
 
 test("loading is stated for every module and not mistaken for an empty result", async ({ page }) => {

@@ -50,7 +50,7 @@ export async function installApi(page, { role = "Manager", locale = "en", signed
       ? ok({ user: { id: USER, email: "user@example.test", displayName: "Synthetic User" }, session: { expiresAtUtc: "2027-01-01T00:00:00Z" } })
       : fail(401, "authentication_required", "Authentication required"),
     "GET /api/v1/me/organizations": () => ok({ organizations: [{ id: ORG, slug: "alpha", displayName: "Alpha " + LONG, role, membershipVersion: 1 }] }),
-    "GET /api/v1/me/organization-context": () => ok({ id: ORG, slug: "alpha", displayName: "Alpha " + LONG, role, membershipVersion: 1 }),
+    "GET /api/v1/me/organization-context": () => ok({ selected: { id: ORG, slug: "alpha", displayName: "Alpha " + LONG, role, membershipVersion: 1 } }),
     ["GET " + base]: () => ok({ id: ORG, slug: "alpha", displayName: "Alpha " + LONG, status: "Active", version: 1 }),
     [`GET ${base}/memberships`]: () => ok({ memberships: [{ userId: USER, email: LONG + "@example.test", displayName: "Synthetic User", role, status: "Active", version: 1 }], nextAfter: null }),
     [`GET ${base}/ports`]: page_("ports", ports),
@@ -83,7 +83,7 @@ export async function installApi(page, { role = "Manager", locale = "en", signed
     [`GET ${base}/incidents/read-grants`]: () => ok({ grants: [] })
   };
   for (const item of incidents) {
-    routes[`GET ${base}/incidents/${item.id}`] = () => ok(item);
+    routes[`GET ${base}/incidents/${item.id}/summary`] = () => ok(item);
     routes[`GET ${base}/incidents/${item.id}/history`] = () => ok(history[item.id]);
     routes[`POST ${base}/incidents/${item.id}/evidence`] = body => {
       item.version += 1;

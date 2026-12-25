@@ -5,11 +5,13 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { boundaryProblems, changedSince } from "./m18-default-boundary.mjs";
+import { boundaryProblems, changedSince, migrationProblems } from "./m18-default-boundary.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argument = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 const baseline = argument("--baseline") ?? "72251f5310f24fb98322b7eb403a5e9e66e040ef";
+// The accepted revision that contains M18 and every earlier migration.
+const acceptedMain = "e69e0366";
 const out = argument("--json");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 const read = file => readFileSync(resolve(root, file), "utf8");
@@ -53,13 +55,13 @@ check("assertion-inventory-shape", () => {
   ensure(inventory.scope.technical_assertions === 72 && inventory.scope.independent_assertions === 3, "72 technical and 3 independent assertions required");
 });
 
+// The name is a witness id in the accepted G18 ledger, so it stays although later migrations are now allowed.
 check("accepted-migrations-unchanged-and-m18-is-the-only-new-migration", () => {
-  const changes = git("diff", "--name-status", baseline, "HEAD", "--", "src/HarborOps.Infrastructure/Persistence").trim().split("\n").filter(Boolean);
-  ensure(changes.length === 1 && /^A\tsrc\/HarborOps\.Infrastructure\/Persistence\/Migrations\/20261118190000_M18IncidentLifecycle\.cs$/.test(changes[0]),
-    "unexpected persistence changes: " + changes.join("; "));
+  const problems = migrationProblems(changedSince(acceptedMain, root));
+  ensure(problems.length === 0, problems.join("; "));
   const migrations = readdirSync(resolve(root, "src/HarborOps.Infrastructure/Persistence/Migrations")).filter(f => /^\d{14}_.*\.cs$/.test(f) && !f.endsWith(".Designer.cs")).sort();
-  ensure(migrations.at(-1).startsWith("20261118190000_"), "M18 must be the newest migration");
-  return migrations.length + " migrations";
+  const later = migrations.filter(f => f.slice(0, 14) > "20261118190000");
+  return migrations.length + " migrations, " + later.length + " later than M18";
 });
 
 check("hosted-workflows-and-compose-defaults-unchanged", () => {

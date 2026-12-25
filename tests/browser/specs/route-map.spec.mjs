@@ -82,6 +82,47 @@ function mapSection(page, t) {
   return page.locator("section[aria-labelledby='route-map-heading']").filter({
     has: page.getByRole("heading", { name: t("Planned route map") }) });
 }
+// Chromium only: a real touch swipe that starts on the drawing moves the page. The same swipe on the
+// section heading is made first, so that a browser which cannot synthesize touch is not mistaken for
+// a drawing which blocks it.
+async function swipeScrollsPage(page, map, svg, soft) {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const centre = async target => {
+    await target.evaluate(element => element.scrollIntoView({ block: "center" }));
+    const box = await target.boundingBox();
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+  };
+  const methods = [
+    point => devtools.send("Input.synthesizeScrollGesture",
+      { ...point, yDistance: 200, gestureSourceType: "touch" }),
+    async ({ x, y }) => {
+      const touch = (type, offset) => devtools.send("Input.dispatchTouchEvent",
+        { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + offset }] });
+      await touch("touchStart", 0);
+      for (let step = 1; step <= 10; step++) await touch("touchMove", step * 20);
+      await touch("touchEnd", 0);
+    }
+  ];
+  const moved = async (target, method) => {
+    const point = await centre(target);
+    const before = await scrollY();
+    await method(point);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (await scrollY() < before) return true;
+      await page.waitForTimeout(100);
+    }
+    return false;
+  };
+  let swipe;
+  for (const method of methods)
+    if (await moved(map.getByRole("heading").first(), method)) { swipe = method; break; }
+  soft(Boolean(swipe), "a touch swipe beside the drawing scrolls the page").toBe(true);
+  if (swipe) soft(await moved(svg, swipe), "a touch swipe on the drawing scrolls the page").toBe(true);
+  await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+}
+
 const mapPath = organization => "/api/v1/organizations/" + organization + "/route-map";
 const viewBoxOf = map => map.locator("svg[data-testid='route-map']").getAttribute("viewBox");
 
@@ -121,9 +162,11 @@ for (const locale of locales) {
       { referenceCode: nowhere, name: "Synthetic Unplaced " + nonce, countryCode: "US" });
     const vessel = await api(page, baseURL, "POST", root + "/vessels",
       { referenceCode: "V-" + nonce, name: "Synthetic Vessel " + nonce });
-    await api(page, baseURL, "POST", root + "/voyages", { referenceCode: "VOY-" + nonce, vesselId: vessel.id,
-      originPortId: northPort.id, destinationPortId: southPort.id,
-      plannedDepartureAtUtc: "2027-01-10T08:00:00Z", plannedArrivalAtUtc: "2027-02-01T08:00:00Z" });
+    const voyage = await api(page, baseURL, "POST", root + "/voyages", { referenceCode: "VOY-" + nonce,
+      vesselId: vessel.id, originPortId: northPort.id, destinationPortId: southPort.id,
+      plannedDepartureAtUtc: "2026-01-10T08:00:00Z", plannedArrivalAtUtc: "2027-02-01T08:00:00Z" });
+    await api(page, baseURL, "PATCH", root + "/voyages/" + voyage.id, { voyageStatus: "Underway",
+      actualDepartureAtUtc: "2026-01-11T08:00:00Z", expectedVersion: voyage.version });
     await api(page, baseURL, "POST", root + "/shipments", { referenceCode: "SHP-" + nonce,
       originPortId: northPort.id, destinationPortId: southPort.id });
     await api(page, baseURL, "POST", root + "/shipments", { referenceCode: "SHU-" + nonce,
@@ -143,9 +186,13 @@ for (const locale of locales) {
     await expect(svg).toHaveAttribute("data-land", "loaded", { timeout: 20_000 });
     await expect(map.getByTestId("map-land")).toHaveCount(1);
     await expect(map.locator("[style]")).toHaveCount(0);
-    await expect(map.getByTestId("map-notice")).toContainText(t("Schematic, simulated view. Lines connect recorded origin and destination ports and are not navigational routes. No vessel positions, transport status or arrival estimates are shown. Cancelled and archived voyages and shipments are not drawn."));
+    await expect(map.getByTestId("map-notice")).toContainText(t("Schematic, simulated view. Lines connect recorded origin and destination ports and are not navigational routes. Voyage and shipment statuses are the values recorded in this application, not live transport status. No vessel positions or arrival estimates are shown. Cancelled and archived voyages and shipments are not drawn."));
     await expect(map.getByTestId("map-attribution")).toHaveText(
       t("Geography: Natural Earth (public domain), distributed with the world-atlas package."));
+
+    const notices = await page.request.get("/third-party-notices.txt");
+    expect(notices.headers()["content-type"]).toContain("text/plain");
+    expect(await notices.text()).toContain("Permission to use, copy, modify");
 
     // Markers sit exactly at the recorded coordinates; the unplaced port has no marker.
     const marker = svg.locator(`[data-port='${north}']`);
@@ -160,6 +207,22 @@ for (const locale of locales) {
     await expect(map.getByRole("list", { name: t("Planned routes") })
       .getByRole("button", { name: new RegExp(north + " → " + nowhere) }))
       .toContainText(t("Not drawn: a port position is unknown"));
+
+    // The drawing is one tab stop and each list is one, however many records there are.
+    const soft = expect.configure({ soft: true });
+    const tabStops = () => map.evaluate(section => [...section.querySelectorAll("button, [tabindex], a[href]")]
+      .filter(element => element.tabIndex >= 0 && !element.disabled).length);
+    // Refresh and hide, seven view controls, the drawing and three lists.
+    await soft.poll(tabStops).toBe(13);
+    const routeButtons = map.getByRole("list", { name: t("Planned routes") }).getByRole("button");
+    expect(await routeButtons.count()).toBeGreaterThan(1);
+    await routeButtons.first().focus();
+    await page.keyboard.press("ArrowDown");
+    await soft(routeButtons.nth(1)).toBeFocused();
+    await page.keyboard.press("Home");
+    await soft(routeButtons.first()).toBeFocused();
+    await page.keyboard.press("Tab");
+    await soft(map.getByRole("list", { name: t("Ports on the map") }).locator("button:focus")).toHaveCount(1);
 
     // Buttons, keyboard, wheel and drag all change the view.
     await map.getByRole("button", { name: t("Show whole world") }).click();
@@ -180,10 +243,27 @@ for (const locale of locales) {
     await page.keyboard.press("-");
     await page.keyboard.press("0");
     await expect(svg).toHaveAttribute("viewBox", "0 0 360 180");
-    await svg.scrollIntoViewIfNeeded();
-    const box = await svg.boundingBox();
+    // The plain wheel scrolls the page across the map and leaves the view alone.
+    const scrollY = () => page.evaluate(() => window.scrollY);
+    await svg.evaluate(element => element.scrollIntoView({ block: "center" }));
+    let box = await svg.boundingBox();
     await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    let scrolled = await scrollY();
+    await page.mouse.wheel(0, -200);
+    await soft.poll(scrollY).toBeLessThan(scrolled);
+    await soft(svg).toHaveAttribute("viewBox", "0 0 360 180");
+    // Touch keeps vertical page scrolling too.
+    await soft(svg).toHaveClass(/(^| )touch-pan-y( |$)/);
+    if (page.context().browser().browserType().name() === "chromium") await swipeScrollsPage(page, map, svg, soft);
+
+    // With Ctrl the wheel zooms the map.
+    await map.getByRole("button", { name: t("Show whole world") }).click();
+    await svg.evaluate(element => element.scrollIntoView({ block: "center" }));
+    box = await svg.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await page.keyboard.down("Control");
     await page.mouse.wheel(0, -120);
+    await page.keyboard.up("Control");
     await expect.poll(() => viewBoxOf(map)).not.toBe("0 0 360 180");
     const zoomed = await viewBoxOf(map);
     await page.mouse.down();
@@ -202,8 +282,8 @@ for (const locale of locales) {
     await expect(detail).toContainText(t("User-provided record"));
     await detail.getByRole("button", { name: t("Open route {route}", { route: north + " → " + south }) }).click();
     await expect(detail).toContainText("VOY-" + nonce);
-    await expect(detail).toContainText(t("Schematic and simulated"));
-    await expect(detail).toContainText(t("Planned"));
+    await expect(detail).toContainText(t("The line is a planned, schematic and simulated connection. Statuses below are recorded values, not part of the plan and not live."));
+    await expect(detail).toContainText(t("Recorded status") + ": " + t("Underway"));
     await expect(detail).not.toContainText("SHU-" + nonce);
     await map.getByRole("list", { name: t("Planned routes") })
       .getByRole("button", { name: new RegExp(north + " → " + nowhere) }).click();
@@ -255,6 +335,7 @@ for (const locale of locales) {
     await expect(map.getByRole("button", { name: t("Show route map") })).toBeVisible();
     await map.getByRole("button", { name: t("Show route map") }).click();
     await expect(map.locator("svg[data-testid='route-map']")).toBeVisible();
+    await expect(map.locator("[data-port]").first()).toBeVisible();
     await page.context().clearCookies();
     await map.getByRole("button", { name: t("Refresh map") }).click();
     await expect(page.locator("svg[data-testid='route-map']")).toHaveCount(0);

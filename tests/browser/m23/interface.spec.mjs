@@ -140,9 +140,13 @@ for (const locale of LOCALES) test.describe("in " + locale, () => {
     await expect(reference).toHaveCount(0);
     api.overrides = {};
     for (const [id] of MODULES) {
-      const module = section(page, id);
-      await module.getByRole("button", { name: t("Retry"), exact: true }).first().click();
-      await expect(module.getByText(t(UNAVAILABLE))).toHaveCount(0);
+      const failures = section(page, id).getByRole("alert").filter({ hasText: t(UNAVAILABLE) });
+      // A module can report more than one failed read, each with its own retry.
+      for (let left = await failures.count(); left > 0; left -= 1) {
+        await failures.first().getByRole("button", { name: t("Retry"), exact: true }).click();
+        await expect.poll(() => failures.count()).toBeLessThan(left);
+      }
+      await expect(section(page, id).getByText(t(UNAVAILABLE))).toHaveCount(0);
     }
     await expect(section(page, "incidents").getByTestId("incident-list").getByRole("button")).toHaveCount(2);
     await expect(section(page, "shipments").getByRole("button", { name: t("View shipment") })).toHaveCount(1);
@@ -185,9 +189,11 @@ for (const locale of LOCALES) test.describe("in " + locale, () => {
 
   test("an unanswered session check is not shown as signed out", async ({ page }) => {
     const api = await open(page, { locale, overrides: { "GET /api/v1/auth/session": () => fail(503, "dependency_unavailable") } });
+    const retry = page.getByRole("button", { name: t("Retry"), exact: true }).first();
+    await expect(retry).toBeVisible();
     await expect(page.getByLabel(t("Password"), { exact: true })).toHaveCount(0);
     api.overrides = {};
-    await page.getByRole("button", { name: t("Retry"), exact: true }).first().click();
+    await retry.click();
     await expect(page.locator("#current-organization")).toHaveValue(ORG);
   });
 
@@ -241,7 +247,8 @@ for (const role of ["Manager", "Support"]) test("every control reached with the 
   await openManager(page, "en", {}, role);
   if (role === "Manager") await openDetails(page, words("en"));
   else await page.getByTestId("incident-list").getByRole("button").first().click();
-  await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+  // Every engine continues from the control that has the focus, so the walk starts at the first one.
+  await page.locator("header select").focus();
   const seen = new Set();
   const invisible = [];
   for (let step = 0; step < 160; step += 1) {
@@ -317,9 +324,10 @@ test("a drill from the KPI report names what it lists and opens the shipment", a
   await expect(kpis.getByText("Exception members")).toHaveCount(0);
 });
 
-test("a notification opens its shipment and moves the keyboard to it", async ({ page }) => {
+test("an exception notification opens its shipment and moves the keyboard to the exception", async ({ page }) => {
   const api = await openManager(page);
   await section(page, "notifications").getByRole("button", { name: "Open shipment exception" }).first().click();
-  await expect(section(page, "shipments").getByRole("heading", { level: 5, name: /^SHP-/ })).toBeFocused();
+  await expect(section(page, "shipments").getByRole("heading", { level: 5, name: /^SHP-/ })).toBeVisible();
+  await expect(section(page, "shipments").getByRole("heading", { level: 6, name: /^Exception #/ })).toBeFocused();
   expect(api.calls.some(call => call.name.endsWith("/shipments/" + SHIPMENT))).toBe(true);
 });

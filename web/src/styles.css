@@ -17,6 +17,12 @@ main button, main th { overflow-wrap: break-word; }
 :where(main .grid, main .flex) > * { min-width: 0; }
 main input, main select, main textarea { max-width: 100%; }
 
+/* The parts of a date field take the focus themselves, so the field shows it for them. */
+:where(input[type="date"]):focus-within {
+  outline: 2px solid theme("colors.cyan.300");
+  outline-offset: 2px;
+}
+
 /* One focus indicator for every control, whichever component renders it. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid theme("colors.cyan.300");

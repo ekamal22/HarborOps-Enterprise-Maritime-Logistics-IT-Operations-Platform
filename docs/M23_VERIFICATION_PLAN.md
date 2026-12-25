@@ -8,7 +8,7 @@ Assertions for FR-012, NFR-005 and NFR-008. Layers: W web node tests (`web/tests
 | A02 | M23-01 | The section list names every module of the role in page order; a link moves the keyboard focus to a visible module heading | S (EN, TR) |
 | A03 | M23-01 | Every control reached with the Tab key has an outline of at least 2 pixels | S |
 | A04 | M23-02 | With the longest accepted values, an open shipment and an open incident, the page has no horizontal overflow at 320, 375, 768 and 1280 pixels | S (EN, TR) |
-| A05 | M23-02 | A KPI figure opens a list whose heading names what is counted, and a notification opens its shipment with focus on the heading | S, R |
+| A05 | M23-02 | A KPI figure opens a list whose heading names what is counted, and an exception notification opens its shipment with focus on the exception | S, R |
 | A06 | M23-02 | The observed status of one incident observation is not sent with the next | W, S (EN, TR) |
 | A07 | M23-02 | A draft for one incident survives a conflict on it and is not offered for another incident | S (EN, TR) |
 | A08 | M23-02 | A refresh during paging, or paging during a refresh, skips no incident | W, S |

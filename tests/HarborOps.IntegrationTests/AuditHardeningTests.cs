@@ -17,7 +17,7 @@ public sealed class AuditHardeningTests
     private static readonly string[] SafeFields =
     {
         "status", "security_version", "display_name", "role", "name", "code", "departure_at_utc",
-        "arrival_at_utc", "source_code", "revoked_at_utc", "latitude", "longitude"
+        "arrival_at_utc", "source_code", "revoked_at_utc"
     };
 
     private static readonly string[] IncidentFields =
@@ -130,6 +130,12 @@ public sealed class AuditHardeningTests
                 item.EventType is "shipment.exception_acknowledged" or
                     "shipment.exception_resolved")
                 return;
+            // M14 names the coordinate columns, for port updates only.
+            if (item.Field is "latitude" or "longitude")
+            {
+                Assert.Equal("ports.update", item.EventType);
+                return;
+            }
             // M18 names its own fixed set of changed columns, for incident events only.
             if (item.EventType.StartsWith("incident.", StringComparison.Ordinal) &&
                 IncidentFields.Contains(item.Field))

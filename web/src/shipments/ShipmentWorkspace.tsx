@@ -551,7 +551,7 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
     <ul className="mt-3 space-y-2">
       {items.map(row => <li key={row.id} className={ui.row + " flex flex-wrap items-center justify-between gap-3"}>
         <div className="min-w-0"><strong>{row.referenceCode}</strong> <span className="text-slate-400">{row.displayName || ""}</span>
-          <div className="text-xs text-slate-400">{t(row.workflowStatus)} | {t(row.recordStatus)} | v{row.version}</div>
+          <div className="text-xs text-slate-400">{t(row.workflowStatus)} | {t(row.recordStatus)} | {t("v{version}", { version: String(row.version) })}</div>
         </div>
         <div className={ui.actions}>
           <button type="button" onClick={() => void select(row)}
@@ -626,7 +626,7 @@ export default function ShipmentWorkspace({ organizationId, canManage, canManage
           : historyError ? <p className={ui.hint}>{t("Status history is not available.")}</p>
           : history.length === 0 ? <p className={ui.empty}>{t("No status changes loaded.")}</p> :
           <ol className="mt-2 space-y-1 text-xs text-slate-300">{history.map(x =>
-            <li key={x.id}>v{String(x.version)}: {t("Status changed from {from} to {to} at {timestamp}", { from: t(x.fromStatus || "Created"), to: t(x.toStatus), timestamp: date(x.changedAtUtc) + " UTC" })}</li>)}</ol>}
+            <li key={x.id}>{t("v{version}", { version: String(x.version) })}: {t("Status changed from {from} to {to} at {timestamp}", { from: t(x.fromStatus || "Created"), to: t(x.toStatus), timestamp: date(x.changedAtUtc) + " UTC" })}</li>)}</ol>}
       </div>}
     </div>}
   </section>;

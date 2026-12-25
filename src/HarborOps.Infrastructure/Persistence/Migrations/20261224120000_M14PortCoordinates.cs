@@ -43,7 +43,9 @@ public sealed class M14PortCoordinates : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // The lock is taken before the check, so that a write cannot slip in between the check and the drop.
         migrationBuilder.Sql("""
+            LOCK TABLE ports IN ACCESS EXCLUSIVE MODE;
             DO $m14_guard$ BEGIN
                 IF EXISTS (SELECT 1 FROM ports WHERE latitude IS NOT NULL) THEN
                     RAISE EXCEPTION 'M14 downgrade would discard recorded port coordinates';

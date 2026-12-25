@@ -26,7 +26,7 @@ Modules appear in this order and only for the roles that may use them: Reference
 | View switch | `ui.tab` with `ui.tabOn` or `ui.tabOff` | The selected view also has `aria-pressed` |
 | Field | `ui.input` inside `ui.label` or `ui.filter` | The visible label is the accessible name |
 
-A disabled control is dimmed and shows the blocked cursor. The focus indicator is one global rule in `web/src/styles.css`: a 2 pixel cyan outline with a 2 pixel offset. A component does not define its own.
+A disabled control is dimmed and shows the blocked cursor. The focus indicator is one global rule in `web/src/styles.css`: a 2 pixel cyan outline with a 2 pixel offset. A component does not define its own; only the shapes inside the route map use amber, because cyan is a map colour.
 
 Colours: slate surfaces, cyan for the main action and success, amber for warnings and stale values, rose for failures and destructive actions. A colour never carries a state alone; the state is always written as text.
 
@@ -36,7 +36,7 @@ Nothing may widen the page. Codes and names can be 150 characters long without a
 
 - The section list under the open organization links to every module that the role has. All modules stay mounted, so following a link never discards a draft.
 - A link moves the view and the keyboard focus to the module heading. Each module has a link back to the section list.
-- Opening a record moves the focus to the heading of its detail: from a shipment drill on the map, from a notification, from a KPI figure, and from the incident queue. A background refresh never moves the focus.
+- Opening a record moves the focus to the heading of its detail: from a shipment drill on the map, from a KPI figure, and from the incident queue. An exception notification moves it to the exception inside the opened shipment. A background refresh never moves the focus.
 - Changing the organization closes everything that belongs to the previous one. An edit of the organization profile or a membership does not.
 - Leaving a changed shipment form asks before the draft is discarded.
 

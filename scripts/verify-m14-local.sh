@@ -3,7 +3,8 @@
 #   HARBOROPS_VERIFICATION_ROOT=E:/.../g14 bash scripts/verify-m14-local.sh [stage...]
 # Stages: build web tests isolated mutations browsers offline incidents seal. All run when none is named.
 # HARBOROPS_M14_REHEARSAL=1 permits a dirty checkout and the narrowing variables
-# HARBOROPS_M14_FILTER, HARBOROPS_M14_ENGINES, HARBOROPS_M14_SPECS; such a run is never evidence.
+# HARBOROPS_M14_FILTER, HARBOROPS_M14_ENGINES, HARBOROPS_M14_SPECS, HARBOROPS_M14_MUTATIONS;
+# such a run is never evidence.
 # HARBOROPS_M14_MEMORY (for example 4g) caps each .NET SDK container on a shared machine.
 # G15 fanout/scale, plan probe, crash probe and the G13 realistic-volume budget
 # (M13ScaleLoadTests) need dedicated runners and are not run here.
@@ -19,7 +20,7 @@ case "$repo" in [Ee]:/*) ;; *) echo "Checkout must be on E:" >&2; exit 2 ;; esac
 sha="$(git rev-parse HEAD)"
 rehearsal="${HARBOROPS_M14_REHEARSAL:-0}"
 if [[ "$rehearsal" != 1 && -n "$(git status --porcelain)" ]]; then echo "Clean checkout required" >&2; exit 2; fi
-if [[ "$rehearsal" != 1 && -n "${HARBOROPS_M14_FILTER:-}${HARBOROPS_M14_ENGINES:-}${HARBOROPS_M14_SPECS:-}" ]]; then
+if [[ "$rehearsal" != 1 && -n "${HARBOROPS_M14_FILTER:-}${HARBOROPS_M14_ENGINES:-}${HARBOROPS_M14_SPECS:-}${HARBOROPS_M14_MUTATIONS:-}" ]]; then
   echo "Narrowing variables are rehearsal only" >&2; exit 2
 fi
 evidence="$root/evidence/$sha"
@@ -122,6 +123,7 @@ stage_build() {
 stage_web() {
   take_lock web
   step web bash -c 'npm --prefix web ci --no-audit --no-fund && npm --prefix web test && npm --prefix web run build && ls -l web/dist/assets'
+  step runner-tests node --test scripts/m14-mutation-core.test.mjs
   step npm-advisories-web npm --prefix web audit
   step npm-advisories-browser bash -c 'npm --prefix tests/browser ci --no-audit --no-fund && npm --prefix tests/browser audit'
   step documentation bash -c 'node scripts/render-execution-graph.mjs --check && node scripts/check-planning-docs.mjs'

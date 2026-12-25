@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { feature } from "topojson-client";
 import { MIN_VIEW_WIDTH, WORLD_VIEW, clampView, fitView, groupRoutes, panView, parseCoordinatePair,
   project, ringsPath, routeSegments, segmentsPath, viewBox, zoomView } from "../src/maps/geometry.mjs";
+import { rovingIndex, wheelZoomFactor } from "../src/maps/interaction.mjs";
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -102,8 +103,37 @@ test("the pinned Natural Earth atlas renders locally inside the world bounds", (
   assert.doesNotMatch(path, /NaN|undefined/);
 });
 
+test("a list is one tab stop and arrow keys, Home and End move inside it", () => {
+  assert.equal(rovingIndex("ArrowDown", 0, 3), 1);
+  assert.equal(rovingIndex("ArrowRight", 2, 3), 0);
+  assert.equal(rovingIndex("ArrowUp", 0, 3), 2);
+  assert.equal(rovingIndex("ArrowLeft", 1, 3), 0);
+  assert.equal(rovingIndex("Home", 2, 3), 0);
+  assert.equal(rovingIndex("End", 0, 3), 2);
+  assert.equal(rovingIndex("Tab", 0, 3), null);
+  assert.equal(rovingIndex("ArrowDown", 0, 0), null);
+});
+
+test("the plain wheel is left to the page and only Ctrl or Command with the wheel zooms", () => {
+  const wheel = (deltaY, ctrlKey = false, metaKey = false) => ({ deltaY, ctrlKey, metaKey });
+  assert.equal(wheelZoomFactor(wheel(120)), null);
+  assert.equal(wheelZoomFactor(wheel(-120)), null);
+  assert.equal(wheelZoomFactor(wheel(-120, true)), 0.8);
+  assert.equal(wheelZoomFactor(wheel(120, false, true)), 1.25);
+  assert.equal(wheelZoomFactor(wheel(0, true)), null);
+});
+
+test("recorded statuses are not described as absent or as part of the plan", () => {
+  const view = readFileSync(resolve(web, "src/maps/RouteMapWorkspace.tsx"), "utf8");
+  assert.match(view, /statuses are the values recorded in this application, not live transport status\./);
+  assert.match(view, /Statuses below are recorded values, not part of the plan and not live\./);
+  assert.doesNotMatch(view, /transport status or arrival estimates are shown/);
+  assert.doesNotMatch(view, /touch-none/);
+});
+
 test("map sources reference no external host and keep the simulated notice and attribution", () => {
-  const files = ["RouteMapWorkspace.tsx", "basemap.ts", "geometry.mjs", "routeMapClient.ts"];
+  const files = ["RouteMapWorkspace.tsx", "RovingList.tsx", "basemap.ts", "geometry.mjs", "interaction.mjs",
+    "routeMapClient.ts"];
   for (const name of files)
     assert.doesNotMatch(readFileSync(resolve(web, "src/maps", name), "utf8"),
       /https?:\/\/|\/\/[a-z0-9-]+\.[a-z]{2,}/i, name);

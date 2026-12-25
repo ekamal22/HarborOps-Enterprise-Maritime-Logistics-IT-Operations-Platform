@@ -13,7 +13,8 @@ Deploys, upgrades, rolls back and removes the hardened local profile fixed by [D
 | Limits | Memory, processor and process limits on every service; logs capped at 3 files of 10 MB for each container |
 | Images | Built locally, never pulled at start or pushed. Base images are pinned by digest; the resulting image IDs are recorded and checked at every start |
 | Secrets | Files in the deployment home, mounted only into the services that need them. They are absent from container configuration and logs, also during a restore. `secrets/` and `backups/` are open only to the account that ran `init`, and to SYSTEM on Windows; every command checks this and stops if it is not so |
-| Off by default | Tracking worker, projector, exception evaluator, notification delivery, idle cleanup, telemetry export and the public demonstration |
+| Off by default | Tracking worker, projector, exception evaluator, notification delivery, telemetry export and the public demonstration |
+| On by default | Removal of expired report snapshots (M13). The profile check refuses to start with it switched off |
 
 The operating system packages inside the images come from the distribution at build time, so two builds of one revision can differ. The image IDs recorded for a release, not the revision alone, identify what ran.
 

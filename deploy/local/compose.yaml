@@ -112,8 +112,9 @@ services:
       # Optional background work stays off in this profile.
       M10__EnableProjector: "false"
       M11__EnableEvaluator: "false"
-      M13__EnableIdleCleanup: "false"
       M15__EnableDelivery: "false"
+      # Removal of expired report snapshots is part of normal operation (D-005).
+      M13__EnableIdleCleanup: "true"
     secrets: [api_db_password, m10_proof_key, m12_proof_key]
     volumes:
       - ./start.sh:/run/harborops/start.sh:ro

@@ -11,11 +11,12 @@ import { fileURLToPath } from "node:url";
 const start = "/run/harborops/start.sh";
 const connection = ["HARBOROPS_DB_CONNECTION"];
 const identity = ["Identity__AllowInsecureLoopbackHttp", "Identity__KeyRingPath"];
-const optIn = ["M10__EnableProjector", "M11__EnableEvaluator", "M13__EnableIdleCleanup", "M15__EnableDelivery"];
+const optIn = ["M10__EnableProjector", "M11__EnableEvaluator", "M15__EnableDelivery"];
+const cleanup = "M13__EnableIdleCleanup";
 const expected = {
   api: {
     secrets: ["api_db_password", "m10_proof_key", "m12_proof_key"], volumes: ["keys:/keys"], tmpfs: ["/tmp"],
-    environment: [...connection, ...identity, ...optIn, "ASPNETCORE_ENVIRONMENT", "Identity__TrustedLocalHttpPeers",
+    environment: [...connection, ...identity, ...optIn, cleanup, "ASPNETCORE_ENVIRONMENT", "Identity__TrustedLocalHttpPeers",
       "ReverseProxy__KnownProxies__0"],
   },
   migrator: {
@@ -98,6 +99,7 @@ export function profileProblems(config, releaseDirectory, secretsDirectory) {
     const networks = Object.keys(service.networks ?? {}).sort().join();
     fail(networks === (name === "web" ? "backend,edge" : "backend"), `is on networks ${networks}`);
   }
+  need(config.services?.api?.environment?.[cleanup] === "true", "api: removal of expired report snapshots is switched off");
   need(config.services?.worker?.profiles?.includes("worker"), "worker: starts by default");
   need(config.networks?.backend?.internal === true, "backend network has an outbound route");
   need(same(Object.keys(config.networks ?? {}).sort(), ["backend", "edge"]), "networks differ from backend and edge");

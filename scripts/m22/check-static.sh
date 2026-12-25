@@ -139,6 +139,8 @@ api: DOTNET_STARTUP_HOOKS is not a known setting~unknown environment setting~ser
 secret db_password does not come from~secret read from another place~secrets: {db_password: {file: /etc/passwd}}
 api: setting devices is not allowed~device mapping~services: {api: {devices: ["/dev/null:/dev/x"]}}
 network edge has setting driver~network with another driver~networks: {edge: {driver: macvlan}}
+api: removal of expired report snapshots is switched off~idle cleanup disabled~services: {api: {environment: {M13__EnableIdleCleanup: "false"}}}
+api: removal of expired report snapshots is switched off~idle cleanup setting missing~services: {api: {environment: {M13__EnableIdleCleanup: !reset null}}}
 CASES
 
 bad() { # check name, secret, value, expected text
@@ -146,19 +148,26 @@ bad() { # check name, secret, value, expected text
   refuses "$1" "$4" sh "$START" check "$secrets"
   cat "$WORK/good" > "$secrets/$2"
 }
-bad "E01 refused: example database password" db_password "$(sed -n 's/^HARBOROPS_DB_PASSWORD=//p' "$REPO/.env.example")" "secret db_password still has its example value"
-bad "E02 refused: example API password" api_db_password "$(sed -n 's/^HARBOROPS_API_DB_PASSWORD=//p' "$REPO/.env.example")" "secret api_db_password still has its example value"
-bad "E03 refused: example worker password" worker_db_password "$(sed -n 's/^HARBOROPS_WORKER_DB_PASSWORD=//p' "$REPO/.env.example")" "secret worker_db_password still has its example value"
-bad "E04 refused: example M10 key" m10_proof_key "$(sed -n 's/^HARBOROPS_M10_CORRECTION_PROOF_KEY=//p' "$REPO/.env.example")" "secret m10_proof_key still has its example value"
-bad "E05 refused: example M12 key" m12_proof_key "$(sed -n 's/^HARBOROPS_M12_EXPORT_PROOF_KEY=//p' "$REPO/.env.example")" "secret m12_proof_key still has its example value"
-bad "E06 refused: empty password" db_password "" "shorter than 24"
-bad "E07 refused: connection string injection" api_db_password "aaaaaaaaaaaaaaaaaaaaaaaa;Username=harborops" "may contain only"
-bad "E08 refused: short key" m10_proof_key "$(printf short | base64)" "not base64 of 32 bytes"
-bad "E09 refused: password reused for two roles" worker_db_password "$(cat "$secrets/api_db_password")" "repeats another secret"
+# Values published in .env.example in earlier revisions. Kept here, because the file may change.
+n=1
+while read -r name value; do
+  bad "$(printf 'E%02d' $n) refused: published example value of $name" "$name" "$value" "secret $name still has its example value"
+  bad "$(printf 'E%02d' $((n + 1))) refused: empty $name" "$name" "" "$([[ $name == *_key ]] && echo "not base64 of 32 bytes" || echo "shorter than 24")"
+  n=$((n + 2))
+done <<'EXAMPLES'
+db_password replace-with-a-unique-local-password
+api_db_password replace-with-a-distinct-api-password
+worker_db_password replace-with-a-distinct-worker-password
+m10_proof_key replace-with-a-generated-base64-32-byte-key
+m12_proof_key replace-with-a-distinct-generated-base64-32-byte-key
+EXAMPLES
+bad "E11 refused: connection string injection" api_db_password "aaaaaaaaaaaaaaaaaaaaaaaa;Username=harborops" "may contain only"
+bad "E12 refused: short key" m10_proof_key "$(printf short | base64)" "not base64 of 32 bytes"
+bad "E13 refused: password reused for two roles" worker_db_password "$(cat "$secrets/api_db_password")" "repeats another secret"
 mv "$secrets/m12_proof_key" "$WORK/moved"
-refuses "E10 refused: missing secret file" "is missing or unreadable" sh "$START" check "$secrets"
+refuses "E14 refused: missing secret file" "is missing or unreadable" sh "$START" check "$secrets"
 mv "$WORK/moved" "$secrets/m12_proof_key"
-passes "E11 the restored secrets are accepted again" sh "$START" check "$secrets"
+passes "E15 the restored secrets are accepted again" sh "$START" check "$secrets"
 
 refuses "D01 refused: name of the retained stack" "must start with ho-" bash "$DEPLOY" init --home "$WORK/h2" --project harborops
 refuses "D02 refused: home inside a git checkout" "outside any git checkout" bash "$DEPLOY" init --home "$REPO/deploy/local/tmp-home" --project ho-m22-x

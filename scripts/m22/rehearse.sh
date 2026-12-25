@@ -115,8 +115,9 @@ restore_remains() { # containers and networks of a restore of A
   docker ps -a --format '{{.Names}}' | grep '^ho-restore-m22-a'; docker network ls --format '{{.Name}}' | grep '^ho-restore-m22-a'
 }
 clear_restore() { # harness cleanup, for runs in which a check failed
-  docker ps -a --format '{{.Names}}' | grep '^ho-restore-m22-a' | xargs -r docker rm -f >/dev/null
-  docker network ls --format '{{.Name}}' | grep '^ho-restore-m22-a' | xargs -r docker network rm >/dev/null
+  docker ps -a --format '{{.Names}}' | { grep '^ho-restore-m22-a' || true; } | xargs -r docker rm -f >/dev/null
+  docker network ls --format '{{.Name}}' | { grep '^ho-restore-m22-a' || true; } | xargs -r docker network rm >/dev/null
+  return 0
 }
 finish() {
   local home project
@@ -352,9 +353,10 @@ failed_repeat() { # F11: r3 started once, was rolled back, and fails when it is 
   at r3; deploy_sh upgrade "$HOME_A"; second_release
   deploy_sh stop "$HOME_A"
   dc_a rm -sf web
-  docker run -d --name ho-m22-port -p "127.0.0.1:$PORT:80" --tmpfs /tmp "$A-web:${SHA:0:12}" >/dev/null
+  docker run -d --name ho-m22-port -p "127.0.0.1:$PORT:80" --entrypoint sleep "$A-web:${SHA:0:12}" 900 >/dev/null
   dc_a up -d --no-build postgres
   refused "the services did not start" deploy_sh upgrade "$HOME_A"
+  [[ "$(docker inspect -f '{{.State.Running}}' ho-m22-port)" == true ]]
   docker rm -f ho-m22-port >/dev/null
   cp "$HOME_A/previous.env" "$WORK/previous.good"
   at r4; refused "never started successfully" deploy_sh upgrade "$HOME_A"
@@ -368,6 +370,7 @@ failed_backup() { # the backup step fails: the release in use has to be running 
   cp "$script" "$WORK/db-backup.good"; printf 'echo rehearsed backup failure >&2; exit 1\n' > "$script"
   at r3; refused "the previous release was started again" deploy_sh upgrade "$HOME_A" || { cp "$WORK/db-backup.good" "$script"; return 1; }
   cp "$WORK/db-backup.good" "$script"
+  local i; for i in $(seq 1 30); do [[ "$(docker inspect -f '{{.State.Health.Status}}' "$(cid $A web)")" != healthy ]] || break; sleep 2; done
   deploy_sh verify "$HOME_A"; same_hashes before.tsv
   [[ "$(setting "$HOME_A" HARBOROPS_RELEASE)" == "$(g rev-parse --short=12 r2)" ]]
 }
